@@ -13,6 +13,7 @@ use crate::ids::{BaseId, BuildingId, DepositId, PersonId, Unit, VehicleId};
 use crate::land::{Land, bearing, heading};
 use crate::nav::Mover;
 use crate::people::{Lack, PATIENCE, Person, Place, Profession, Task};
+use crate::vehicle::VehicleKind;
 use crate::world::{CARRY_REACH, Event, FARMING, FOOD_PER_WATER, TICK, World};
 
 const WALK: f32 = 2.7;
@@ -495,9 +496,19 @@ impl World {
     fn gather(&self, i: usize) -> Result<Task, Lack> {
         let person = &self.people[i];
         let base = &self.bases[person.base.index()];
+        // Without a truck, and without the scrap for one, people walk to the far site: slow and
+        // dangerous, but the way out of ruin.
+        let stranded = base.stock[Resource::Scrap] < VehicleKind::Truck.build().scrap + 20.0
+            && !self
+                .vehicles_of(person.tribe)
+                .any(|v| v.kind == VehicleKind::Truck);
         let within = |good: Resource| {
             self.deposits.iter().filter(move |d| {
-                d.good == good && d.amount > 0.0 && d.at.distance(base.at) < CARRY_REACH
+                let far = d.site.is_none_or(|site| self.sites[site as usize].far);
+                d.good == good
+                    && d.amount > 0.0
+                    && (d.at.distance(base.at) < CARRY_REACH
+                        || stranded && far && good == Resource::Scrap)
             })
         };
         let offered = |good: Resource| within(good).next().is_some();

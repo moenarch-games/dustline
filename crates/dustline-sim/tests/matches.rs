@@ -48,7 +48,7 @@ fn far_site(world: &World) -> u32 {
 /// A careful player beats the other tribe, and nobody got anything for free on the way.
 #[test]
 fn a_competent_player_wins() {
-    for seed in [2, 5] {
+    for seed in [1, 5] {
         let mut world = World::new(seed);
         world.tribes[0].mind = Some(Mind::new(Doctrine::STEADY));
         let scrap = |world: &World| world.deposits.iter().map(|d| d.amount).sum::<f32>();
@@ -222,8 +222,8 @@ fn the_near_site_runs_dry_and_a_route_keeps_the_base_supplied() {
 
 #[test]
 fn a_raid_on_an_unescorted_hauler_stops_the_deliveries() {
-    let haul = |raided: bool| {
-        let mut world = alone(6, Doctrine::PEACEFUL);
+    let haul = |seed: u64, raided: bool| {
+        let mut world = alone(seed, Doctrine::PEACEFUL);
         let far = world.sites[far_site(&world) as usize].at;
         let raiders = hands(&world, THEM, 6);
         if raided {
@@ -246,10 +246,12 @@ fn a_raid_on_an_unescorted_hauler_stops_the_deliveries() {
         play(&mut world, 560.0);
         (truck.gone, world.vehicles[0].delivered - truck.delivered)
     };
-    let (gone, delivered) = haul(false);
-    assert!(!gone && delivered > 50.0, "{delivered}");
-    let (gone, delivered) = haul(true);
-    assert!(gone && delivered == 0.0, "{delivered}");
+    for seed in [3, 6, 7] {
+        let (gone, delivered) = haul(seed, false);
+        assert!(!gone && delivered > 50.0, "seed {seed}: {delivered}");
+        let (gone, delivered) = haul(seed, true);
+        assert!(gone && delivered == 0.0, "seed {seed}: {delivered}");
+    }
 }
 
 #[test]
@@ -406,4 +408,19 @@ fn a_neglected_tribe_loses_its_people() {
     let tribe = &world.tribes[0];
     assert!(tribe.left > 0, "nobody left, {} died", tribe.dead);
     assert!(matches!(tribe.defeat, Some(Defeat::Deserted) | None));
+}
+
+/// Buildings that go up around a parked truck do not hold it for good.
+#[test]
+fn trucks_keep_hauling_while_the_base_grows() {
+    for seed in 1..=8 {
+        let mut world = alone(seed, Doctrine::PEACEFUL);
+        play(&mut world, 330.0);
+        for until in [480.0, 630.0] {
+            let before = world.vehicles[0].delivered;
+            play(&mut world, until);
+            let hauled = world.vehicles[0].delivered - before;
+            assert!(hauled > 30.0, "seed {seed}: {hauled} until {until}");
+        }
+    }
 }

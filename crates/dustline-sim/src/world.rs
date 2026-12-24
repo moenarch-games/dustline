@@ -539,7 +539,10 @@ impl World {
                 3.4
             }
         };
+        let parked = |v: &Vehicle| !v.gone && v.spot().distance(at) < reach + 2.0;
+        let founder = kind == BuildingKind::Camp;
         let free = Land::contains(at, 22.0)
+            && (founder || !self.vehicles.iter().any(parked))
             && self
                 .buildings
                 .iter()

@@ -92,6 +92,7 @@ pub enum Halt {
     StoreFull,
     NothingToHaul,
     NotEnough,
+    NoWay,
 }
 
 impl std::fmt::Display for Halt {
@@ -101,6 +102,7 @@ impl std::fmt::Display for Halt {
             Self::NoFuel => "out of fuel, limps",
             Self::StoreFull => "the store is full",
             Self::NothingToHaul => "nothing to haul there",
+            Self::NoWay => "cannot get there",
             Self::NotEnough => "waits for the goods of a new base",
         })
     }

@@ -369,12 +369,16 @@ impl World {
         let vehicle = &mut self.vehicles[i];
         let at = vehicle.spot();
         let stuck = vehicle.way.stuck > 1.1;
-        if stuck {
+        if stuck && !vehicle.way.lost {
             vehicle.backing = 1.5;
         }
         let moved_on = vehicle.way.goal.distance(to) > 3.0;
         if vehicle.way.corners.is_empty() && !vehicle.way.lost || moved_on || stuck {
-            let found = self.nav.way(at, to, Mover::Wheels);
+            // Walled in where only people have room to spare, it squeezes out between the walls.
+            let found = self
+                .nav
+                .way(at, to, Mover::Wheels)
+                .or_else(|| self.nav.way(at, to, Mover::Foot));
             let vehicle = &mut self.vehicles[i];
             vehicle.way.clear();
             vehicle.way.goal = to;
@@ -385,6 +389,9 @@ impl World {
         }
         let vehicle = &mut self.vehicles[i];
         if vehicle.way.lost {
+            // Look again after a while: something may have been cleared away.
+            vehicle.way.stuck += 2.0 * TICK;
+            vehicle.halt = Some(Halt::NoWay);
             return None;
         }
         // A corner is passed early enough to turn, but never cut.
