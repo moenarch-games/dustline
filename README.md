@@ -11,5 +11,7 @@ tribes want them too, so you fight over them. You win by defeating the enemy tri
   bring distant resources home, or you build a new base where the resources are.
 - **You command the fighting yourself**: squads on foot and armed vehicles.
 
-It is built on the owner's stack: render-engine, physics-engine, worldgen, asset-tooling,
-game-audio, input-bindings and settings. Nothing is playable yet.
+It is built on the owner's stack: render-engine, physics-engine, rust-kernels, game-audio,
+input-bindings and settings. Nothing is playable yet; the first milestone is in progress.
+
+`cargo run -p dustline-sim --example map -- SEED…` draws the generated wasteland as text.
