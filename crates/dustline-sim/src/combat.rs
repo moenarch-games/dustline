@@ -2,6 +2,7 @@
 
 use glam::{Vec2, Vec3};
 
+use crate::body::Attribute;
 use crate::building::BuildingKind;
 use crate::command::Order;
 use crate::ids::{Target, TribeId, Unit};
@@ -40,6 +41,13 @@ pub const MOUNTED_GUN: Weapon = Weapon {
     damage: 10.0,
     pause: 0.32,
     aim: 0.3,
+};
+/// What a rifle's butt or a tool does to somebody within arm's reach; strength decides.
+pub const BLOW: Weapon = Weapon {
+    range: 2.4,
+    damage: 15.0,
+    pause: 1.1,
+    aim: 0.7,
 };
 /// A guard post adds to the range and takes from the chance to be hit.
 const POST_RANGE: f32 = 12.0;
@@ -256,13 +264,30 @@ impl World {
                 continue;
             }
             let Some(aim) = person.aim else { continue };
-            let weapon = self.weapon(person);
+            let strength = person.attributes[Attribute::Strength];
+            let close = matches!(aim, Target::Person(_))
+                && self
+                    .target_spot(aim)
+                    .is_some_and(|at| at.distance(person.spot()) < BLOW.range);
+            let weapon = if close {
+                Weapon {
+                    damage: BLOW.damage * strength * strength,
+                    ..BLOW
+                }
+            } else {
+                self.weapon(person)
+            };
             let steady = if person.velocity == Vec2::ZERO {
                 1.0
             } else {
                 0.45
             };
-            let hand = (0.6 + 0.5 * person.morale) * person.vigour();
+            let sure = if close {
+                1.0
+            } else {
+                person.attributes[Attribute::Steadiness]
+            };
+            let hand = (0.6 + 0.5 * person.morale) * person.vigour() * sure;
             let chance = (weapon.aim
                 + 0.45 * person.skill * f32::from(u8::from(person.is_soldier())))
                 * steady
@@ -301,7 +326,10 @@ impl World {
             let Some(aim) = vehicle.aim else { continue };
             let gunner = &self.people[vehicle.riders[0].index()];
             let steady = 1.0 - 0.45 * (vehicle.speed.abs() / 13.0).min(1.0);
-            let chance = (MOUNTED_GUN.aim + 0.3 * gunner.skill) * steady * gunner.vigour();
+            let chance = (MOUNTED_GUN.aim + 0.3 * gunner.skill)
+                * steady
+                * gunner.vigour()
+                * gunner.attributes[Attribute::Steadiness];
             if self.shoot(tribe, at, aim, MOUNTED_GUN, chance, true) {
                 self.vehicles[i].reload = MOUNTED_GUN.pause;
             }
@@ -413,7 +441,7 @@ impl World {
                 if !person.is_up() {
                     return;
                 }
-                person.health -= damage;
+                person.health -= damage / person.toughness();
                 if person.health > 0.0 {
                     return;
                 }

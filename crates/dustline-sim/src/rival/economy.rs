@@ -100,8 +100,13 @@ impl Mind {
             .into_iter()
             .find(|(trade, goal)| count(*trade) < *goal)
         {
+            let suit = |id: &PersonId| world.people[id.index()].attributes.suit(to);
+            let best = hands.iter().max_by(|a, b| {
+                let better = suit(a).total_cmp(&suit(b));
+                better.then(b.cmp(a))
+            });
             orders.push(Command::Train {
-                people: vec![hands[0]],
+                people: best.copied().into_iter().collect(),
                 to,
             });
         }

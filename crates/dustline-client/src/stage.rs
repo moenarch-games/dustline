@@ -12,7 +12,8 @@ use dustline_sim::combat::{BLEEDING, RIFLE};
 use dustline_sim::land::Scenery;
 use dustline_sim::people::{Fate, Place};
 use dustline_sim::{
-    BuildingKind, Person, Profession, Task, TribeId, Unit, Vehicle, VehicleKind, World as Sim,
+    Attribute, BuildingKind, Person, Profession, Sex, Task, TribeId, Unit, Vehicle, VehicleKind,
+    World as Sim,
 };
 use library::{BLOWS, FALLS, Left, Library, Meshes, Paint, Pose, STEPS, Shape};
 use render_engine::glam::{Mat4, Quat, Vec2, Vec3, Vec4};
@@ -696,7 +697,12 @@ impl Stage {
         let size = if seat.is_some() {
             1.0
         } else {
-            self.library.person_size()
+            // Women are a little smaller, and nobody is exactly as tall as the next.
+            let tall = match person.sex {
+                Sex::Woman => 0.94,
+                Sex::Man => 1.02,
+            };
+            self.library.person_size() * tall * (0.9 + 0.1 * person.attributes[Attribute::Strength])
         };
         let place = seat.unwrap_or_else(|| {
             let turned = Quat::from_rotation_y(-facing);

@@ -4,6 +4,7 @@
 //! A [`World`] changes through [`World::apply`] and [`World::tick`] alone, the same way for the
 //! player and for a tribe led by a [`rival::Mind`]. [`replay::Match`] keeps the commands beside it.
 
+pub mod body;
 pub mod building;
 pub mod combat;
 pub mod command;
@@ -23,6 +24,7 @@ pub mod vehicle;
 mod work;
 pub mod world;
 
+pub use body::{Attribute, Attributes, Sex};
 pub use building::{Base, Building, BuildingKind};
 pub use command::{Command, Order, Refusal, Route, Source};
 pub use goods::{Resource, Stock};

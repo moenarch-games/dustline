@@ -2,6 +2,7 @@
 
 use glam::Vec2;
 
+use crate::body::Attribute;
 use crate::command::{Order, Route, Source};
 use crate::goods::Resource;
 use crate::ids::{BaseId, Unit};
@@ -256,9 +257,10 @@ impl World {
             return Some(deposit.at);
         }
         let (id, good) = (deposit.id, deposit.good);
+        let loading = self.loading(i);
         let vehicle = &mut self.vehicles[i];
         if vehicle.speed.abs() < 0.5 {
-            let share = (LOADING * TICK).min(vehicle.room());
+            let share = loading.min(vehicle.room());
             let deposit = &mut self.deposits[id.index()];
             let share = share.min(deposit.amount);
             deposit.amount -= share;
@@ -286,8 +288,9 @@ impl World {
                 && self.bases[from.index()].stock[good] > RESERVE
         };
         if let Some(good) = self.shortest(route.to, spare) {
+            let loading = self.loading(i);
             let vehicle = &mut self.vehicles[i];
-            let share = (LOADING * TICK).min(vehicle.room());
+            let share = loading.min(vehicle.room());
             vehicle.cargo[good] += self.bases[from.index()].stock.take(good, share);
         } else if self.vehicles[i].cargo.total() > 1.0 {
             self.head_home(i, route);
@@ -295,6 +298,13 @@ impl World {
             self.vehicles[i].halt = Some(Halt::NothingToHaul);
         }
         None
+    }
+
+    /// What the driver of `i` loads in a tick.
+    fn loading(&self, i: usize) -> f32 {
+        let driver = self.vehicles[i].driver.map(|id| &self.people[id.index()]);
+        let strong = driver.map_or(1.0, |p| p.attributes.share(Attribute::Strength, 0.6));
+        LOADING * TICK * strong
     }
 
     fn is_docked(&self, i: usize, base: BaseId) -> bool {

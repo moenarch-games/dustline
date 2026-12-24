@@ -8,6 +8,7 @@ use glam::{Vec2, Vec3};
 
 use serde::{Deserialize, Serialize};
 
+use crate::body::{Attribute, Attributes, Sex};
 use crate::building::{Base, Building, BuildingKind};
 use crate::command::{Command, Order, Refusal, Source};
 use crate::goods::{Resource, Stock};
@@ -246,7 +247,7 @@ impl World {
             let around = heading(i as f32 * 2.4) * (8.0 + (i as f32 * 0.35));
             let mut morale = self.chance.between(0.6, 0.8);
             morale = morale.min(CONTENT);
-            let person = self.add_person(id, base, at + around);
+            let person = self.add_person(id, base, at + around, Sex::ALL[i % 2]);
             self.people[person.index()].morale = morale;
         }
         // Behind the camp, seen from the enemy.
@@ -338,7 +339,13 @@ impl World {
         id
     }
 
-    pub(crate) fn add_person(&mut self, tribe: TribeId, base: BaseId, at: Vec2) -> PersonId {
+    pub(crate) fn add_person(
+        &mut self,
+        tribe: TribeId,
+        base: BaseId,
+        at: Vec2,
+        sex: Sex,
+    ) -> PersonId {
         let id = PersonId(self.people.len() as u32);
         let at = self.nav.open_near(at, Mover::Foot).unwrap_or(at);
         let feet = self.land.above(at, 0.05);
@@ -346,7 +353,9 @@ impl World {
             id,
             tribe,
             base,
-            name: people::name(&mut self.chance),
+            name: people::name(sex, &mut self.chance),
+            sex,
+            attributes: Attributes::draw(sex, &mut self.chance),
             profession: Profession::Hand,
             skill: 0.0,
             training: None,
@@ -382,7 +391,8 @@ impl World {
 
     /// Adds somebody who owes nothing to the rules, for measurements and tests.
     pub fn recruit(&mut self, tribe: TribeId, base: BaseId, at: Vec2) -> PersonId {
-        self.add_person(tribe, base, at)
+        let sex = Sex::ALL[self.chance.below(2)];
+        self.add_person(tribe, base, at, sex)
     }
 
     pub(crate) fn add_vehicle(
@@ -1114,13 +1124,19 @@ impl World {
         }
         let grief = self.tribes[person.tribe.index()].grief;
         let resting = person.is_resting();
-        let treated = match person.place {
-            Place::Inside(building) => {
-                self.buildings[building.index()].kind == BuildingKind::Infirmary
-                    && self.staff(building).any(|p| p.velocity == Vec2::ZERO)
+        // How well the best of those who look after them there does it.
+        let nursing = match person.place {
+            Place::Inside(building)
+                if self.buildings[building.index()].kind == BuildingKind::Infirmary =>
+            {
+                let there = self.staff(building).filter(|p| p.velocity == Vec2::ZERO);
+                there
+                    .map(|p| p.attributes[Attribute::Care])
+                    .fold(0.0, f32::max)
             }
-            _ => false,
+            _ => 0.0,
         };
+        let treated = nursing > 0.0;
         // Falling ill comes from want and dirt; asked twice a second.
         let falls_ill = (self.tick + i as u64).is_multiple_of(10) && {
             let person = &self.people[i];
@@ -1139,7 +1155,7 @@ impl World {
         person.sick |= falls_ill;
         person.reload = (person.reload - TICK).max(0.0);
         person.shaken = (person.shaken - TICK).max(0.0);
-        person.hunger = (person.hunger + HUNGER * TICK).min(1.4);
+        person.hunger = (person.hunger + HUNGER * person.appetite() * TICK).min(1.4);
         person.thirst = (person.thirst + THIRST * TICK).min(1.4);
         // On the road they live on what they carry.
         if person.rations > 0.0 && person.hunger.max(person.thirst) > 0.75 {
@@ -1150,8 +1166,8 @@ impl World {
         }
         let aboard = matches!(person.place, Place::Aboard(_));
         if !resting {
-            person.fatigue =
-                (person.fatigue + FATIGUE * TICK * if aboard { 0.6 } else { 1.0 }).min(1.3);
+            let effort = if aboard { 0.6 } else { 1.0 } / person.attributes[Attribute::Stamina];
+            person.fatigue = (person.fatigue + FATIGUE * TICK * effort).min(1.3);
         }
         person.regret = (person.regret - 0.18 * TICK / (4.0 * DAY)).max(0.0);
         let mut change = 0.0;
@@ -1167,11 +1183,11 @@ impl World {
         if change == 0.0 {
             // Wounds do not close on the march.
             change = match (treated, resting, person.is_wounded()) {
-                (true, ..) => 260.0,
+                (true, ..) => 260.0 * nursing,
                 (false, true, _) => 60.0,
                 (false, false, false) => 25.0,
                 (false, false, true) => 0.0,
-            };
+            } * person.attributes[Attribute::Stamina];
         }
         if treated && person.sick && person.health > 60.0 {
             person.sick = false;
@@ -1322,7 +1338,8 @@ impl World {
                     self.tribes[t].newcomer = NEWCOMERS;
                     let at = self.bases[base.index()].at;
                     let from = at + at.normalize_or(Vec2::X) * 34.0;
-                    let id = self.add_person(id, base, from);
+                    let sex = Sex::ALL[self.chance.below(2)];
+                    let id = self.add_person(id, base, from, sex);
                     self.events.push(Event::Joined(id));
                 }
             }
@@ -1408,7 +1425,8 @@ impl World {
         h.word(self.chance.drawn());
         for p in &self.people {
             h.word(p.profession as u64 | (u64::from(p.is_here()) << 8) | (u64::from(p.sick) << 9));
-            h.word(u64::from(p.base.0));
+            h.word(u64::from(p.base.0) | (p.sex as u64) << 32);
+            Attribute::ALL.iter().for_each(|a| h.real(p.attributes[*a]));
             for value in [
                 p.skill, p.hunger, p.thirst, p.fatigue, p.health, p.morale, p.at.x, p.at.y, p.at.z,
             ] {

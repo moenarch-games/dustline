@@ -32,6 +32,13 @@ What works today is described in the [README](../../README.md).
 - **D8** (owner, 2026-12-24, restating D1): "The destination is to defeat the enemy tribes", in the
   plural. Several enemy tribes in one match, who also fight each other, implement it since the second
   milestone.
+- **D1.m3** (owner, 2026-12-24): Fog of war comes next, before balance tuning: "start the fog of war
+  milestone for Dustline, play testing comes later." It answered this recommendation: "sites that run
+  dry for good, so every match ends, together with sight, scouts, guard posts and fog of war. Balance
+  tuning follows once you have played."
+- **D2.m3** (owner, 2026-12-24): Men and women differ and are how a tribe goes on: "What is important
+  to me is that we distinguish between men and women in Dust line, both are a resource for procreation
+  and both have different attributes". Which attributes, and how procreation works, was not said.
 
 ### Applied from elsewhere
 
@@ -102,3 +109,17 @@ this milestone and open to correction.
   when somebody misses them.
 - **Q4.i12** What may stop a match that nobody wins? *Interim:* nothing; the longer it lasts, the more
   the tribes dare. *Recommendation:* let sites run dry for good before adding a time limit.
+- **Q1.m3** Which attributes do people have, and how do men and women differ in them? *Interim:* the
+  table below; 100 is usual. Everybody is drawn around the average of their sex, so the sexes overlap
+  in all of them, and no profession is closed to anybody. *Recommendation:* keep attributes that each
+  change something one can see, and keep the individual worth looking at.
+
+  | Attribute | What it changes | Women | Men | Spread |
+  | --- | --- | --- | --- | --- |
+  | Strength | load on foot, loading trucks, building, damage taken, blows at arm's length; the strong eat more | 88 | 114 | 12 |
+  | Stamina | how soon they tire, pace, healing | 106 | 97 | 10 |
+  | Steadiness | shooting, making vehicles | 103 | 98 | 12 |
+  | Care | treating the hurt, growing food | 107 | 95 | 12 |
+- **Q2.m3** How does the player put people where they count? *Interim:* the + beside a profession lists
+  who could learn it, the most suited first, with the attributes that count; the player picks.
+  *Recommendation:* keep it; a button that picks for the player would take the decision away.

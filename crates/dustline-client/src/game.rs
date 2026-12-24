@@ -19,8 +19,8 @@ use dustline_sim::land::bearing;
 use dustline_sim::replay::Match;
 use dustline_sim::rival::{Doctrine, Mind, THINKS_EVERY};
 use dustline_sim::{
-    BaseId, BuildingKind, Command, Event, Order, Profession, Refusal, Route, Setup, Source, TICK,
-    TribeId, Unit, VehicleId, VehicleKind,
+    BaseId, BuildingKind, Command, Event, Order, Profession, Refusal, Route, Setup, Sex, Source,
+    TICK, TribeId, Unit, VehicleId, VehicleKind,
 };
 use render_engine::glam::{Vec2, Vec3};
 use render_engine::grading::{ColorGrading, ColorGradingGlobal, ColorGradingSection};
@@ -91,6 +91,7 @@ pub struct Game {
     /// How the next building is turned against the camp, in eighths of a turn.
     turned: u8,
     people_open: bool,
+    choosing: Option<Profession>,
     help_open: bool,
     sort: Sort,
     scroll: usize,
@@ -182,6 +183,7 @@ impl Game {
             mode: None,
             turned: 0,
             people_open: false,
+            choosing: None,
             sort: Sort::Trouble,
             scroll: 0,
             reports: Reports::default(),
@@ -243,6 +245,7 @@ impl Game {
         self.refusal = None;
         self.orders.clear();
         self.people_open = false;
+        self.choosing = None;
         self.help_open = false;
         self.paused = false;
         self.speed = 1;
@@ -394,21 +397,16 @@ impl Game {
                 self.base = id;
                 self.camera.look_at(self.play.world.bases[id.index()].at);
             }
-            Button::TrainOne(to) => {
-                let world = &self.play.world;
-                let hand = world
-                    .residents(base)
-                    .filter(|p| p.profession == Profession::Hand && p.training.is_none())
-                    .filter(|p| p.is_up() && p.order.is_none())
-                    .min_by_key(|p| p.is_wounded());
-                if let Some(id) = hand.map(|p| p.id) {
-                    self.command(Command::Train {
-                        people: vec![id],
-                        to,
-                    });
-                } else {
-                    self.refusal = Some((Refusal::NobodyFree, REFUSED));
-                }
+            Button::Choose(trade) => {
+                let open = self.choosing == Some(trade);
+                self.choosing = (!open).then_some(trade);
+                self.people_open = false;
+            }
+            Button::Teach(id, to) => {
+                self.command(Command::Train {
+                    people: vec![id],
+                    to,
+                });
             }
             Button::Train(to) => {
                 let people = self.selection.people().collect();
@@ -473,7 +471,10 @@ impl Game {
                 self.speed = speed;
                 self.paused = false;
             }
-            Button::People => self.people_open = !self.people_open,
+            Button::People => {
+                self.people_open = !self.people_open;
+                self.choosing = None;
+            }
             Button::Sort(sort) => {
                 self.sort = sort;
                 self.scroll = 0;
@@ -641,7 +642,10 @@ impl Game {
     fn cancel(&mut self) {
         if self.help_open {
             self.help_open = false;
-        } else if self.mode.take().is_some() || self.frame.take().is_some() {
+        } else if self.mode.take().is_some()
+            || self.frame.take().is_some()
+            || self.choosing.take().is_some()
+        {
         } else if self.people_open {
             self.people_open = false;
         } else {
@@ -919,6 +923,7 @@ impl Game {
                 trend: self.reports.trend(),
                 news: &news,
                 people_open: self.people_open,
+                choosing: self.choosing,
                 help_open: self.help_open,
                 sort: self.sort,
                 scroll: self.scroll,
@@ -975,6 +980,7 @@ impl Game {
     pub fn open(&mut self, panel: &str) {
         match panel {
             "people" => self.people_open = true,
+            "choose" => self.choosing = Some(Profession::Medic),
             "help" => self.help_open = true,
             "menu" => {
                 self.menu = Some(Menu::new(self.play.world.setup.clone(), Left::Nothing));
@@ -1018,6 +1024,7 @@ impl Game {
             serde_json::json!({
                 "people": world.folk(id).count(),
                 "soldiers": world.folk(id).filter(|p| p.is_soldier()).count(),
+                "women": world.folk(id).filter(|p| p.sex == Sex::Woman).count(),
                 "learning": world.folk(id).filter(|p| p.training.is_some()).count(),
                 "buildings": world.bases_of(id).map(|b| world.buildings_of(b.id).count()).sum::<usize>(),
                 "vehicles": world.vehicles_of(id).count(),

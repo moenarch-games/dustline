@@ -130,10 +130,20 @@ try {
   await picture("loaded");
   await press("Help");
   await until("the match", (s) => !s.help && s.ticks > 5);
-  await press("TrainOne(Farmer)");
+  const teach = async (trade) => {
+    const { buttons } = await until("who could learn it", (s) => Object.keys(s.buttons).some((b) => b.startsWith("Teach(")));
+    // The most suited stands at the top.
+    const all = Object.entries(buttons).filter(([name]) => name.startsWith("Teach(") && name.endsWith(`${trade})`));
+    await press(all.sort((a, b) => a[1][1] - b[1][1])[0][0]);
+  };
+  await press("Choose(Farmer)");
+  await teach("Farmer");
   await until("a farmer in training", (s) => s.us.learning === 1);
-  await press("TrainOne(Farmer)");
+  await picture("choose");
+  await teach("Farmer");
   await until("two farmers in training", (s) => s.us.learning === 2);
+  await press("Choose(Farmer)");
+  await until("the list is closed", (s) => !Object.keys(s.buttons).some((b) => b.startsWith("Teach(")));
 
   // The truck stands below the camp.
   await page.mouse.click(528, 490, { delay: 30 });

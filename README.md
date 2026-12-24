@@ -30,7 +30,8 @@ its fights better, but gets nothing for free. They want the same few sites as yo
 so they fight among themselves too. A tribe is out when its camps and its fighters are gone, or when
 its people have had enough and leave. The last one left wins.
 
-- **Teach** people with the + beside a profession. Farmers first, then a mechanic, a driver, a
+- **Teach** people with the + beside a profession: it lists who suits it. Men and women differ in
+  strength, stamina, steadiness and care, and individuals more than that. Farmers first, then a mechanic, a driver, a
   medic and soldiers. A second profession costs about four times the time, and scrap.
 - **Build** from the panel at the bottom left; R turns the building. People without a profession
   gather, carry and build by themselves.
