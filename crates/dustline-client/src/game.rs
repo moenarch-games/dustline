@@ -1023,7 +1023,7 @@ impl Game {
         serde_json::json!({
             "renderer": renderer,
             "seed": world.setup.seed,
-            "setup": world.setup,
+            "setup": self.menu.as_ref().map_or(&world.setup, |menu| &menu.setup),
             "menu": self.menu.as_ref().map(|menu| match &menu.left {
                 Left::Nothing => "nothing",
                 Left::Match(_) => "match",
