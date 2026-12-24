@@ -13,10 +13,10 @@ use dustline_sim::combat::{BLEEDING, RIFLE};
 use dustline_sim::land::Scenery;
 use dustline_sim::people::{Fate, Place};
 use dustline_sim::{
-    Attribute, BuildingKind, Known, Person, Profession, Sex, Target, Task, TribeId, Unit, Vehicle,
+    Attribute, BuildingKind, Known, Person, Profession, Target, Task, TribeId, Unit, Vehicle,
     VehicleKind, World as Sim,
 };
-use library::{BLOWS, FALLS, Left, Library, Meshes, Paint, Pose, STEPS, Shape};
+use library::{BLOWS, FALLS, Figure, Left, Library, Meshes, Paint, Pose, STEPS, Shape};
 use render_engine::glam::{Mat4, Quat, Vec2, Vec3, Vec4};
 use render_engine::material::{Sampler, StandardMaterial, TextureData};
 use render_engine::world::{
@@ -702,13 +702,15 @@ impl Stage {
             Fate::Dead(_) => Some(now - *self.fell.entry(id).or_insert(now)),
             _ => return,
         };
-        if fallen.is_some_and(|since| since > GRAVE) {
+        // Nobody is shown the death of a child.
+        if fallen.is_some_and(|since| since > GRAVE || !person.is_grown()) {
             return;
         }
         // Everybody a little different; who bleeds is redder.
         let mut dice = Dice::new(id);
         let shade = dice.between(0.85, 1.15);
-        let bleeds = person.down.map_or(0.0, |left| 0.5 + 0.5 * left / BLEEDING);
+        let down = person.down.filter(|_| person.is_grown());
+        let bleeds = down.map_or(0.0, |left| 0.5 + 0.5 * left / BLEEDING);
         let look = Look {
             tint: Vec3::new(shade * (1.0 + bleeds * 0.5), shade, shade),
             lit: person.is_up(),
@@ -732,15 +734,8 @@ impl Stage {
         let size = if seat.is_some() {
             1.0
         } else {
-            // Women are a little smaller, and nobody is exactly as tall as the next.
-            let tall = match person.sex {
-                Sex::Woman => 0.94,
-                Sex::Man => 1.02,
-            };
-            self.library.person_size()
-                * person.growth()
-                * tall
-                * (0.9 + 0.1 * person.attributes[Attribute::Strength])
+            // Nobody is exactly as tall as the next.
+            self.library.person_size(person) * (0.9 + 0.1 * person.attributes[Attribute::Strength])
         };
         let place = seat.unwrap_or_else(|| {
             let turned = Quat::from_rotation_y(-facing);
@@ -752,9 +747,9 @@ impl Stage {
                 let moment = since * f32::from(FALLS - 1);
                 Pose::Fall((moment as u8).min(FALLS - 1))
             }
-            _ => pose(sim, person, moved.gone / self.library.stride()),
+            _ => pose(sim, person, moved.gone / self.library.stride(person, size)),
         };
-        let shape = Shape::Person(person.profession, id % 2 == 1, pose);
+        let shape = Shape::Person(Figure::of(person), pose);
         self.put_model(world, Part::Person(id), shape, place, Look { size, ..look });
         if let Some((good, amount)) = person.load
             && amount > 0.5
@@ -1011,7 +1006,13 @@ fn pose(sim: &Sim, person: &Person, strides: f32) -> Pose {
     // Not everybody breathes and strikes at once.
     let beat = |ticks: u64| (sim.tick + u64::from(person.id.0) * 5) / ticks;
     if !person.is_up() {
-        return Pose::Wounded(beat(20).is_multiple_of(2));
+        let drawn = beat(20).is_multiple_of(2);
+        // A child is never shown hurt, only lying down.
+        return if person.is_grown() {
+            Pose::Wounded(drawn)
+        } else {
+            Pose::Lie(drawn)
+        };
     }
     let soldier = person.profession == Profession::Soldier;
     if person.velocity.length_squared() > 0.09 {
@@ -1034,6 +1035,14 @@ fn pose(sim: &Sim, person: &Person, strides: f32) -> Pose {
         }
         _ => false,
     };
+    if !person.is_grown() {
+        // Children lend a hand, or play.
+        return if works {
+            Pose::Tend(beat(12).is_multiple_of(2))
+        } else {
+            Pose::Stand(beat(30).is_multiple_of(2))
+        };
+    }
     if person.aim.is_some() {
         if soldier && person.reload > RIFLE.pause - 0.15 {
             Pose::Fire
@@ -1044,6 +1053,9 @@ fn pose(sim: &Sim, person: &Person, strides: f32) -> Pose {
         Pose::Work((beat(4) % u64::from(BLOWS)) as u8)
     } else if soldier {
         Pose::Ready(beat(30).is_multiple_of(2))
+    } else if person.profession == Profession::Scout {
+        // The glasses go up for a while, and down again.
+        Pose::Look(!beat(60).is_multiple_of(3))
     } else {
         Pose::Stand(beat(30).is_multiple_of(2))
     }

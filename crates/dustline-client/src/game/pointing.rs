@@ -21,7 +21,7 @@ enum Under {
 
 /// A pointer that moved less than this (layout pixels) clicked instead of dragging.
 const STILL: f32 = 6.0;
-/// Who is a woman and who a man is marked while the camera is nearer than this.
+/// Who expects a child is marked while the camera is nearer than this.
 const MARKED_FROM: f32 = 75.0;
 const OURS: Vec3 = Vec3::new(0.25, 1.6, 1.8);
 const FOE: Vec3 = Vec3::new(2.2, 0.18, 0.08);
@@ -464,13 +464,15 @@ impl Game {
             if !person.is_here() || !person.is_outside() || !self.sees(unit) {
                 continue;
             }
-            // The figures do not show yet who is a woman and who a man.
             if person.tribe == US
                 && self.camera.distance() < MARKED_FROM
                 && let Some(at) = self.motion.place(unit, share)
             {
                 let top = 0.3 + 2.05 * person.growth();
-                put(at + Vec3::Y * top, 1.0, 5.0, sex_mark(person).1);
+                // The kit's figures show who is a woman and who a man, the plain ones do not.
+                if !self.stage.has_kit() {
+                    put(at + Vec3::Y * top, 1.0, 5.0, sex_mark(person).1);
+                }
                 if person.carrying.is_some() {
                     let gold = Vec4::new(0.95, 0.62, 0.14, 1.0);
                     put(at + Vec3::Y * (top + 0.25), 1.0, 5.0, gold);
