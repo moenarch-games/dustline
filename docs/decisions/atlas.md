@@ -85,9 +85,8 @@ this milestone and open to correction.
   beds, supplies and good morale. *Recommendation:* keep it; it rewards looking after people.
 - **Q11** What happens to vehicles without fuel? *Interim:* they limp home at a fifth of their speed.
   *Recommendation:* keep it until there is a way to bring fuel to a stranded vehicle.
-- **Q12** Which look does the game have? *Interim:* the meshes made in code stand in until the
-  wasteland kit of moritzbrantner/asset-tooling#1366 is released: people told by head, hands and
-  silhouette, vehicles and buildings of containers, sheet metal and tarpaulin, clean light only where
+- **Q12** Which look does the game have? *Interim:* the wasteland kit of
+  moritzbrantner/asset-tooling#1366: people told by head, hands and silhouette, vehicles and buildings of containers, sheet metal and tarpaulin, clean light only where
   something still works. A tribe is told by the colour of its roofs, shoulders and bonnets.
   *Recommendation:* look at the kit's review pictures and say what is wrong with the direction
   before more of it is made.

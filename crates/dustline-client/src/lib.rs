@@ -10,6 +10,7 @@ mod effects;
 mod game;
 mod gpu;
 mod hud;
+mod kit;
 mod menu;
 #[cfg(not(target_arch = "wasm32"))]
 mod offscreen;
@@ -95,7 +96,7 @@ pub fn run() {
         log(&why);
         Start::default()
     });
-    let event_loop = EventLoop::<app::GpuReady>::with_user_event()
+    let event_loop = EventLoop::<app::Ready>::with_user_event()
         .build()
         .expect("an event loop");
     #[allow(unused_mut)]

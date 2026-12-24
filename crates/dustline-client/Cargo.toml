@@ -13,6 +13,10 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 dustline-sim.workspace = true
 render-engine.workspace = true
+render-engine-kits.workspace = true
+# The kit's nodes and clips; render-engine-kits reads scenes without them.
+gltf = { version = "1.4.1", default-features = false, features = ["utils", "names", "allow_empty_texture"] }
+sha2 = "0.11.0"
 input-bindings-core.workspace = true
 settings-core.workspace = true
 # The generated ground and metal textures.
@@ -35,7 +39,7 @@ game-audio = { workspace = true, features = ["web"] }
 wasm-bindgen = "0.2.130"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
-web-sys = { version = "0.3", features = ["Document", "Element", "HtmlElement", "Location", "Performance", "Storage", "UrlSearchParams", "Window", "console"] }
+web-sys = { version = "0.3", features = ["Document", "Element", "HtmlElement", "Location", "Performance", "Response", "Storage", "UrlSearchParams", "Window", "console"] }
 console_error_panic_hook = "0.1.7"
 
 [lints]

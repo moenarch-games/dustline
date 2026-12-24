@@ -117,6 +117,10 @@ pub fn run(args: &Args) -> Result<(), String> {
     let mut start = args.start.clone();
     start.setup.get_or_insert_with(|| Setup::duel(1));
     let mut game = Game::new(&mut gpu, None, start);
+    match crate::kit::read(gpu.encoding()) {
+        Ok(kit) => game.stock(&mut gpu, kit),
+        Err(why) => crate::log(&why),
+    }
     gpu.warm_up();
     let frames = args.frames.unwrap_or(1).max(1);
     let mut turned = false;

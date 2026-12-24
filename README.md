@@ -14,7 +14,10 @@ tribes want them too, so you fight over them. You win by defeating the enemy tri
 Play a skirmish against one to four enemy tribes in the browser:
 **<https://moenarch-games.github.io/dustline/>** (WebGPU, or WebGL 2 without it).
 
-![Three tribes' skirmish, seen from the strategy camera](docs/skirmish.png)
+![Rustmarch attacks the camp of Thornwell while the Lanternfolk look on](docs/skirmish.png)
+
+| ![A base of the Lanternfolk](docs/base.jpg) | ![The ruins of a beaten tribe](docs/beaten.jpg) |
+| --- | --- |
 
 ## How to play
 
@@ -61,6 +64,9 @@ input-bindings and settings.
 
 - `cargo run --release -p dustline-client -- [--seed N] [--land small|medium|large] [--rivals easy,normal,hard] [--autoplay]` opens the game. Linux needs
   `libasound2-dev`. With `--autoplay` a script leads your tribe.
+- `scripts/fetch-kit.sh` fetches the models: the `wasteland-kit` release of
+  [asset-tooling](https://github.com/moritzbrantner/asset-tooling) that `assets/wasteland-kit.pin.json`
+  names. Without it the game stands on plain shapes made in code.
 - `cargo run --release -p dustline-client -- --frames 8000 --seed 5 --autoplay --look base --screenshot base.png`
   plays without a window and writes a picture
 - `scripts/build-web.sh` builds the page into `web/dist`; `node scripts/check-web.mjs OUT` plays a
