@@ -3,7 +3,7 @@
 use dustline_sim::command::Order;
 use dustline_sim::people::Cause;
 use dustline_sim::vehicle::Leg;
-use dustline_sim::{Person, PersonId, Resource, Source, Target, Task, Unit, Vehicle, World};
+use dustline_sim::{Person, PersonId, Resource, Sex, Source, Target, Task, Unit, Vehicle, World};
 use render_engine::glam::Vec2;
 
 fn unit_name(world: &World, unit: Unit) -> String {
@@ -77,6 +77,7 @@ pub fn doing(world: &World, person: &Person) -> String {
         return format!("Learning to be a {trade}, {left:.0} s left");
     }
     match person.task {
+        Task::Idle if !person.is_grown() => "Playing".into(),
         Task::Idle => "Idle".into(),
         Task::Supper if still => "Eating and drinking".into(),
         Task::Supper => "Going to eat and drink".into(),
@@ -125,6 +126,8 @@ pub fn doing(world: &World, person: &Person) -> String {
         },
         Task::Fight => "Fighting".into(),
         Task::Flee => "Running from the enemy".into(),
+        Task::Hide { .. } if person.is_infant() => "In the arms of the tribe".into(),
+        Task::Hide { .. } => "Hiding indoors".into(),
         Task::Leave => "Leaving the tribe".into(),
     }
 }
@@ -148,6 +151,56 @@ fn ordered(world: &World, order: Order) -> String {
         Order::Escort { unit } => format!("Escorting {}", unit_name(world, unit)),
         Order::Man { .. } => "Manning a vehicle".into(),
     }
+}
+
+/// What somebody is called by sex and age.
+pub fn who(person: &Person) -> String {
+    let years = person.years as u32;
+    match (person.sex, person.is_grown(), years) {
+        (sex, true, _) => sex.name().to_owned(),
+        (Sex::Woman, _, 0) => "baby girl".to_owned(),
+        (Sex::Man, _, 0) => "baby boy".to_owned(),
+        (Sex::Woman, ..) => format!("girl of {years}"),
+        (Sex::Man, ..) => format!("boy of {years}"),
+    }
+}
+
+/// The people closest to somebody: a partner, or the parents, and children not yet grown.
+pub fn family(world: &World, person: &Person) -> Option<String> {
+    let first = |id: PersonId| {
+        let person = &world.people[id.index()];
+        person
+            .is_here()
+            .then(|| person.name.split(' ').next().unwrap_or("").to_owned())
+    };
+    let mut parts = Vec::new();
+    if let Some(partner) = person.partner.and_then(first) {
+        parts.push(format!("with {partner}"));
+    }
+    if let (Some(parents), false) = (person.parents, person.is_grown()) {
+        let alive: Vec<String> = parents.into_iter().filter_map(first).collect();
+        parts.push(if alive.is_empty() {
+            "an orphan".to_owned()
+        } else {
+            format!("child of {}", alive.join(" and "))
+        });
+    }
+    let children = world.folk(person.tribe).filter(|p| {
+        !p.is_grown()
+            && p.parents
+                .is_some_and(|parents| parents.contains(&person.id))
+    });
+    match children.count() {
+        0 => {}
+        1 => parts.push("one child".into()),
+        n => parts.push(format!("{n} children")),
+    }
+    if let Some(carrying) = person.carrying {
+        let left = (1.0 - carrying.done) * dustline_sim::family::PREGNANCY;
+        let risk = world.birth_risk(person) * 100.0;
+        parts.push(format!("expects a child in {left:.0} s, risk {risk:.0}%"));
+    }
+    (!parts.is_empty()).then(|| parts.join(", "))
 }
 
 /// Everything that troubles somebody, the worst first.
@@ -204,6 +257,7 @@ pub fn cause(cause: Cause) -> &'static str {
         Cause::Thirst => "died of thirst",
         Cause::Sickness => "died of an illness",
         Cause::Wounds => "died of wounds",
+        Cause::Ruins => "was lost when the building fell",
     }
 }
 

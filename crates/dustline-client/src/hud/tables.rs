@@ -8,6 +8,7 @@ use super::{
 use crate::stage::banner;
 use crate::words;
 use dustline_sim::body::{Attribute, counts_for};
+use dustline_sim::family;
 use dustline_sim::people::RETRAINING;
 use dustline_sim::vehicle::TANK;
 use dustline_sim::{
@@ -28,6 +29,21 @@ pub fn nearest_site(world: &World, home: Vec2) -> Option<u32> {
 pub fn advice(world: &World, us: TribeId, base: BaseId) -> Option<&'static str> {
     if world.is_over() {
         return None;
+    }
+    let census = world.census(us);
+    if !census.has_future() {
+        return Some(if census.women + census.girls == 0 {
+            "No woman is left: without one the tribe ends soon"
+        } else {
+            "No man is left: without one the tribe ends soon"
+        });
+    }
+    if census.women < 4 || census.men < 4 {
+        return Some(if census.women < census.men {
+            "Few women are left: keep them safe, or no children follow"
+        } else {
+            "Few men are left: keep them safe, or no children follow"
+        });
     }
     let count = |trade: Profession| {
         world
@@ -106,8 +122,21 @@ impl Hud {
         let world = shown.world;
         match (units.as_slice(), thing) {
             ([Unit::Person(id)], _) => {
-                self.one_person(shown, &world.people[id.index()], at, wide);
-                self.people_keys(shown, at, wide);
+                let person = &world.people[id.index()];
+                self.one_person(shown, person, at, wide);
+                if person.is_grown() {
+                    self.people_keys(shown, at, wide);
+                } else {
+                    let left = (family::GROWN - person.years) * family::YEAR;
+                    let helps = if person.is_helping() {
+                        "Lends a hand with small loads."
+                    } else {
+                        "Too young to work."
+                    };
+                    let text = format!("{helps} Grown up in {left:.0} s, if fed.");
+                    let place = at + Vec2::new(14.0, 112.0) * s;
+                    self.text(&text, place, 14.0, INK, Side::Left);
+                }
             }
             ([Unit::Vehicle(id)], _) => self.one_vehicle(shown, *id, at, wide),
             ([], Some(Thing::Building(id))) => self.one_building(shown, *id, at, wide),
@@ -175,7 +204,11 @@ impl Hud {
             Profession::Hand => "no profession".to_owned(),
             trade => format!("{}, skill {:.0}%", trade.name(), person.skill * 100.0),
         };
-        let trade = format!("{}, {trade}", person.sex.name());
+        let trade = if person.is_grown() {
+            format!("{}, {trade}", words::who(person))
+        } else {
+            words::who(person)
+        };
         self.heading(at, &person.name, &trade, INK);
         let text = words::doing(shown.world, person);
         let room = wide - 290.0 * s;
@@ -195,6 +228,11 @@ impl Hud {
             color,
             Side::Left,
         );
+        if let Some(text) = words::family(shown.world, person) {
+            let text = self.fitted(&text, 13.0, room);
+            let place = at + Vec2::new(14.0, 79.0) * s;
+            self.text(&text, place, 13.0, FADED, Side::Left);
+        }
         for (i, (name, share)) in needs(person).into_iter().enumerate() {
             let y = at.y + (14.0 + 15.0 * i as f32) * s;
             let x = at.x + wide - 132.0 * s;
@@ -279,7 +317,7 @@ impl Hud {
                 .any(|id| world.vehicles[id.index()].is_wanted());
         let gap = 5.0 * s;
         let key = Vec2::new((wide - 28.0 * s - 2.0 * gap) / 3.0, 25.0 * s);
-        let y = at.y + 82.0 * s;
+        let y = at.y + 90.0 * s;
         let keys = [
             (
                 "Stay there (G)",
@@ -308,7 +346,7 @@ impl Hud {
         if people.is_empty() {
             return;
         }
-        let y = y + key.y + 7.0 * s;
+        let y = y + key.y + 5.0 * s;
         let first = &world.people[people[0].index()];
         if let Some(training) = first.training
             && people.len() == 1
@@ -326,7 +364,7 @@ impl Hud {
             self.bar(bar, Vec2::new(wide - 236.0 * s, 9.0 * s), share, GOLD);
             return;
         }
-        let key = Vec2::new((wide - 28.0 * s - 4.0 * gap) / 5.0, 40.0 * s);
+        let key = Vec2::new((wide - 28.0 * s - 4.0 * gap) / 5.0, 38.0 * s);
         for (i, trade) in Profession::TRADES.into_iter().enumerate() {
             let place = Vec2::new(at.x + 14.0 * s + i as f32 * (key.x + gap), y);
             let learners: Vec<_> = people
@@ -696,11 +734,15 @@ impl Hud {
             }
             let trade = match (person.training, person.profession) {
                 (Some(training), _) => format!("learns {}", training.to.name().to_lowercase()),
+                _ if !person.is_grown() => words::who(person),
                 (None, Profession::Hand) => "none".into(),
                 (None, trade) => format!("{} {:.0}%", trade.name(), person.skill * 100.0),
             };
             let ink = if person.training.is_some() { GOLD } else { INK };
             self.text(&trade, put(columns[1]), 14.0, ink, Side::Left);
+            if person.carrying.is_some() {
+                self.dot(put(columns[1] - 9.0), 6.0, GOLD);
+            }
             for (need, (_, share)) in needs(person).into_iter().enumerate() {
                 let place = put(columns[2 + need]) - Vec2::Y * 4.0 * s;
                 self.bar(place, Vec2::new(38.0, 8.0) * s, share, mood(share));
@@ -784,7 +826,7 @@ impl Hud {
                     ("", "a truck hauls from others, or founds"),
                     ("", "a second base there"),
                     ("Fight", "raiders come after about five minutes"),
-                    ("Watch", "the others fight each other too"),
+                    ("Grow", "couples with food, beds and peace have children"),
                 ],
             ),
             (

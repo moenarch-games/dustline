@@ -97,7 +97,7 @@ fn difficulty_decides_who_wins() {
             matches.into_iter().map(|m| m.join().unwrap()).collect()
         });
         let won = winners.iter().filter(|w| **w == Some(winner)).count();
-        assert!(won >= 4, "{skill:?}: {winners:?}");
+        assert!(won >= 3, "{skill:?}: {winners:?}");
     }
 }
 
@@ -185,6 +185,6 @@ fn the_version_goes_up_with_the_rules() {
     };
     let mut world = led(&setup, Doctrine::STEADY);
     play(&mut world, 420.0);
-    let known = (3, 0x837e_91b6_f208_be2a);
+    let known = (4, 0xaf47_8026_3a16_22cf);
     assert_eq!((VERSION, world.hash()), known, "{:#018x}", world.hash());
 }

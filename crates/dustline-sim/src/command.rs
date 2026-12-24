@@ -105,6 +105,10 @@ pub enum Command {
         base: BaseId,
         good: Option<Resource>,
     },
+    /// Whether the tribe should have children now, or wait.
+    Children {
+        welcome: bool,
+    },
     Squad {
         people: Vec<PersonId>,
         squad: Option<u8>,
@@ -125,6 +129,7 @@ pub enum Refusal {
     Busy,
     NoSeat,
     NotATruck,
+    AChild,
     Nonsense,
 }
 
@@ -142,6 +147,7 @@ impl fmt::Display for Refusal {
             Self::Busy => "Already making a vehicle",
             Self::NoSeat => "No free seat",
             Self::NotATruck => "Only a truck can carry a camp",
+            Self::AChild => "Nobody raises a weapon against a child",
             Self::Nonsense => "That cannot be done",
         })
     }

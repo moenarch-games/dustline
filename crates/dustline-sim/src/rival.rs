@@ -24,6 +24,8 @@ pub struct Doctrine {
     pub tempo: u32,
     /// The share of the tribe that is to be soldiers.
     pub soldiers: f32,
+    /// The share of its women it arms at most: whoever sends them all to die has no children.
+    pub armed_women: f32,
     /// How many people it thinks one farmer feeds.
     pub mouths: usize,
     /// Seconds until the first raid and between raids; `None` never raids.
@@ -55,6 +57,7 @@ impl Doctrine {
     pub const RAIDERS: Self = Self {
         tempo: 1,
         soldiers: 0.28,
+        armed_women: 0.3,
         mouths: 6,
         raids: Some((280.0, 150.0)),
         raid_size: 5,
@@ -74,6 +77,7 @@ impl Doctrine {
     pub const DRIFTERS: Self = Self {
         tempo: 4,
         soldiers: 0.18,
+        armed_women: 0.5,
         raids: Some((480.0, 280.0)),
         raid_size: 3,
         strike_size: 16,
@@ -89,11 +93,12 @@ impl Doctrine {
     /// spare beside a full strike, and only where few defend, holds the sites it hauls from and
     /// settles a second one.
     pub const WARLORDS: Self = Self {
-        soldiers: 0.5,
+        soldiers: 0.55,
+        armed_women: 0.55,
         raids: Some((420.0, 200.0)),
         raid_size: 6,
         parties: 2,
-        strike_size: 15,
+        strike_size: 20,
         advantage: 1.25,
         guard: 0.25,
         posts: 4,
@@ -116,6 +121,7 @@ impl Doctrine {
     /// A careful player: feeds everybody, arms steadily and strikes with all it has.
     pub const STEADY: Self = Self {
         soldiers: 0.46,
+        armed_women: 0.25,
         raids: None,
         strike_size: 15,
         advantage: 1.25,
@@ -127,6 +133,7 @@ impl Doctrine {
     pub const LEARNING: Self = Self {
         tempo: 4,
         soldiers: 0.26,
+        armed_women: 0.6,
         raids: None,
         strike_size: 14,
         advantage: 1.5,
@@ -155,10 +162,20 @@ pub struct Mind {
     rests_until: f32,
 }
 
+/// Fewer grown women or men than this, and a tribe keeps them at home until the children are grown.
+const FRAIL: usize = 5;
+
+/// Whether `tribe` has so few women or men left that its future hangs on them.
+fn is_frail(world: &World, tribe: TribeId) -> bool {
+    let census = world.census(tribe);
+    census.women.min(census.men) < FRAIL && census.has_future()
+}
+
 fn is_fresh(person: &Person) -> bool {
     person.is_soldier()
         && person.is_up()
         && person.order.is_none()
+        && person.carrying.is_none()
         && person.health > 65.0
         && person.hunger < 0.6
         && person.thirst < 0.6

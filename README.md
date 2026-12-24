@@ -27,12 +27,17 @@ same land. A match that is left can be continued later.
 You start with thirty people without a profession, a camp, a truck, a buggy and a small store.
 Every enemy starts with the same and plays by the same rules; a hard one decides quicker and picks
 its fights better, but gets nothing for free. They want the same few sites as you and as each other,
-so they fight among themselves too. A tribe is out when its camps and its fighters are gone, or when
-its people have had enough and leave. The last one left wins.
+so they fight among themselves too. A tribe is out when its camps and its fighters are gone, when
+its people have had enough and leave, or when no other generation can follow. The last one left wins.
 
 - **Teach** people with the + beside a profession: it lists who suits it. Men and women differ in
   strength, stamina, steadiness and care, and individuals more than that. Farmers first, then a mechanic, a driver, a
   medic and soldiers. A second profession costs about four times the time, and scrap.
+- **Think of the next generation**: the tribe grows by its own children. Couples have them while there
+  is food, water, a free bed, peace and good morale. An expecting woman is spared heavy work in the end, a medic and an
+  infirmary make the birth safer, and a child eats for six minutes before it can learn anything. Every
+  woman at the front puts the tribe's future at risk, every man lost narrows it, and a tribe with only one of the
+  two is about to end.
 - **Build** from the panel at the bottom left; R turns the building. People without a profession
   gather, carry and build by themselves.
 - **Haul or move**: the site beside the camp runs dry after some minutes. Select the truck and let

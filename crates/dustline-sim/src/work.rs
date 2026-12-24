@@ -73,6 +73,12 @@ impl World {
         if !person.is_up() || person.task == Task::Leave {
             return;
         }
+        if person.is_infant() {
+            if person.is_outside() {
+                self.cradle(i);
+            }
+            return;
+        }
         if person.despair > PATIENCE {
             self.get_out(i);
             let person = &mut self.people[i];
@@ -120,7 +126,9 @@ impl World {
             || matches!(person.task, Task::Rest { .. }) && person.fatigue > 0.06;
         let ill = person.is_wounded()
             || person.sick
+            || person.is_in_labour()
             || matches!(person.task, Task::Rest { .. }) && person.health < 85.0;
+        let weak = !person.is_grown() || person.is_spared();
 
         if let Place::Aboard(vehicle) = person.place {
             let vehicle = &self.vehicles[vehicle.index()];
@@ -182,10 +190,25 @@ impl World {
             let cornered =
                 base.lost || self.buildings[camp.index()].footprint().gap(person.spot()) < 7.0;
             if self.in_danger(person, reach) {
-                return if cornered { Task::Fight } else { Task::Flee };
+                if weak && let Some(haven) = self.haven(i) {
+                    return Task::Hide { haven };
+                }
+                return if !person.is_grown() {
+                    Task::Flee
+                } else if cornered {
+                    Task::Fight
+                } else {
+                    Task::Flee
+                };
             }
         }
 
+        if let Task::Hide { haven } = person.task
+            && self.buildings[haven.index()].is_ready()
+            && self.in_danger(person, 2.0 * FRIGHT)
+        {
+            return person.task;
+        }
         if served {
             return Task::Supper;
         }
@@ -222,7 +245,7 @@ impl World {
                 })
                 .map(|b| b.id)
         };
-        let ill = person.is_wounded() || person.sick;
+        let ill = person.is_wounded() || person.sick || person.is_in_labour();
         let bed = ill
             .then(|| free(Some(BuildingKind::Infirmary), |_| SICKBEDS))
             .flatten()
@@ -246,6 +269,14 @@ impl World {
             return Task::Learn {
                 building: barracks.unwrap_or(camp),
             };
+        }
+        if !person.is_grown() && !person.is_helping() {
+            // At play around the camp.
+            self.people[i].lack = None;
+            return Task::Idle;
+        }
+        if person.is_spared() {
+            return self.light_duty(i);
         }
         if self.is_going_on(i) {
             return self.people[i].task;
@@ -289,6 +320,26 @@ impl World {
                 Task::Idle
             }
         }
+    }
+
+    /// What a woman does shortly before and after a birth: her own work where it is done sitting,
+    /// and nothing heavy.
+    fn light_duty(&mut self, i: usize) -> Task {
+        let person = &self.people[i];
+        if matches!(person.task, Task::Work { .. } | Task::Treat { .. }) && self.is_going_on(i) {
+            return person.task;
+        }
+        if person.load.is_some() {
+            return Task::Deliver;
+        }
+        let task = match person.profession {
+            Profession::Farmer => self.farm(i).ok(),
+            Profession::Mechanic => self.make(i),
+            Profession::Medic => self.nurse(i).ok(),
+            _ => None,
+        };
+        self.people[i].lack = task.is_none().then_some(Lack::Spared);
+        task.unwrap_or(Task::Idle)
     }
 
     /// Whether the present task is still worth carrying on.
@@ -474,7 +525,7 @@ impl World {
         let infirmary = self.free_place(i, BuildingKind::Infirmary);
         let needed = self
             .residents(person.base)
-            .any(|p| p.is_wounded() || p.sick);
+            .any(|p| p.is_wounded() || p.sick || p.is_in_labour());
         match infirmary {
             Some(task) if needed => Ok(task),
             _ => Err(Lack::NobodyHurt),
@@ -676,6 +727,14 @@ impl World {
                     self.close_in(i, RUN);
                 }
             }
+            Task::Hide { haven } => {
+                if !self.buildings[haven.index()].is_ready() {
+                    self.people[i].task = Task::Idle;
+                } else if self.people[i].is_outside() && self.reach_building(i, haven, RUN) {
+                    self.people[i].place = Place::Inside(haven);
+                    self.physics.remove(Unit::Person(id));
+                }
+            }
             Task::Flee => {
                 self.reach_building(i, camp, RUN);
             }
@@ -771,7 +830,8 @@ impl World {
             person.practise(1.0);
             person.craft(Attribute::Strength, 0.6)
         } else {
-            0.35 * person.vigour() * person.attributes.share(Attribute::Strength, 0.6)
+            let child = if person.is_grown() { 1.0 } else { 0.4 };
+            0.35 * child * person.vigour() * person.attributes.share(Attribute::Strength, 0.6)
         };
         let building = &mut self.buildings[id.index()];
         let spec = building.kind.spec();
@@ -1021,7 +1081,9 @@ impl World {
             person.way.clear();
             return true;
         }
-        let slow = if person.is_wounded() { 0.55 } else { 1.0 };
+        let slow = if person.is_wounded() { 0.55 } else { 1.0 }
+            * if person.is_spared() { 0.75 } else { 1.0 }
+            * if person.is_grown() { 1.0 } else { 0.9 };
         let legs = person.attributes.share(Attribute::Stamina, 0.4);
         let pace = speed * slow * legs * (0.7 + 0.3 * person.vigour());
         let climb = self.land.gradient(at, 1.0).dot(off.normalize_or_zero());

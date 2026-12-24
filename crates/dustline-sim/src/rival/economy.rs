@@ -2,13 +2,14 @@
 
 use glam::Vec2;
 
-use super::{Mind, is_fresh, war};
+use super::{Mind, is_frail, is_fresh, war};
+use crate::body::Sex;
 use crate::building::{Base, BuildingKind};
 use crate::command::{Command, Order, Route, Source};
 use crate::goods::Resource;
 use crate::ids::{BaseId, PersonId, TribeId, Unit, VehicleId};
 use crate::land::bearing;
-use crate::people::Profession;
+use crate::people::{Person, Profession};
 use crate::vehicle::{Leg, VehicleKind};
 use crate::world::{CARRY_REACH, World};
 
@@ -38,6 +39,7 @@ impl Mind {
         orders: &mut Vec<Command>,
     ) {
         let people = world.folk(tribe).count();
+        let grown = world.census(tribe).grown();
         let count = |trade: Profession| {
             world
                 .folk(tribe)
@@ -45,11 +47,10 @@ impl Mind {
                 .count()
         };
         let learning = world.folk(tribe).filter(|p| p.training.is_some()).count();
-        let hands: Vec<PersonId> = world
+        let hands: Vec<&Person> = world
             .residents(home)
-            .filter(|p| p.is_up() && p.profession == Profession::Hand)
+            .filter(|p| p.is_up() && p.is_grown() && p.profession == Profession::Hand)
             .filter(|p| p.training.is_none() && p.order.is_none() && !p.is_wounded())
-            .map(|p| p.id)
             .collect();
         // A second base grows its own food.
         for base in world.bases_of(tribe).filter(|base| base.id != home) {
@@ -58,7 +59,8 @@ impl Mind {
                 .filter(|p| p.training.map_or(p.profession, |t| t.to) == Profession::Farmer);
             let hand = world
                 .residents(base.id)
-                .find(|p| p.is_up() && p.profession == Profession::Hand && p.training.is_none());
+                .filter(|p| p.is_up() && p.is_grown())
+                .find(|p| p.profession == Profession::Hand && p.training.is_none());
             if let (true, Some(hand)) = (farmers.count() < 2, hand) {
                 orders.push(Command::Train {
                     people: vec![hand.id],
@@ -77,7 +79,7 @@ impl Mind {
             let late = ((world.seconds() - 1200.0) / 300.0).clamp(0.0, 4.0);
             share = (share + if rich { 0.08 } else { 0.0 } + 0.04 * late).min(0.58);
         }
-        let mut soldiers = (people as f32 * share) as usize;
+        let mut soldiers = (grown as f32 * share) as usize;
         if self.is_stranded(world, tribe) {
             soldiers = 0;
         }
@@ -87,28 +89,42 @@ impl Mind {
             (Profession::Farmer, 4),
             (Profession::Driver, 1),
             (Profession::Soldier, 4.min(soldiers)),
+            (Profession::Medic, 1),
             (Profession::Farmer, farmers),
             (Profession::Mechanic, 2),
             (Profession::Driver, 2),
             (Profession::Soldier, soldiers.div_ceil(2)),
-            (Profession::Medic, 1),
             (Profession::Driver, drivers),
             (Profession::Soldier, soldiers),
             (Profession::Medic, 2),
         ];
-        if let Some((to, _)) = goals
+        let short = goals
             .into_iter()
-            .find(|(trade, goal)| count(*trade) < *goal)
-        {
-            let suit = |id: &PersonId| world.people[id.index()].attributes.suit(to);
-            let best = hands.iter().max_by(|a, b| {
-                let better = suit(a).total_cmp(&suit(b));
-                better.then(b.cmp(a))
-            });
-            orders.push(Command::Train {
-                people: best.copied().into_iter().collect(),
-                to,
-            });
+            .filter(|(trade, goal)| count(*trade) < *goal);
+        for (to, _) in short {
+            // Women are armed up to the doctrine's share, and none while the future hangs on them.
+            let women = || {
+                world
+                    .folk(tribe)
+                    .filter(|p| p.sex == Sex::Woman && p.is_grown())
+            };
+            let armed = women()
+                .filter(|p| p.training.map_or(p.profession, |t| t.to) == Profession::Soldier);
+            let most = self.doctrine.armed_women * women().count() as f32;
+            let men_only = to == Profession::Soldier
+                && (armed.count() as f32 + 1.0 > most || is_frail(world, tribe));
+            let suit = |p: &Person| p.attributes.suit(to);
+            let best = hands
+                .iter()
+                .filter(|p| p.sex == Sex::Man || !men_only && p.carrying.is_none())
+                .max_by(|a, b| suit(a).total_cmp(&suit(b)).then(b.id.cmp(&a.id)));
+            if let Some(best) = best {
+                orders.push(Command::Train {
+                    people: vec![best.id],
+                    to,
+                });
+                return;
+            }
         }
     }
 
@@ -125,8 +141,12 @@ impl Mind {
             .residents(home)
             .filter(|p| p.training.map_or(p.profession, |t| t.to) == Profession::Farmer)
             .count();
+        let coming = world
+            .residents(home)
+            .filter(|p| p.carrying.is_some())
+            .count();
         let beds: usize = world.buildings_of(home).map(|b| b.kind.spec().beds).sum();
-        let shelters = count(BuildingKind::Shelter) + usize::from(beds < people + 3);
+        let shelters = count(BuildingKind::Shelter) + usize::from(beds < people + coming + 3);
         let well: f32 = world
             .deposits
             .iter()
@@ -157,7 +177,7 @@ impl Mind {
         let modest = [
             (B::Greenhouse, 1),
             (B::Condenser, 2),
-            (B::Shelter, usize::from(beds < people)),
+            (B::Shelter, usize::from(beds < people + coming)),
             (B::GuardPost, 1),
         ];
         let goals = if main { &goals[..] } else { &modest[..] };
@@ -353,9 +373,8 @@ impl Mind {
             if there < SETTLERS && world.residents(home).count() > 2 * SETTLERS {
                 let people: Vec<PersonId> = world
                     .residents(home)
-                    .filter(|p| {
-                        p.profession == Profession::Hand && p.training.is_none() && p.is_up()
-                    })
+                    .filter(|p| p.is_up() && p.is_grown() && !p.is_spared())
+                    .filter(|p| p.profession == Profession::Hand && p.training.is_none())
                     .take(SETTLERS - there)
                     .map(|p| p.id)
                     .collect();

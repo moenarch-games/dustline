@@ -6,6 +6,7 @@ use std::fmt;
 
 use crate::body::{Attribute, Attributes, Sex};
 use crate::command::Order;
+use crate::family::Carrying;
 use crate::goods::Resource;
 use crate::hash::Chance;
 use crate::ids::{BaseId, BuildingId, DepositId, PersonId, TribeId, VehicleId};
@@ -123,6 +124,8 @@ pub enum Cause {
     Thirst,
     Sickness,
     Wounds,
+    /// A child in a building that fell.
+    Ruins,
 }
 
 /// Whether somebody is still with their tribe.
@@ -154,6 +157,8 @@ pub enum Lack {
     StoreFull,
     NoWay,
     Homeless,
+    /// Heavy work is too much so shortly before or after a birth.
+    Spared,
 }
 
 impl fmt::Display for Lack {
@@ -169,6 +174,7 @@ impl fmt::Display for Lack {
             Self::StoreFull => "the store is full",
             Self::NoWay => "cannot get there",
             Self::Homeless => "the base is lost",
+            Self::Spared => "no heavy work around a birth",
         })
     }
 }
@@ -212,6 +218,10 @@ pub enum Task {
     March,
     Fight,
     Flee,
+    /// Children and expecting women, indoors while there is danger; infants always.
+    Hide {
+        haven: BuildingId,
+    },
     Leave,
 }
 
@@ -245,6 +255,8 @@ pub enum Grievance {
     Hurt,
     Sick,
     Mourning,
+    /// Lost a partner, a parent or a child.
+    Bereaved,
     Retrained,
 }
 
@@ -258,6 +270,7 @@ impl fmt::Display for Grievance {
             Self::Hurt => "wounded",
             Self::Sick => "sick",
             Self::Mourning => "mourns the dead",
+            Self::Bereaved => "lost somebody close",
             Self::Retrained => "misses the old trade",
         })
     }
@@ -278,6 +291,17 @@ pub struct Person {
     pub base: BaseId,
     pub name: String,
     pub sex: Sex,
+    /// The age of a child; it stays at [`crate::family::GROWN`] for the grown.
+    pub years: f32,
+    /// The mother and the father, of those born in the tribe.
+    pub parents: Option<[PersonId; 2]>,
+    pub partner: Option<PersonId>,
+    /// The child she expects.
+    pub carrying: Option<Carrying>,
+    /// Seconds she is spared after a birth.
+    pub recovery: f32,
+    /// How much the loss of somebody close still hurts.
+    pub loss: f32,
     pub attributes: Attributes,
     pub profession: Profession,
     /// Skill in the profession, 0 to 1.
@@ -348,7 +372,7 @@ impl Person {
 
     #[must_use]
     pub fn is_soldier(&self) -> bool {
-        self.profession == Profession::Soldier && self.training.is_none()
+        self.profession == Profession::Soldier && self.training.is_none() && !self.is_spared()
     }
 
     #[must_use]
@@ -391,7 +415,12 @@ impl Person {
     /// How much they carry on foot.
     #[must_use]
     pub fn load_limit(&self) -> f32 {
-        LOAD * self.attributes[Attribute::Strength]
+        let share = match () {
+            () if !self.is_grown() => 0.4,
+            () if self.is_spared() => 0.5,
+            () => 1.0,
+        };
+        LOAD * self.attributes[Attribute::Strength] * share
     }
 
     /// What a blow or a shot takes off them is divided by it.
@@ -400,10 +429,10 @@ impl Person {
         self.attributes.share(Attribute::Strength, 0.5)
     }
 
-    /// How fast they get hungry; the strong eat more.
+    /// How fast they get hungry; the strong eat more and children less.
     #[must_use]
     pub fn appetite(&self) -> f32 {
-        self.attributes.share(Attribute::Strength, 0.4)
+        self.attributes.share(Attribute::Strength, 0.4) * self.growth()
     }
 
     /// What troubles them, the worst first, as what it takes off their morale. `grief` is their
@@ -422,6 +451,7 @@ impl Person {
             (Grievance::Hurt, if self.is_wounded() { 0.12 } else { 0.0 }),
             (Grievance::Sick, if self.sick { 0.12 } else { 0.0 }),
             (Grievance::Mourning, grief),
+            (Grievance::Bereaved, self.loss),
             (Grievance::Retrained, self.regret),
         ];
         all.retain(|(_, weight)| *weight > 0.01);
