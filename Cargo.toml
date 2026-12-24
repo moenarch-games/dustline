@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/dustline-sim"]
+members = ["crates/dustline-sim", "crates/dustline-client"]
 resolver = "3"
 
 [workspace.package]
@@ -10,6 +10,12 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+dustline-sim = { path = "crates/dustline-sim" }
+# The WebGL 2 fallback's JavaScript half is pinned beside it: scripts/fetch-webgl.sh.
+render-engine = { git = "https://github.com/moritzbrantner/render-engine", rev = "5a89c3b62b5a2e34b9fb113bbfcb10f33e94fb21" }
+input-bindings-core = { git = "https://github.com/moritzbrantner/input-bindings", rev = "561002ee94ab062f59c0d72dbca35b58734524dd" }
+settings-core = { git = "https://github.com/moritzbrantner/settings", rev = "873b4ffb2cd2de1650d02f17a79e6ba78a3aa355" }
+game-audio = { git = "https://github.com/moritzbrantner/game-audio", rev = "29739b442ee0ef3aedb61a82845645ceeb8c7342" }
 # Units against the land and the buildings, and lines of fire (`dustline_sim::physics`).
 physics-engine = { git = "https://github.com/moritzbrantner/physics-engine", rev = "aa0510adcf41d6734be386795e2c451deb66b801" }
 # On their branch, as the other foundations name them: Cargo.lock pins the commit, one copy serves all.

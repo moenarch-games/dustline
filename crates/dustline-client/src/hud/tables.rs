@@ -1,0 +1,807 @@
+//! The larger panels: what is selected, everybody in a list, and the help.
+
+use super::{
+    BAD, Button, EDGE, FADED, GOLD, Hud, INK, LIT, MAP, Selection, Setting, Shown, Side, Sort,
+    Thing, is_idle, mood, needs, worst,
+};
+use crate::stage::banner;
+use crate::words;
+use dustline_sim::people::RETRAINING;
+use dustline_sim::vehicle::TANK;
+use dustline_sim::{
+    BaseId, Building, BuildingId, BuildingKind, Person, PersonId, Profession, Resource, TribeId,
+    Unit, VehicleId, VehicleKind, World,
+};
+use render_engine::glam::{Vec2, Vec4};
+
+/// What the tribe should do next, while something obvious is missing.
+pub fn advice(world: &World, us: TribeId, base: BaseId) -> Option<&'static str> {
+    if world.is_over() {
+        return None;
+    }
+    let count = |trade: Profession| {
+        world
+            .folk(us)
+            .filter(|p| p.training.map_or(p.profession, |t| t.to) == trade)
+            .count()
+    };
+    let stands = |kind| world.buildings_of(base).any(|b| b.kind == kind);
+    let people = world.residents(base).count();
+    let stock = world.bases.get(base.index())?.stock;
+    let near = world.sites.iter().enumerate().find(|(_, site)| {
+        !site.far
+            && site.at.distance(world.bases[base.index()].at) < dustline_sim::world::CARRY_REACH
+    });
+    let left: f32 = near.map_or(1.0, |(i, _)| {
+        let there = world.deposits.iter().filter(|d| d.site == Some(i as u32));
+        there
+            .filter(|d| d.good == Resource::Scrap)
+            .map(|d| d.amount)
+            .sum()
+    });
+    let trucks = world.vehicles_of(us).any(|v| v.kind == VehicleKind::Truck);
+    let hauls = world.vehicles_of(us).any(|v| v.route.is_some());
+    Some(
+        if world.folk(us).any(|p| p.down.is_some()) && count(Profession::Medic) == 0 {
+            "People are bleeding: teach somebody to be a medic"
+        } else if count(Profession::Farmer) < 3 {
+            "Teach farmers: one feeds about six people"
+        } else if !stands(BuildingKind::Greenhouse) {
+            "Farmers need a greenhouse: build one"
+        } else if count(Profession::Mechanic) == 0 {
+            "A mechanic builds three times as fast: teach one"
+        } else if stock[Resource::Water] < 25.0 && !stands(BuildingKind::Condenser) {
+            "Water runs low: build a condenser"
+        } else if world.beds(base) < people && !unbuilt(world, base, BuildingKind::Shelter) {
+            "Not everybody has a bed: build a shelter"
+        } else if count(Profession::Soldier) < 4 {
+            "Teach soldiers before the first raid, in about five minutes"
+        } else if count(Profession::Driver) == 0 {
+            "Teach a driver: the truck can haul from the far site"
+        } else if left < 60.0 && !hauls && !trucks {
+            "The near site runs dry and there is no truck: make one in a workshop"
+        } else if left < 60.0 && !hauls && world.bases_of(us).count() < 2 {
+            "The near site runs dry: let the truck haul from the far site, or found a base there"
+        } else if people / 6 > count(Profession::Farmer) {
+            "More mouths than farmers: teach another"
+        } else {
+            return None;
+        },
+    )
+}
+
+fn unbuilt(world: &World, base: BaseId, kind: BuildingKind) -> bool {
+    let mut stands = world.buildings_of(base);
+    stands.any(|b| b.kind == kind && b.built < 1.0)
+}
+
+impl Hud {
+    /// What is selected, and the keys for it.
+    pub(super) fn selected(&mut self, shown: &Shown, size: Vec2) {
+        let Selection { units, thing } = shown.selection;
+        if units.is_empty() && thing.is_none() {
+            return;
+        }
+        let s = self.scale;
+        // Between the building panel and the map.
+        let left = (EDGE + 417.0 + EDGE) * s;
+        let right = size.x - (EDGE + MAP + 4.0 + EDGE) * s;
+        let wide = (right - left).min(620.0 * s);
+        let high = 166.0 * s;
+        let at = Vec2::new(
+            ((left + right - wide) / 2.0).round(),
+            size.y - high - EDGE * s,
+        );
+        self.panel(at, Vec2::new(wide, high));
+        let world = shown.world;
+        match (units.as_slice(), thing) {
+            ([Unit::Person(id)], _) => {
+                self.one_person(shown, &world.people[id.index()], at, wide);
+                self.people_keys(shown, at, wide);
+            }
+            ([Unit::Vehicle(id)], _) => self.one_vehicle(shown, *id, at, wide),
+            ([], Some(Thing::Building(id))) => self.one_building(shown, *id, at, wide),
+            ([], Some(Thing::Deposit(id))) => {
+                let deposit = &world.deposits[id.index()];
+                self.heading(at, deposit.good.name(), "A deposit", INK);
+                let text = format!("{:.0} of {:.0} left", deposit.amount, deposit.full);
+                self.text(&text, at + Vec2::new(14.0, 48.0) * s, 15.0, INK, Side::Left);
+                let bar = Vec2::new(220.0, 9.0) * s;
+                let share = deposit.amount / deposit.full;
+                self.bar(at + Vec2::new(14.0, 64.0) * s, bar, share, mood(share));
+                let text = "People gather what is near their camp by themselves.";
+                self.text(
+                    text,
+                    at + Vec2::new(14.0, 96.0) * s,
+                    13.0,
+                    FADED,
+                    Side::Left,
+                );
+                let text = "A truck brings what is farther: select it and right-click here.";
+                self.text(
+                    text,
+                    at + Vec2::new(14.0, 114.0) * s,
+                    13.0,
+                    FADED,
+                    Side::Left,
+                );
+            }
+            ([], Some(Thing::Enemy(unit))) => {
+                let (title, health) = match unit {
+                    Unit::Person(id) => {
+                        let person = &world.people[id.index()];
+                        (person.profession.name(), person.health / 100.0)
+                    }
+                    Unit::Vehicle(id) => {
+                        let vehicle = &world.vehicles[id.index()];
+                        let build = vehicle.kind.build();
+                        (build.name, vehicle.health / build.toughness)
+                    }
+                };
+                let tribe = world.unit_tribe(*unit).unwrap_or(TribeId(1));
+                let name = world.tribes[tribe.index()].name;
+                self.heading(at, title, name, banner(tribe));
+                let bar = Vec2::new(220.0, 9.0) * s;
+                self.bar(at + Vec2::new(14.0, 48.0) * s, bar, health, mood(health));
+            }
+            _ => {
+                self.many(shown, at, wide);
+                self.people_keys(shown, at, wide);
+            }
+        }
+    }
+
+    fn heading(&mut self, at: Vec2, title: &str, beside: &str, color: Vec4) {
+        let s = self.scale;
+        let place = at + Vec2::new(14.0, 19.0) * s;
+        self.text(title, place, 18.0, color, Side::Left);
+        let after = crate::ui::advance(title, (18.0 * s).round()) + 14.0 * s;
+        self.text(beside, place + Vec2::X * after, 14.0, FADED, Side::Left);
+    }
+
+    fn one_person(&mut self, shown: &Shown, person: &Person, at: Vec2, wide: f32) {
+        let s = self.scale;
+        let trade = match person.profession {
+            Profession::Hand => "no profession".to_owned(),
+            trade => format!("{}, skill {:.0}%", trade.name(), person.skill * 100.0),
+        };
+        self.heading(at, &person.name, &trade, INK);
+        let text = words::doing(shown.world, person);
+        let room = wide - 220.0 * s;
+        let text = self.fitted(&text, 15.0, room);
+        self.text(&text, at + Vec2::new(14.0, 43.0) * s, 15.0, INK, Side::Left);
+        let troubles = words::troubles(shown.world, person);
+        let (text, color) = if troubles.is_empty() {
+            ("Nothing to complain about".to_owned(), FADED)
+        } else {
+            (troubles.join(", "), GOLD)
+        };
+        let text = self.fitted(&text, 14.0, room);
+        self.text(
+            &text,
+            at + Vec2::new(14.0, 63.0) * s,
+            14.0,
+            color,
+            Side::Left,
+        );
+        for (i, (name, share)) in needs(person).into_iter().enumerate() {
+            let y = at.y + (14.0 + 15.0 * i as f32) * s;
+            let x = at.x + wide - 190.0 * s;
+            self.text(name, Vec2::new(x, y), 12.0, FADED, Side::Left);
+            let bar = Vec2::new(x + 52.0 * s, y - 3.5 * s);
+            self.bar(bar, Vec2::new(124.0, 7.0) * s, share, mood(share));
+        }
+    }
+
+    fn many(&mut self, shown: &Shown, at: Vec2, _: f32) {
+        let s = self.scale;
+        let world = shown.world;
+        let people: Vec<&Person> = shown
+            .selection
+            .people()
+            .map(|id| &world.people[id.index()])
+            .collect();
+        let vehicles = shown.selection.vehicles().count();
+        let title = format!("{} selected", people.len() + vehicles);
+        let mut parts = Vec::new();
+        for trade in Profession::ALL {
+            let count = people.iter().filter(|p| p.profession == trade).count();
+            if count > 0 {
+                let name = if trade == Profession::Hand {
+                    "without profession"
+                } else {
+                    trade.name()
+                };
+                parts.push(format!("{count} {name}"));
+            }
+        }
+        for kind in VehicleKind::ALL {
+            let count = shown
+                .selection
+                .vehicles()
+                .filter(|id| world.vehicles[id.index()].kind == kind)
+                .count();
+            if count > 0 {
+                parts.push(format!("{count} {}", kind.build().name));
+            }
+        }
+        self.heading(at, &title, &parts.join(", "), INK);
+        if people.is_empty() {
+            return;
+        }
+        for (i, need) in [0, 1, 2, 3, 4].into_iter().enumerate() {
+            let mean = people.iter().map(|p| needs(p)[need].1).sum::<f32>() / people.len() as f32;
+            let place = at + Vec2::new(14.0 + 112.0 * i as f32, 44.0) * s;
+            self.text(needs(people[0])[need].0, place, 12.0, FADED, Side::Left);
+            let bar = place + Vec2::new(0.0, 9.0 * s);
+            self.bar(bar, Vec2::new(98.0, 7.0) * s, mean, mood(mean));
+        }
+    }
+
+    /// Orders and lessons for the people who are selected.
+    fn people_keys(&mut self, shown: &Shown, at: Vec2, wide: f32) {
+        let s = self.scale;
+        let world = shown.world;
+        let people: Vec<PersonId> = shown.selection.people().collect();
+        let ordered = people
+            .iter()
+            .any(|id| world.people[id.index()].order.is_some())
+            || shown
+                .selection
+                .vehicles()
+                .any(|id| world.vehicles[id.index()].is_wanted());
+        let gap = 5.0 * s;
+        let key = Vec2::new((wide - 28.0 * s - 2.0 * gap) / 3.0, 25.0 * s);
+        let y = at.y + 82.0 * s;
+        let keys = [
+            (
+                "Stay there (G)",
+                Button::Hold,
+                true,
+                "They hold the place and shoot what comes near.",
+            ),
+            (
+                "Escort (T)",
+                Button::Escort,
+                true,
+                "Then click whom to stay with.",
+            ),
+            (
+                "Back to work (X)",
+                Button::Release,
+                ordered,
+                "Ends their orders. Without orders soldiers guard the camp.",
+            ),
+        ];
+        for (i, (label, button, able, tip)) in keys.into_iter().enumerate() {
+            let place = Vec2::new(at.x + 14.0 * s + i as f32 * (key.x + gap), y);
+            self.push(label, place, key, false, able, button);
+            self.hint(place, key, &[tip]);
+        }
+        if people.is_empty() {
+            return;
+        }
+        let y = y + key.y + 7.0 * s;
+        let first = &world.people[people[0].index()];
+        if let Some(training) = first.training
+            && people.len() == 1
+        {
+            let share = 1.0 - training.left / training.seconds;
+            let text = format!("Learning to be a {}", training.to.name().to_lowercase());
+            self.text(
+                &text,
+                Vec2::new(at.x + 14.0 * s, y + 10.0 * s),
+                14.0,
+                GOLD,
+                Side::Left,
+            );
+            let bar = Vec2::new(at.x + 220.0 * s, y + 6.0 * s);
+            self.bar(bar, Vec2::new(wide - 236.0 * s, 9.0 * s), share, GOLD);
+            return;
+        }
+        let key = Vec2::new((wide - 28.0 * s - 4.0 * gap) / 5.0, 40.0 * s);
+        for (i, trade) in Profession::TRADES.into_iter().enumerate() {
+            let place = Vec2::new(at.x + 14.0 * s + i as f32 * (key.x + gap), y);
+            let learners: Vec<_> = people
+                .iter()
+                .filter(|id| {
+                    let person = &world.people[id.index()];
+                    person.profession != trade && person.training.is_none()
+                })
+                .map(|id| world.terms(*id, trade))
+                .collect();
+            let able = !learners.is_empty();
+            let scrap: f32 = learners.iter().map(|t| t.scrap).sum();
+            let longest = learners.iter().map(|t| t.seconds).fold(0.0, f32::max);
+            let lost = learners.iter().map(|t| t.lost_skill).fold(0.0, f32::max);
+            self.push("", place, key, false, able, Button::Train(trade));
+            let middle = place + Vec2::new(key.x / 2.0, 13.0 * s);
+            let ink = if able { INK } else { FADED };
+            self.text(trade.name(), middle, 14.0, ink, Side::Middle);
+            if !able {
+                continue;
+            }
+            let again = scrap > 0.0;
+            let cost = if again {
+                format!("{longest:.0} s, {scrap:.0} scrap")
+            } else {
+                format!("{longest:.0} s")
+            };
+            let ink = if again { BAD } else { FADED };
+            self.text(&cost, middle + Vec2::Y * 16.0 * s, 12.0, ink, Side::Middle);
+            if again {
+                let price = format!(
+                    "A change of profession: {RETRAINING:.0} times as long, {scrap:.0} scrap,"
+                );
+                let loss = format!(
+                    "all skill is lost ({:.0}%) and morale suffers.",
+                    lost * 100.0
+                );
+                self.hint(place, key, &[trade.purpose(), &price, &loss]);
+            } else {
+                self.hint(
+                    place,
+                    key,
+                    &[trade.purpose(), "A first profession is quick to learn."],
+                );
+            }
+        }
+    }
+
+    fn one_vehicle(&mut self, shown: &Shown, id: VehicleId, at: Vec2, wide: f32) {
+        let s = self.scale;
+        let world = shown.world;
+        let vehicle = &world.vehicles[id.index()];
+        let build = vehicle.kind.build();
+        let doing = words::driving(world, vehicle);
+        self.heading(at, build.name, &doing, INK);
+        let driver = vehicle.driver.map_or("nobody".to_owned(), |id| {
+            world.people[id.index()].name.clone()
+        });
+        let riders = words::names(world, vehicle.riders.iter().copied());
+        let text = format!("Driver: {driver}.  Aboard: {riders}");
+        let text = self.fitted(&text, 14.0, wide - 220.0 * s);
+        self.text(&text, at + Vec2::new(14.0, 43.0) * s, 14.0, INK, Side::Left);
+        let load = words::goods(|good| vehicle.cargo[good]);
+        let text = format!("Carries {load}.  Hauled {:.0} in all", vehicle.delivered);
+        let text = self.fitted(&text, 14.0, wide - 220.0 * s);
+        self.text(
+            &text,
+            at + Vec2::new(14.0, 63.0) * s,
+            14.0,
+            FADED,
+            Side::Left,
+        );
+        let bars = [
+            ("Hull", vehicle.health / build.toughness),
+            ("Fuel", vehicle.fuel / TANK),
+            ("Load", vehicle.cargo.total() / build.cargo),
+        ];
+        for (i, (name, share)) in bars.into_iter().enumerate() {
+            let y = at.y + (16.0 + 18.0 * i as f32) * s;
+            let x = at.x + wide - 190.0 * s;
+            self.text(name, Vec2::new(x, y), 12.0, FADED, Side::Left);
+            let bar = Vec2::new(x + 52.0 * s, y - 3.5 * s);
+            let color = if name == "Load" { GOLD } else { mood(share) };
+            self.bar(bar, Vec2::new(124.0, 7.0) * s, share, color);
+        }
+        let truck = vehicle.kind == VehicleKind::Truck;
+        let mut keys = vec![(
+            "Stay there (G)",
+            Button::Hold,
+            true,
+            ["It waits where it is.", ""],
+        )];
+        if truck {
+            keys.push((
+                "Haul from the far site",
+                Button::Haul,
+                vehicle.route.is_none(),
+                [
+                    "It fetches what the base is shortest of, again and again.",
+                    "Raiders wait for haulers: send an escort.",
+                ],
+            ));
+            keys.push((
+                "Found a base",
+                Button::Found,
+                vehicle.founding.is_none(),
+                [
+                    "Then click where. It loads 60 scrap, 30 water and 30 food at the camp",
+                    "and sets a new camp up there. Then send people to live there.",
+                ],
+            ));
+        }
+        keys.push((
+            "Escort (T)",
+            Button::Escort,
+            true,
+            ["Then click whom it stays with.", ""],
+        ));
+        let aboard = !vehicle.riders.is_empty();
+        keys.push((
+            "All out",
+            Button::Unload(id),
+            aboard,
+            ["Everybody but the driver gets out.", ""],
+        ));
+        keys.push((
+            "End orders (X)",
+            Button::Release,
+            vehicle.is_wanted(),
+            ["It parks and waits.", ""],
+        ));
+        let gap = 5.0 * s;
+        let key = Vec2::new((wide - 28.0 * s - 2.0 * gap) / 3.0, 28.0 * s);
+        for (i, (label, button, able, tip)) in keys.into_iter().enumerate() {
+            let place = at
+                + Vec2::new(
+                    14.0 * s + (i % 3) as f32 * (key.x + gap),
+                    84.0 * s + (i / 3) as f32 * (key.y + gap),
+                );
+            self.push(label, place, key, false, able, button);
+            let lines = if tip[1].is_empty() {
+                &tip[..1]
+            } else {
+                &tip[..]
+            };
+            self.hint(place, key, lines);
+        }
+        if vehicle.kind == VehicleKind::Buggy && !aboard {
+            let text = "Its gun needs a gunner: select a soldier and right-click it.";
+            let place = at + Vec2::new(14.0, 152.0) * s;
+            self.text(text, place, 13.0, GOLD, Side::Left);
+        }
+    }
+
+    fn one_building(&mut self, shown: &Shown, id: BuildingId, at: Vec2, wide: f32) {
+        let s = self.scale;
+        let world = shown.world;
+        let building: &Building = &world.buildings[id.index()];
+        let spec = building.kind.spec();
+        let ours = building.tribe == shown.us;
+        let beside = if !ours {
+            world.tribes[building.tribe.index()].name.to_owned()
+        } else if building.built < 1.0 {
+            format!("being built, {:.0}%", building.built * 100.0)
+        } else {
+            String::new()
+        };
+        let color = if ours { INK } else { banner(building.tribe) };
+        self.heading(at, spec.name, &beside, color);
+        self.text(
+            spec.purpose,
+            at + Vec2::new(14.0, 42.0) * s,
+            14.0,
+            INK,
+            Side::Left,
+        );
+        let share = building.health / spec.toughness;
+        let bar = at + Vec2::new(wide - 138.0 * s, 15.0 * s);
+        self.bar(bar, Vec2::new(124.0, 8.0) * s, share, mood(share));
+        if !ours {
+            return;
+        }
+        if spec.places > 0 {
+            let staff = world.staff(id).map(|p| p.id);
+            let text = format!(
+                "At work: {} ({} places)",
+                words::names(world, staff),
+                spec.places
+            );
+            self.text(
+                &text,
+                at + Vec2::new(14.0, 62.0) * s,
+                14.0,
+                FADED,
+                Side::Left,
+            );
+        }
+        let key = Vec2::new(150.0, 38.0) * s;
+        let gap = 6.0 * s;
+        let mut place = at + Vec2::new(14.0, 84.0) * s;
+        if building.kind == BuildingKind::Workshop && building.is_ready() {
+            if let Some((kind, done)) = building.making {
+                let text = format!("Making a {}", kind.build().name.to_lowercase());
+                self.text(&text, place + Vec2::Y * 10.0 * s, 15.0, GOLD, Side::Left);
+                let bar = place + Vec2::new(130.0, 6.0) * s;
+                self.bar(bar, Vec2::new(240.0, 9.0) * s, done, GOLD);
+            } else {
+                for kind in VehicleKind::ALL {
+                    let build = kind.build();
+                    let stock = world.bases[building.base.index()].stock;
+                    let able = stock[Resource::Scrap] >= build.scrap
+                        && stock[Resource::Fuel] >= build.fuel;
+                    self.push("", place, key, false, able, Button::Make(id, kind));
+                    let middle = place + Vec2::new(key.x / 2.0, 13.0 * s);
+                    let ink = if able { INK } else { FADED };
+                    let label = format!("Make a {}", build.name.to_lowercase());
+                    self.text(&label, middle, 14.0, ink, Side::Middle);
+                    let cost = format!("{:.0} scrap, {:.0} fuel", build.scrap, build.fuel);
+                    let ink = if able { FADED } else { BAD };
+                    self.text(&cost, middle + Vec2::Y * 16.0 * s, 12.0, ink, Side::Middle);
+                    let tip = match kind {
+                        VehicleKind::Truck => "Hauls 60 units, carries 6 people and founds bases.",
+                        VehicleKind::Buggy => "Fast, with a gun. Needs a driver and a gunner.",
+                    };
+                    self.hint(place, key, &[tip, "A mechanic has to work here."]);
+                    place.x += key.x + gap;
+                }
+            }
+        }
+        if building.kind == BuildingKind::Camp {
+            let text = "Gather first:";
+            self.text(text, place + Vec2::Y * 2.0 * s, 13.0, FADED, Side::Left);
+            let focus = world.bases[building.base.index()].focus;
+            let key = Vec2::new(100.0, 28.0) * s;
+            let choices = [None].into_iter().chain(Resource::ALL.map(Some));
+            for (i, good) in choices.enumerate() {
+                let label = good.map_or("What lacks", Resource::name);
+                let place = place + Vec2::new(i as f32 * (key.x + gap), 14.0 * s);
+                let button = Button::Focus(building.base, good);
+                self.push(label, place, key, focus == good, true, button);
+            }
+        } else {
+            let key = Vec2::new(130.0, 26.0) * s;
+            let place = at + Vec2::new(wide - key.x - 14.0 * s, 128.0 * s);
+            self.push("Tear down", place, key, false, true, Button::Demolish(id));
+            self.hint(place, key, &["Gives half its scrap back."]);
+        }
+    }
+
+    /// The list of everybody at the base.
+    pub(super) fn everybody(&mut self, shown: &Shown, size: Vec2) {
+        let s = self.scale;
+        let world = shown.world;
+        let mut people: Vec<&Person> = world.folk(shown.us).collect();
+        let by = |a: &&Person, b: &&Person| match shown.sort {
+            Sort::Trouble => worst(world, b).total_cmp(&worst(world, a)),
+            Sort::Name => a.name.cmp(&b.name),
+            Sort::Trade => (b.profession as u8, b.skill)
+                .partial_cmp(&(a.profession as u8, a.skill))
+                .unwrap_or(std::cmp::Ordering::Equal),
+            Sort::Morale => a.morale.total_cmp(&b.morale),
+        };
+        people.sort_by(|a, b| by(a, b).then(a.id.cmp(&b.id)));
+        const ROWS: usize = 17;
+        let row = 24.0 * s;
+        let panel = Vec2::new(904.0 * s, 74.0 * s + row * ROWS as f32);
+        let at = Vec2::new(size.x - panel.x - EDGE * s, 62.0 * s);
+        self.panel(at, panel);
+        self.rect(at, panel, 6.0, Vec4::new(0.012, 0.012, 0.013, 0.7));
+        self.text(
+            "EVERYBODY",
+            at + Vec2::new(14.0, 20.0) * s,
+            16.0,
+            INK,
+            Side::Left,
+        );
+        let key = Vec2::new(84.0, 24.0) * s;
+        self.text(
+            "Order by",
+            at + Vec2::new(126.0, 20.0) * s,
+            13.0,
+            FADED,
+            Side::Left,
+        );
+        let sorts = [
+            ("Trouble", Sort::Trouble),
+            ("Name", Sort::Name),
+            ("Profession", Sort::Trade),
+            ("Morale", Sort::Morale),
+        ];
+        for (i, (label, sort)) in sorts.into_iter().enumerate() {
+            let place = at + Vec2::new(188.0 + 90.0 * i as f32, 8.0) * s;
+            self.push(
+                label,
+                place,
+                key,
+                shown.sort == sort,
+                true,
+                Button::Sort(sort),
+            );
+        }
+        let close = at + Vec2::new(panel.x - 78.0 * s, 8.0 * s);
+        self.push(
+            "Close",
+            close,
+            Vec2::new(64.0, 24.0) * s,
+            false,
+            true,
+            Button::People,
+        );
+        // Name, trade, five needs, what they do, what troubles them.
+        let columns = [14.0, 128.0, 246.0, 296.0, 346.0, 396.0, 446.0, 502.0, 708.0];
+        let titles = [
+            "Name",
+            "Profession",
+            "Food",
+            "Water",
+            "Rest",
+            "Health",
+            "Morale",
+            "Now",
+            "Trouble",
+        ];
+        for (x, title) in columns.into_iter().zip(titles) {
+            let place = at + Vec2::new(x, 47.0) * s;
+            self.text(title, place, 12.0, FADED, Side::Left);
+        }
+        let first = shown.scroll.min(people.len().saturating_sub(ROWS));
+        for (i, person) in people.iter().skip(first).take(ROWS).enumerate() {
+            let line = at + Vec2::new(6.0 * s, 58.0 * s + i as f32 * row);
+            let wide = Vec2::new(panel.x - 12.0 * s, row - 2.0 * s);
+            let chosen = shown.selection.units.contains(&Unit::Person(person.id));
+            if chosen || self.is_over(line, wide) {
+                self.rect(line, wide, 3.0, LIT);
+            }
+            self.click(line, wide, Button::Pick(person.id));
+            let y = line.y + row / 2.0 - 1.0 * s;
+            let put = |x: f32| Vec2::new(at.x + x * s, y);
+            self.text(&person.name, put(columns[0]), 14.0, INK, Side::Left);
+            let trade = match (person.training, person.profession) {
+                (Some(training), _) => format!("learns {}", training.to.name().to_lowercase()),
+                (None, Profession::Hand) => "none".into(),
+                (None, trade) => format!("{} {:.0}%", trade.name(), person.skill * 100.0),
+            };
+            let ink = if person.training.is_some() { GOLD } else { INK };
+            self.text(&trade, put(columns[1]), 14.0, ink, Side::Left);
+            for (need, (_, share)) in needs(person).into_iter().enumerate() {
+                let place = put(columns[2 + need]) - Vec2::Y * 4.0 * s;
+                self.bar(place, Vec2::new(42.0, 8.0) * s, share, mood(share));
+            }
+            let now = words::doing(world, person);
+            let now = self.fitted(&now, 13.0, 200.0 * s);
+            let ink = if person.down.is_some() { BAD } else { INK };
+            self.text(&now, put(columns[7]), 13.0, ink, Side::Left);
+            let troubles = words::troubles(world, person).join(", ");
+            let troubles = self.fitted(&troubles, 13.0, 184.0 * s);
+            let ink = if is_idle(person) || person.morale < 0.4 {
+                BAD
+            } else {
+                GOLD
+            };
+            self.text(&troubles, put(columns[8]), 13.0, ink, Side::Left);
+        }
+        if people.len() > ROWS {
+            let track = Vec2::new(at.x + panel.x - 5.0 * s, at.y + 58.0 * s);
+            let high = row * ROWS as f32;
+            let share = ROWS as f32 / people.len() as f32;
+            let from = high * first as f32 / people.len() as f32;
+            let knob = Vec2::new(3.0 * s, high * share);
+            self.rect(track + Vec2::Y * from, knob, 1.5, FADED);
+        }
+        let lost: Vec<String> = world
+            .people
+            .iter()
+            .filter(|p| p.tribe == shown.us)
+            .filter_map(|p| match p.fate {
+                dustline_sim::people::Fate::Dead(why) => {
+                    Some(format!("{} {}", p.name, words::cause(why)))
+                }
+                dustline_sim::people::Fate::Left => Some(format!("{} left", p.name)),
+                dustline_sim::people::Fate::Here => None,
+            })
+            .collect();
+        if let Some(last) = lost.last() {
+            let text = format!("{} are gone; the last: {last}", lost.len());
+            let place = at + Vec2::new(14.0 * s, panel.y - 9.0 * s);
+            self.text(&text, place, 12.0, FADED, Side::Left);
+        }
+    }
+
+    pub(super) fn help(&mut self, shown: &Shown, size: Vec2) {
+        let s = self.scale;
+        // Nothing behind it can be clicked.
+        self.rect(Vec2::ZERO, size, 0.0, Vec4::new(0.0, 0.0, 0.0, 0.45));
+        self.click(Vec2::ZERO, size, Button::Panel);
+        let panel = Vec2::new(820.0, 560.0) * s;
+        let at = ((size - panel) / 2.0).round();
+        self.panel(at, panel);
+        self.rect(at, panel, 6.0, Vec4::new(0.012, 0.012, 0.013, 0.8));
+        self.text(
+            "DUSTLINE",
+            at + Vec2::new(24.0, 32.0) * s,
+            28.0,
+            GOLD,
+            Side::Left,
+        );
+        let intro = [
+            "Lead your tribe through a wasteland that cannot feed two. Destroy the camp and the fighters of the",
+            "Rustmarch before they destroy yours. Your people are all you have: keep them fed, rested and alive.",
+        ];
+        for (i, line) in intro.iter().enumerate() {
+            let place = at + Vec2::new(24.0, 64.0 + 20.0 * i as f32) * s;
+            self.text(line, place, 15.0, INK, Side::Left);
+        }
+        let columns: [(&str, &[(&str, &str)]); 2] = [
+            (
+                "HOW TO LIVE",
+                &[
+                    ("Teach", "+ beside a profession teaches one person"),
+                    (
+                        "Choose well",
+                        "a second profession costs four times as much",
+                    ),
+                    ("Build", "greenhouses, shelters, then a barracks"),
+                    ("Gather", "people without a profession do it themselves"),
+                    ("Haul", "the near site runs dry after some minutes:"),
+                    ("", "a truck hauls from the far one, or founds"),
+                    ("", "a second base there"),
+                    ("Fight", "raiders come after about five minutes"),
+                    ("Medics", "save the badly wounded"),
+                ],
+            ),
+            (
+                "HOW TO COMMAND",
+                &[
+                    ("Left click, drag", "select people and vehicles"),
+                    ("Right click", "go there, attack, board, haul"),
+                    ("Ctrl + right click", "go without stopping to fight"),
+                    ("F", "select all soldiers"),
+                    ("Shift + 1 to 9", "make a squad; the number selects it"),
+                    ("W A S D, edges", "move the camera"),
+                    ("Q E, middle drag", "turn it; the wheel zooms"),
+                    ("Space , .", "pause, slower, faster"),
+                    ("P  I  C", "everybody, next idle, look home"),
+                ],
+            ),
+        ];
+        for (i, (title, lines)) in columns.into_iter().enumerate() {
+            let x = 24.0 + 396.0 * i as f32;
+            self.text(title, at + Vec2::new(x, 122.0) * s, 14.0, FADED, Side::Left);
+            for (j, (key, text)) in lines.iter().enumerate() {
+                let y = 148.0 + 24.0 * j as f32;
+                self.text(key, at + Vec2::new(x, y) * s, 15.0, GOLD, Side::Left);
+                let beside = if i == 0 { 92.0 } else { 128.0 };
+                self.text(
+                    text,
+                    at + Vec2::new(x + beside, y) * s,
+                    14.0,
+                    INK,
+                    Side::Left,
+                );
+            }
+        }
+        for (i, setting) in Setting::ALL.into_iter().enumerate() {
+            let place = at + Vec2::new(24.0 + 262.0 * i as f32, 404.0) * s;
+            self.text(setting.title(), place, 14.0, FADED, Side::Left);
+            let key = Vec2::splat(28.0 * s);
+            let less = place + Vec2::new(0.0, 14.0 * s);
+            let more = less + Vec2::X * 100.0 * s;
+            self.push("−", less, key, false, true, Button::Step(setting, -1));
+            self.push("+", more, key, false, true, Button::Step(setting, 1));
+            let value = format!("{}%", shown.settings.percent(setting));
+            let middle = (less + more + key) / 2.0;
+            self.text(&value, middle, 15.0, INK, Side::Middle);
+        }
+        let begun = shown.world.tick > 0;
+        let label = if begun { "Go on" } else { "Lead them" };
+        let key = Vec2::new(200.0, 42.0) * s;
+        let y = at.y + panel.y - 60.0 * s;
+        self.push(
+            label,
+            Vec2::new(at.x + 24.0 * s, y),
+            key,
+            true,
+            true,
+            Button::Help,
+        );
+        let place = Vec2::new(at.x + 240.0 * s, y);
+        self.push("Another land", place, key, false, true, Button::NewLand);
+        if begun {
+            let place = Vec2::new(at.x + 456.0 * s, y);
+            self.push(
+                "Start this one over",
+                place,
+                key,
+                false,
+                true,
+                Button::Restart,
+            );
+        }
+        let seed = format!("Land {}", shown.world.seed);
+        let place = Vec2::new(at.x + panel.x - 24.0 * s, y + key.y / 2.0);
+        self.text(&seed, place, 13.0, FADED, Side::Right);
+    }
+}
