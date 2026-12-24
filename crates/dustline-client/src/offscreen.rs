@@ -32,11 +32,11 @@ pub struct Args {
 }
 
 const USAGE: &str = "usage: dustline-client [--seed N] [--land small|medium|large] \
-    [--rivals easy|normal|hard,...] [--autoplay] \
+    [--rivals easy|normal|hard,...] [--fog unknown|mapped|off] [--autoplay] \
     [--frames TICKS [--until-fight|--until-clash] [--screenshot FILE [--every N]] \
-    [--look base|middle|fight|clash|enemy|X,Y] \
+    [--look base|middle|fight|clash|enemy|scout|X,Y] \
     [--distance M] [--turn DEGREES] [--pitch DEGREES] \
-    [--open menu|people|help|soldier|soldiers|truck|workshop|camp]... [--size WxH]]";
+    [--open menu|people|choose|help|soldier|soldiers|scout|mother|child|truck|workshop|camp]... [--size WxH]]";
 
 impl Args {
     pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Self, String> {

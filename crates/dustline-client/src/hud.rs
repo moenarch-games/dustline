@@ -461,19 +461,29 @@ impl Hud {
                 .count()
         };
         let young = people.iter().filter(|p| !p.is_grown()).count();
-        let mut x = left;
-        for (number, what, ink) in [
+        let counts = [
             (of(Sex::Woman), "women", WOMEN),
             (of(Sex::Man), "men", MEN),
             (young, if young == 1 { "child" } else { "children" }, INK),
-        ] {
-            let text = format!("{number} {what}");
-            self.text(&text, Vec2::new(x, y), 14.0, ink, Side::Left);
-            x += advance(&text, (14.0 * s).round()) + 10.0 * s;
+        ]
+        .map(|(number, what, ink)| (format!("{number} {what}"), ink));
+        let places = format!("{beds} beds");
+        // A large tribe's line is written smaller.
+        let wide_at = |size: f32| {
+            let texts = counts.iter().map(|(text, _)| text).chain([&places]);
+            let texts = texts.map(|text| advance(text, (size * s).round()));
+            texts.sum::<f32>() + 30.0 * s
+        };
+        let fits = |size: &f32| wide_at(*size) <= right - left;
+        let size = [14.0, 13.0, 12.0, 11.0].into_iter().find(fits);
+        let size = size.unwrap_or(10.0);
+        let mut x = left;
+        for (text, ink) in &counts {
+            self.text(text, Vec2::new(x, y), size, *ink, Side::Left);
+            x += advance(text, (size * s).round()) + 10.0 * s;
         }
         let ink = if beds < count { GOLD } else { FADED };
-        let text = format!("{beds} beds");
-        self.text(&text, Vec2::new(right, y), 13.0, ink, Side::Right);
+        self.text(&places, Vec2::new(right, y), size, ink, Side::Right);
         y += 22.0 * s;
         self.births(shown, &people, Vec2::new(at.x, y), wide);
         y += 21.0 * s;

@@ -124,10 +124,10 @@ pub struct Game {
     saved: Option<u64>,
 }
 
-/// Over the whole land, for the screen before a match.
+/// Over the home of the player's tribe, for the screen before a match.
 fn overlook(play: &Match) -> Camera {
     let mut camera = Camera::new(Vec2::ZERO, Vec2::NEG_Y, play.world.land.size());
-    camera.set(Vec2::ZERO, OVERLOOK.0, 0.0, 0.72);
+    camera.set(play.world.bases[0].at, OVERLOOK.0, 0.0, 0.72);
     camera.tick(100.0, &play.world.land);
     camera
 }
@@ -896,8 +896,7 @@ impl Game {
         let share = (self.owed / TICK).clamp(0.0, 1.0);
         let marks = self.marks(share);
         let ghost = self.ghost();
-        // Behind the screen before a match the land lies open.
-        let eyes = Eyes(self.menu.is_none().then_some(US));
+        let eyes = Eyes(Some(US));
         self.stage.look_from(self.camera.eye().0, eyes);
         self.stage.show(
             &mut gpu.world,
