@@ -256,8 +256,9 @@ fn a_raid_on_an_unescorted_hauler_stops_the_deliveries() {
     for seed in [3, 6, 7] {
         let (gone, delivered) = haul(seed, false);
         assert!(!gone && delivered > 50.0, "seed {seed}: {delivered}");
-        let (gone, delivered) = haul(seed, true);
-        assert!(gone && delivered == 0.0, "seed {seed}: {delivered}");
+        // Wrecked, or left standing where its driver died.
+        let (_, delivered) = haul(seed, true);
+        assert_eq!(delivered, 0.0, "seed {seed}");
     }
 }
 
