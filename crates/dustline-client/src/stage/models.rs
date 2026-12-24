@@ -1,6 +1,7 @@
-//! The things of the wasteland as meshes built from simple solids: people by profession, tribe and
-//! pose, vehicles, buildings and what lies on the land. Lengths are metres, +X is ahead, and the
-//! origin is on the ground. Each model has a body, lit like anything else, and a glow, which shines.
+//! The things of the wasteland as meshes built from simple solids: people by profession and
+//! pose, vehicles, buildings and what lies on the land. They stand in for the wasteland kit
+//! ([`super::kit`]) until it has come, and where there is none. Lengths are metres, +X is ahead, and
+//! the origin is on the ground.
 
 use crate::shape::{Dice, Shaper};
 use dustline_sim::land::Scenery;
@@ -30,11 +31,18 @@ pub fn good_color(good: Resource) -> Vec3 {
 
 pub struct Model {
     pub body: MeshData,
+    /// What shows whose it is: white, to be multiplied by the tribe's colour.
+    pub tribe: Option<MeshData>,
     pub glow: Option<MeshData>,
 }
 
+/// Stands for the colour of the tribe a thing belongs to.
+const TRIBE: Vec3 = Vec3::NEG_ONE;
+
 struct Maker {
     body: Shaper,
+    tribe: Shaper,
+    owned: bool,
     glow: Shaper,
     glows: bool,
     seed: u32,
@@ -56,9 +64,23 @@ impl Maker {
     fn new(seed: u32) -> Self {
         Self {
             body: Shaper::new(2.2),
+            tribe: Shaper::new(2.2),
+            owned: false,
             glow: Shaper::new(1.0),
             glows: false,
             seed,
+        }
+    }
+
+    /// Where something of `color` goes.
+    fn painted(&mut self, color: Vec3) -> &mut Shaper {
+        if color == TRIBE {
+            self.owned = true;
+            self.tribe.tint(Vec3::ONE);
+            &mut self.tribe
+        } else {
+            self.body.tint(color);
+            &mut self.body
         }
     }
 
@@ -66,9 +88,10 @@ impl Maker {
     fn slab(&mut self, color: Vec3, middle: Vec3, size: Vec3, turn: Quat) -> &mut Self {
         self.seed += 1;
         let bevel = (size.min_element() * 0.12).min(0.05);
-        self.body.tint(color);
+        let seed = self.seed;
         let place = Mat4::from_rotation_translation(turn, middle);
-        self.body.block(place, size / 2.0, bevel, 0.0, self.seed);
+        self.painted(color)
+            .block(place, size / 2.0, bevel, 0.0, seed);
         self
     }
 
@@ -77,14 +100,12 @@ impl Maker {
     }
 
     fn rod(&mut self, color: Vec3, a: Vec3, b: Vec3, radius: f32) -> &mut Self {
-        self.body.tint(color);
-        self.body.bar(a, b, (radius, radius), 7);
+        self.painted(color).bar(a, b, (radius, radius), 7);
         self
     }
 
     fn drum(&mut self, color: Vec3, a: Vec3, b: Vec3, radii: (f32, f32)) -> &mut Self {
-        self.body.tint(color);
-        self.body.bar(a, b, radii, 14);
+        self.painted(color).bar(a, b, radii, 14);
         self
     }
 
@@ -112,6 +133,7 @@ impl Maker {
     fn done(self) -> Model {
         Model {
             body: self.body.finish(),
+            tribe: self.owned.then(|| self.tribe.finish()),
             glow: self.glows.then(|| self.glow.finish()),
         }
     }
@@ -134,10 +156,10 @@ pub const STEPS: u8 = 8;
 pub const STRIDE: f32 = 1.7;
 
 /// People stand a little larger than life, to be told apart from above.
-const LARGER: f32 = 1.28;
+pub const LARGER: f32 = 1.28;
 
-/// Somebody of `trade`, whose clothes show the `tribe`'s colour.
-pub fn person(trade: Profession, tribe: Vec3, pose: Pose) -> Model {
+/// Somebody of `trade`.
+pub fn person(trade: Profession, pose: Pose) -> Model {
     let mut m = Maker::new(trade as u32 * 31);
     let (coat, legs) = match trade {
         Profession::Hand => (CLOTH, Vec3::new(0.16, 0.12, 0.085)),
@@ -172,8 +194,8 @@ pub fn person(trade: Profession, tribe: Vec3, pose: Pose) -> Model {
     }
     m.slab(coat, up(at(0.0, 1.17, 0.0)), at(0.30, 0.62, 0.46), bend);
     // The tribe's colour where it is seen from above: shoulders and a cloth down the back.
-    m.slab(tribe, up(at(0.0, 1.47, 0.0)), at(0.36, 0.09, 0.62), bend);
-    m.slab(tribe, up(at(-0.18, 1.14, 0.0)), at(0.05, 0.56, 0.34), bend);
+    m.slab(TRIBE, up(at(0.0, 1.47, 0.0)), at(0.36, 0.09, 0.62), bend);
+    m.slab(TRIBE, up(at(-0.18, 1.14, 0.0)), at(0.05, 0.56, 0.34), bend);
     let head = up(at(0.03, 1.68, 0.0));
     m.slab(skin, head, at(0.25, 0.28, 0.23), bend);
     let hands: [Vec3; 2] = match pose {
@@ -312,11 +334,12 @@ fn grown(model: Model, place: Mat4) -> Model {
     };
     Model {
         body: change(model.body),
+        tribe: model.tribe.map(change),
         glow: model.glow.map(change),
     }
 }
 
-pub fn vehicle(kind: VehicleKind, tribe: Vec3) -> Model {
+pub fn vehicle(kind: VehicleKind) -> Model {
     let mut m = Maker::new(500 + kind as u32);
     match kind {
         VehicleKind::Truck => {
@@ -330,7 +353,7 @@ pub fn vehicle(kind: VehicleKind, tribe: Vec3) -> Model {
             m.cube(PALE * 0.8, at(1.55, 1.58, 0.0), at(1.35, 1.30, 2.05));
             m.cube(PALE * 0.7, at(2.42, 1.22, 0.0), at(0.75, 0.62, 1.75));
             m.cube(DARK, at(1.75, 1.88, 0.0), at(1.05, 0.46, 2.10));
-            m.cube(tribe, at(1.52, 2.27, 0.0), at(1.30, 0.10, 1.95));
+            m.cube(TRIBE, at(1.52, 2.27, 0.0), at(1.30, 0.10, 1.95));
             for z in [-0.62, 0.62] {
                 m.rod(RUST, at(2.92, 0.55, z), at(2.92, 1.45, z), 0.07);
                 m.light(LAMP, at(2.82, 1.25, z * 1.05), at(0.06, 0.18, 0.26));
@@ -340,7 +363,7 @@ pub fn vehicle(kind: VehicleKind, tribe: Vec3) -> Model {
             m.cube(RUST, at(-1.05, 1.03, 0.0), at(3.10, 0.14, 2.15));
             for z in [-1.06, 1.06] {
                 m.cube(RUST * 1.2, at(-1.05, 1.34, z), at(3.10, 0.52, 0.09));
-                m.cube(tribe, at(-1.05, 1.36, z * 1.05), at(1.7, 0.30, 0.05));
+                m.cube(TRIBE, at(-1.05, 1.36, z * 1.05), at(1.7, 0.30, 0.05));
             }
             m.cube(RUST * 1.2, at(-2.58, 1.34, 0.0), at(0.09, 0.52, 2.15));
             m.rod(STEEL, at(0.72, 0.95, 0.85), at(0.72, 2.75, 0.85), 0.08);
@@ -354,7 +377,7 @@ pub fn vehicle(kind: VehicleKind, tribe: Vec3) -> Model {
                 }
             }
             m.cube(DARK * 1.6, at(0.0, 0.66, 0.0), at(3.3, 0.24, 1.30));
-            m.cube(tribe, at(1.20, 0.92, 0.0), at(1.25, 0.32, 1.10));
+            m.cube(TRIBE, at(1.20, 0.92, 0.0), at(1.25, 0.32, 1.10));
             m.cube(STEEL * 0.7, at(-1.35, 1.02, 0.0), at(0.85, 0.52, 1.10));
             m.cube(DARK, at(0.05, 0.90, 0.0), at(0.9, 0.30, 1.0));
             // The roll cage.
@@ -364,7 +387,7 @@ pub fn vehicle(kind: VehicleKind, tribe: Vec3) -> Model {
                 m.rod(RUST, at(-0.70, 1.72, z), at(-1.55, 0.95, z), 0.055);
                 m.light(LAMP, at(1.86, 0.92, z * 0.75), at(0.06, 0.16, 0.22));
             }
-            m.cube(tribe, at(-0.18, 1.78, 0.0), at(0.95, 0.07, 1.20));
+            m.cube(TRIBE, at(-0.18, 1.78, 0.0), at(0.95, 0.07, 1.20));
             m.light(CYAN * 0.7, at(-1.80, 1.02, 0.0), at(0.05, 0.08, 0.9));
         }
     }
@@ -405,7 +428,7 @@ pub fn cargo(good: Resource) -> Model {
     m.done()
 }
 
-pub fn building(kind: BuildingKind, tribe: Vec3) -> Model {
+pub fn building(kind: BuildingKind) -> Model {
     let mut m = Maker::new(600 + kind as u32 * 40);
     let half = kind.spec().half;
     let (w, h, d) = (half.x * 2.0, half.y * 2.0, half.z * 2.0);
@@ -420,7 +443,7 @@ pub fn building(kind: BuildingKind, tribe: Vec3) -> Model {
                 at(0.0, h * 0.84, 0.0),
                 at(w * 0.74, h * 0.28, d * 0.78),
             );
-            m.cube(tribe, at(0.0, h * 0.735, 0.0), at(w * 1.03, 0.14, d * 1.03));
+            m.cube(TRIBE, at(0.0, h * 0.735, 0.0), at(w * 1.03, 0.14, d * 1.03));
             for x in [-1.0, 1.0] {
                 m.slab(
                     RUST,
@@ -445,8 +468,8 @@ pub fn building(kind: BuildingKind, tribe: Vec3) -> Model {
                 }
             }
             m.rod(STEEL, at(-1.6, h, 0.9), at(-1.6, h + 4.6, 0.9), 0.10);
-            m.cube(tribe, at(-0.70, h + 3.9, 0.9), at(1.7, 1.1, 0.05));
-            m.light(tribe * 5.0, at(-1.6, h + 4.75, 0.9), Vec3::splat(0.36));
+            m.cube(TRIBE, at(-0.70, h + 3.9, 0.9), at(1.7, 1.1, 0.05));
+            m.light(LAMP, at(-1.6, h + 4.75, 0.9), Vec3::splat(0.36));
             m.drum(
                 STEEL,
                 at(1.7, h * 0.98, -0.8),
@@ -474,7 +497,7 @@ pub fn building(kind: BuildingKind, tribe: Vec3) -> Model {
                 let turn = Quat::from_rotation_x(-tilt);
                 m.slab(CLOTH, place, at(w * 1.08, 0.08, d * 0.62), turn);
             }
-            m.cube(tribe, at(0.0, h * 1.10, 0.0), at(w * 1.10, 0.10, 0.45));
+            m.cube(TRIBE, at(0.0, h * 1.10, 0.0), at(w * 1.10, 0.10, 0.45));
         }
         BuildingKind::Greenhouse => {
             m.cube(STEEL, at(0.0, 0.3, 0.0), at(w, 0.6, d));
@@ -503,7 +526,7 @@ pub fn building(kind: BuildingKind, tribe: Vec3) -> Model {
                 at(0.0, h * 0.93, 0.0),
                 at(w * 0.94, 0.07, 0.16),
             );
-            m.cube(tribe, at(w * 0.5, 1.0, 0.0), at(0.14, 1.9, 1.5));
+            m.cube(TRIBE, at(w * 0.5, 1.0, 0.0), at(0.14, 1.9, 1.5));
         }
         BuildingKind::Condenser => {
             m.drum(STEEL, Vec3::ZERO, at(0.0, h * 0.62, 0.0), (1.35, 0.95));
@@ -511,7 +534,7 @@ pub fn building(kind: BuildingKind, tribe: Vec3) -> Model {
                 let y = h * (0.62 + 0.07 * f32::from(i));
                 m.drum(PALE, at(0.0, y, 0.0), at(0.0, y + 0.13, 0.0), (1.45, 1.45));
             }
-            m.cube(tribe, at(0.0, h + 0.02, 0.0), at(1.0, 0.2, 1.0));
+            m.cube(TRIBE, at(0.0, h + 0.02, 0.0), at(1.0, 0.2, 1.0));
             m.light(
                 Vec3::new(0.15, 0.7, 2.0),
                 at(0.0, h * 0.30, 0.0),
@@ -552,13 +575,13 @@ pub fn building(kind: BuildingKind, tribe: Vec3) -> Model {
             m.light(LAMP, at(0.0, h * 0.72, d * 0.30), at(w * 0.55, 0.12, 0.08));
             // A crane over the yard.
             m.rod(
-                tribe,
+                TRIBE,
                 at(w * 0.42, 0.0, d * 0.40),
                 at(w * 0.42, h + 1.2, d * 0.40),
                 0.16,
             );
             m.rod(
-                tribe,
+                TRIBE,
                 at(w * 0.46, h + 1.1, d * 0.40),
                 at(-w * 0.20, h + 1.1, d * 0.44),
                 0.12,
@@ -570,7 +593,7 @@ pub fn building(kind: BuildingKind, tribe: Vec3) -> Model {
                 0.03,
             );
             m.wheel(at(-w * 0.38, 0.55, d * 0.42), 0.55, 0.4);
-            m.cube(tribe, at(0.0, h * 0.80, d * 0.27), at(w * 0.9, 0.35, 0.10));
+            m.cube(TRIBE, at(0.0, h * 0.80, d * 0.27), at(w * 0.9, 0.35, 0.10));
         }
         BuildingKind::Storehouse => {
             for (i, x) in [-0.34, 0.0, 0.34].into_iter().enumerate() {
@@ -582,7 +605,7 @@ pub fn building(kind: BuildingKind, tribe: Vec3) -> Model {
                     (1.08, 1.08),
                 );
                 m.drum(
-                    tribe,
+                    TRIBE,
                     at(x * w, h * 0.80, 0.0),
                     at(x * w, h, 0.0),
                     (1.12, 0.35),
@@ -604,7 +627,7 @@ pub fn building(kind: BuildingKind, tribe: Vec3) -> Model {
                     at(3.2, 0.12, 0.3),
                 );
             }
-            m.cube(tribe, at(0.0, h * 0.92, 0.0), at(w * 0.96, 0.14, d * 0.55));
+            m.cube(TRIBE, at(0.0, h * 0.92, 0.0), at(w * 0.96, 0.14, d * 0.55));
             m.cube(DARK, at(w * 0.5, 1.0, 0.0), at(0.14, 2.0, 1.3));
             for x in [-0.42, 0.42] {
                 m.rod(DARK, at(x * w, h * 0.9, 0.0), at(x * w, h + 1.0, 0.0), 0.06);
@@ -616,7 +639,7 @@ pub fn building(kind: BuildingKind, tribe: Vec3) -> Model {
                 at(0.0, h * 0.44, 0.0),
                 at(w, h * 0.88, d),
             );
-            m.cube(tribe, at(0.0, h * 0.90, 0.0), at(w * 1.02, 0.12, d * 1.02));
+            m.cube(TRIBE, at(0.0, h * 0.90, 0.0), at(w * 1.02, 0.12, d * 1.02));
             let red = Vec3::new(1.6, 0.06, 0.05);
             m.light(red, at(0.0, h * 0.96, 0.0), at(2.3, 0.1, 0.7));
             m.light(red, at(0.0, h * 0.96, 0.0), at(0.7, 0.1, 2.3));
@@ -649,31 +672,12 @@ pub fn building(kind: BuildingKind, tribe: Vec3) -> Model {
                 };
                 m.cube(DARK * 2.2, at(x, h * 0.72, z), size);
             }
-            m.cube(tribe, at(0.0, h + 0.02, 0.0), at(2.6, 0.12, 2.6));
+            m.cube(TRIBE, at(0.0, h + 0.02, 0.0), at(2.6, 0.12, 2.6));
             for x in [-1.0, 1.0] {
                 m.rod(RUST, at(x, h * 0.62, x), at(x, h, x), 0.07);
             }
             m.light(LAMP * 1.3, at(1.25, h * 0.92, 0.0), at(0.14, 0.24, 0.5));
         }
-    }
-    m.done()
-}
-
-/// Poles and planks around something that is being built, for half extents of 1.
-pub fn scaffold() -> Model {
-    let mut m = Maker::new(900);
-    for x in [-1.0, 0.0, 1.0] {
-        for z in [-1.0, 1.0] {
-            m.rod(PALE, at(x, 0.0, z), at(x, 1.0, z), 0.018);
-        }
-    }
-    for z in [-1.0, 1.0] {
-        for y in [0.45, 0.95] {
-            m.cube(CLOTH, at(0.0, y, z), at(2.05, 0.02, 0.1));
-        }
-    }
-    for x in [-1.0, 1.0] {
-        m.cube(CLOTH, at(x, 0.95, 0.0), at(0.1, 0.02, 2.05));
     }
     m.done()
 }

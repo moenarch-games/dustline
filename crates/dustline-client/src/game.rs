@@ -13,7 +13,7 @@ use crate::gpu::Gpu;
 use crate::hud::{Button, Hud, News, Selection, Shown, Sort, Thing, is_idle};
 use crate::menu::{Left, Menu};
 use crate::settings::{Setting, Settings};
-use crate::stage::{Ghost, Mark, Motion, Stage};
+use crate::stage::{Ghost, Kit, Mark, Motion, Stage};
 use crate::store::{self, Kept};
 use dustline_sim::land::bearing;
 use dustline_sim::replay::Match;
@@ -212,6 +212,11 @@ impl Game {
     pub fn set_frame(&mut self, size: Vec2, density: f32) {
         self.size = size;
         self.density = density;
+    }
+
+    /// Shows everything with the models of `kit` from now on.
+    pub fn stock(&mut self, gpu: &mut Gpu, kit: Kit) {
+        self.stage.stock(&mut gpu.world, &self.play.world, kit);
     }
 
     /// A user gesture happened: the browser lets sound start.
@@ -876,6 +881,7 @@ impl Game {
         let share = (self.owed / TICK).clamp(0.0, 1.0);
         let marks = self.marks(share);
         let ghost = self.ghost();
+        self.stage.look_from(self.camera.eye().0);
         self.stage.show(
             &mut gpu.world,
             &self.play.world,
@@ -1022,6 +1028,7 @@ impl Game {
         let stock = world.bases[self.base.index()].stock;
         serde_json::json!({
             "renderer": renderer,
+            "models": if self.stage.has_kit() { "kit" } else { "plain" },
             "seed": world.setup.seed,
             "setup": self.menu.as_ref().map_or(&world.setup, |menu| &menu.setup),
             "menu": self.menu.as_ref().map(|menu| match &menu.left {

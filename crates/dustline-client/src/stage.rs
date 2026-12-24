@@ -2,18 +2,19 @@
 //! and buildings, and the marks on what is selected. It only reads the simulation.
 
 mod ground;
+mod kit;
+mod library;
 mod models;
 
 use crate::shape::Dice;
 use crate::texture::{self, Surface};
-use dustline_sim::combat::BLEEDING;
+use dustline_sim::combat::{BLEEDING, RIFLE};
 use dustline_sim::land::Scenery;
 use dustline_sim::people::{Fate, Place};
 use dustline_sim::{
-    BuildingKind, Person, Profession, Resource, Task, TribeId, Unit, Vehicle, VehicleKind,
-    World as Sim,
+    BuildingKind, Person, Profession, Task, TribeId, Unit, Vehicle, VehicleKind, World as Sim,
 };
-use models::{Model, Pose};
+use library::{BLOWS, FALLS, Left, Library, Meshes, Paint, Pose, STEPS, Shape};
 use render_engine::glam::{Mat4, Quat, Vec2, Vec3, Vec4};
 use render_engine::material::{Sampler, StandardMaterial, TextureData};
 use render_engine::world::{
@@ -22,12 +23,17 @@ use render_engine::world::{
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
+pub use kit::Kit;
+#[cfg(target_arch = "wasm32")]
+pub use kit::untar;
 pub use models::{TRIBES, good_color};
 
 /// Seconds the dead lie where they fell.
 const GRAVE: f32 = 30.0;
 /// Seconds the trace of a shot can be seen.
 const TRACE: f32 = 0.09;
+/// How high above the feet the seat of somebody sitting is.
+const SITTING: f32 = 0.52;
 
 fn plain(color: Vec3, roughness: f32) -> StandardMaterial {
     StandardMaterial {
@@ -110,35 +116,27 @@ enum Part {
     Person(u32),
     Load(u32),
     Vehicle(u32),
+    Wheel(u32, u8),
     Gun(u32),
     Cargo(u32),
     Building(u32),
     Scaffold(u32),
     Deposit(u32),
+    Wreck(u32),
+    Ruin(u32),
+    Scenery(u32),
+    Litter(u32),
     Ghost,
     Mark(u32),
     Trace(u32),
 }
 
-/// The meshes, made when they are first needed.
+/// A part's instances: its body, what has the tribe's colour, and its lamps.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Shape {
-    Person(Profession, u32, Pose),
-    Load(Resource),
-    Vehicle(VehicleKind, u32),
-    Gun,
-    Cargo(Resource),
-    Building(BuildingKind, u32),
-    Scaffold,
-    Deposit(Resource),
-    Boulder(u32),
-}
-
-/// A model's meshes in the world.
-#[derive(Clone, Copy)]
-struct Meshes {
-    body: MeshId,
-    glow: Option<MeshId>,
+enum Coat {
+    Body,
+    Tribe,
+    Glow,
 }
 
 /// Where everybody was a tick ago and is now, to be drawn in between.
@@ -246,17 +244,25 @@ struct Trace {
     left: f32,
 }
 
+/// Something that lies on the land and is only looked at.
+struct Litter {
+    shape: Shape,
+    place: Mat4,
+    size: f32,
+    shade: f32,
+}
+
 /// See the module.
 pub struct Stage {
     palette: Palette,
-    shapes: HashMap<Shape, Meshes>,
+    library: Library,
     ring: MeshId,
     beam: MeshId,
     land: MeshId,
-    /// Bodies and glows of what is drawn now.
-    drawn: HashMap<(Part, bool), (Drawn, u64)>,
-    /// The scenery of this land, with the meshes that were made for one piece alone.
-    fixed: Vec<(InstanceId, Option<Meshes>)>,
+    drawn: HashMap<(Part, Coat), (Drawn, u64)>,
+    litter: Vec<Litter>,
+    /// Where it is looked at from.
+    eye: Vec3,
     /// Counts the frames, to find what is no longer there.
     frame: u64,
     fell: HashMap<u32, f32>,
@@ -274,13 +280,17 @@ impl Stage {
         let ring = world.add_mesh(&models::ring());
         let beam = world.add_mesh(&models::beam());
         let mut this = Self {
+            library: Library::new(Paint {
+                lit: palette.worn,
+                glow: palette.glow,
+            }),
             palette,
-            shapes: HashMap::new(),
             ring,
             beam,
             land,
             drawn: HashMap::new(),
-            fixed: Vec::new(),
+            litter: Vec::new(),
+            eye: Vec3::ZERO,
             frame: 0,
             fell: HashMap::new(),
             traces: Vec::new(),
@@ -289,61 +299,160 @@ impl Stage {
         this
     }
 
+    /// Takes every model from the wasteland kit from now on.
+    pub fn stock(&mut self, world: &mut World, sim: &Sim, kit: Kit) {
+        self.strike(world);
+        self.library.stock(world, kit);
+        self.furnish(world, sim);
+    }
+
     /// Shows another match from now on.
     pub fn restart(&mut self, world: &mut World, sim: &Sim) {
-        for (_, (drawn, _)) in self.drawn.drain() {
-            world.remove_instance(drawn.id);
-        }
-        for (id, own) in self.fixed.drain(..) {
-            world.remove_instance(id);
-            if let Some(meshes) = own {
-                world.remove_mesh(meshes.body);
-            }
-        }
+        self.strike(world);
         self.fell.clear();
         self.traces.clear();
         world.set_mesh(self.land, &ground::mesh(&sim.land));
         self.furnish(world, sim);
     }
 
-    fn furnish(&mut self, world: &mut World, sim: &Sim) {
-        for (i, obstacle) in sim.land.obstacles.iter().enumerate() {
-            let seed = i as u32;
-            let mut dice = Dice::new(seed);
-            let turned = Quat::from_rotation_y(-obstacle.yaw);
-            let foot = sim.land.above(obstacle.at, 0.0);
-            let mut own = None;
-            let (meshes, place) = match obstacle.kind {
-                Scenery::Boulder => {
-                    let middle = foot + Vec3::Y * obstacle.half.y * 0.8;
-                    let meshes = self.shape(world, Shape::Boulder(seed % 5));
-                    let size = obstacle.half * Vec3::new(1.12, 1.3, 1.12);
-                    let place = Mat4::from_scale_rotation_translation(size, turned, middle);
-                    (meshes, place)
-                }
-                kind => {
-                    let model = models::scenery(kind, obstacle.half, seed);
-                    let place = Mat4::from_rotation_translation(turned, foot);
-                    let meshes = add(world, &model);
-                    own = Some(meshes);
-                    (meshes, place)
-                }
-            };
-            let mut stone = instance(meshes.body, self.palette.worn, place);
-            stone.appearance.tint = Vec3::splat(dice.between(0.75, 1.2));
-            self.fixed.push((world.add_instance(stone), own));
+    /// Takes everything down but the land.
+    fn strike(&mut self, world: &mut World) {
+        for (_, (drawn, _)) in self.drawn.drain() {
+            world.remove_instance(drawn.id);
         }
     }
 
-    fn shape(&mut self, world: &mut World, shape: Shape) -> Meshes {
-        *self
-            .shapes
-            .entry(shape)
-            .or_insert_with(|| add(world, &model_of(shape)))
+    fn furnish(&mut self, world: &mut World, sim: &Sim) {
+        let obstacles = sim.land.obstacles.iter();
+        let halves = obstacles.map(|obstacle| (obstacle.kind, obstacle.half));
+        self.library.furnish(world, halves.collect());
+        self.litter.clear();
+        if self.library.is_whole() {
+            self.scatter(sim);
+        }
+    }
+
+    /// Bushes, and what is left of a road between two far corners.
+    fn scatter(&mut self, sim: &Sim) {
+        let land = &sim.land;
+        let mut dice = Dice::new(
+            land.obstacles
+                .iter()
+                .fold(sim.sites.len() as u32, |seed, o| {
+                    seed.wrapping_mul(31).wrapping_add(o.at.x.to_bits())
+                }),
+        );
+        let half = land.size() / 2.0 - 6.0;
+        let free = |at: Vec2, room: f32| {
+            let clear = |other: Vec2, far: f32| other.distance(at) > far + room;
+            sim.sites.iter().all(|site| clear(site.at, 8.0))
+                && land.obstacles.iter().all(|o| clear(o.at, o.half.x))
+                && sim.bases.iter().all(|base| clear(base.at, 14.0))
+        };
+        let mut lay = |shape, at: Vec2, yaw: f32, size: f32, shade: f32| {
+            let lie = Quat::from_rotation_arc(Vec3::Y, normal(land.gradient(at, 2.0)));
+            self.litter.push(Litter {
+                shape,
+                place: Mat4::from_scale_rotation_translation(
+                    Vec3::splat(size),
+                    lie * Quat::from_rotation_y(yaw),
+                    land.above(at, 0.0),
+                ),
+                size,
+                shade,
+            });
+        };
+        for i in 0..(land.size() * land.size() / 1500.0) as u32 {
+            // Bushes stand together, where the ground holds some water.
+            let middle = Vec2::new(dice.between(-half, half), dice.between(-half, half));
+            for _ in 0..1 + (dice.next() * 3.4) as u32 {
+                let off = Vec2::new(dice.between(-4.0, 4.0), dice.between(-4.0, 4.0));
+                let at = (middle + off).clamp(Vec2::splat(-half), Vec2::splat(half));
+                let (yaw, size) = (
+                    dice.between(0.0, std::f32::consts::TAU),
+                    dice.between(0.6, 1.5),
+                );
+                let shade = dice.between(0.8, 1.15);
+                if free(at, 0.5) {
+                    lay(Shape::Scrub(i), at, yaw, size, shade);
+                }
+            }
+        }
+        // It ran once from edge to edge, in a wide bend, and sand has covered half of it.
+        let slant = dice.between(-0.5, 0.5);
+        let bend = dice.between(-0.3, 0.3) * half;
+        let along = |t: f32| Vec2::new(t * half, slant * t * half + bend * (1.0 - t * t));
+        let mut t = -1.0;
+        let mut bare = 0;
+        while t < 1.0 {
+            let (at, next) = (along(t), along(t + 0.01));
+            let way = next - at;
+            if bare == 0 {
+                // Stretches of it, with sand between them.
+                bare = if dice.next() < 0.65 {
+                    2 + (dice.next() * 6.0) as i32
+                } else {
+                    -2
+                };
+            }
+            let shows = bare > 0;
+            bare -= bare.signum();
+            let level = land.gradient(at, 3.0).length() < 0.3;
+            if shows && level && at.y.abs() < half && free(at, 3.0) {
+                let shade = dice.between(0.85, 1.1);
+                lay(Shape::Road, at, -way.y.atan2(way.x), 1.0, shade);
+            }
+            t += 0.01 * 6.7 / way.length().max(0.01);
+        }
+    }
+
+    fn show_land(&mut self, world: &mut World, sim: &Sim) {
+        for (i, obstacle) in sim.land.obstacles.iter().enumerate() {
+            let seed = i as u32;
+            let turned = Quat::from_rotation_y(-obstacle.yaw);
+            let foot = sim.land.above(obstacle.at, 0.0);
+            let half = obstacle.half;
+            let (shape, size, middle) = match obstacle.kind {
+                Scenery::Boulder => (
+                    Shape::Boulder(seed % 5),
+                    half * Vec3::new(1.12, 1.3, 1.12),
+                    foot + Vec3::Y * half.y * 0.8,
+                ),
+                kind => {
+                    let (shape, of) = if kind == Scenery::Ruin {
+                        (Shape::Wall(seed), Vec3::new(3.0, 1.5, 0.35))
+                    } else {
+                        (Shape::Hulk(seed), Vec3::new(3.4, 1.3, 1.5))
+                    };
+                    // One made in code has its size already.
+                    let whole = self.library.is_whole();
+                    (shape, if whole { half / of } else { Vec3::ONE }, foot)
+                }
+            };
+            let place = Mat4::from_scale_rotation_translation(size, turned, middle);
+            let look = Look {
+                tint: Vec3::splat(Dice::new(seed).between(0.75, 1.2)),
+                size: size.max_element(),
+                ..Look::WHOLE
+            };
+            self.put_model(world, Part::Scenery(seed), shape, place, look);
+        }
+        let litter = std::mem::take(&mut self.litter);
+        for (i, litter) in litter.iter().enumerate() {
+            let look = Look {
+                tint: Vec3::splat(litter.shade),
+                size: litter.size,
+                casts: litter.shape != Shape::Road,
+                ..Look::WHOLE
+            };
+            let part = Part::Litter(i as u32);
+            self.put_model(world, part, litter.shape, litter.place, look);
+        }
+        self.litter = litter;
     }
 
     /// Shows `mesh` as `part` in this frame.
-    fn put(&mut self, world: &mut World, part: (Part, bool), instance: Instance) {
+    fn put(&mut self, world: &mut World, part: (Part, Coat), instance: Instance) {
         match self.drawn.entry(part) {
             Entry::Occupied(mut known) => {
                 let (drawn, seen) = known.get_mut();
@@ -358,24 +467,46 @@ impl Stage {
     }
 
     fn put_model(&mut self, world: &mut World, part: Part, shape: Shape, place: Mat4, look: Look) {
-        let meshes = self.shape(world, shape);
-        let appearance = Appearance {
-            tint: look.tint,
-            fade: look.fade,
+        let distance = place.w_axis.truncate().distance(self.eye);
+        let Meshes { body, tribe, glow } = self.library.meshes(world, shape, distance, look.size);
+        let paint = self.library.paint();
+        let shadow = if look.casts {
+            ShadowCasting::ALL
+        } else {
+            ShadowCasting::NONE
         };
-        let body = Instance {
-            appearance,
-            ..instance(meshes.body, self.palette.worn, place)
+        let mut lit = |mesh: MeshId, coat: Coat, tint: Vec3| {
+            let appearance = Appearance {
+                tint,
+                fade: look.fade,
+            };
+            let shown = Instance {
+                appearance,
+                shadow,
+                ..instance(mesh, paint.lit, place)
+            };
+            self.put(world, (part, coat), shown);
         };
-        self.put(world, (part, false), body);
-        if let Some(glow) = meshes.glow
+        if let Some(mesh) = body {
+            lit(mesh, Coat::Body, look.tint);
+        }
+        if let Some(mesh) = tribe {
+            // The low sun takes the blue out of everything, and a person shows little of the colour.
+            let strong = if matches!(shape, Shape::Person(..)) {
+                2.4
+            } else {
+                1.7
+            };
+            lit(mesh, Coat::Tribe, look.tint * look.tribe * strong);
+        }
+        if let Some(mesh) = glow
             && look.lit
         {
-            let glow = Instance {
+            let shown = Instance {
                 shadow: ShadowCasting::NONE,
-                ..instance(glow, self.palette.glow, place)
+                ..instance(mesh, paint.glow, place)
             };
-            self.put(world, (part, true), glow);
+            self.put(world, (part, Coat::Glow), shown);
         }
     }
 
@@ -390,6 +521,16 @@ impl Stage {
         }
     }
 
+    /// Whether the kit's models are shown.
+    pub fn has_kit(&self) -> bool {
+        self.library.is_whole()
+    }
+
+    /// Where the camera is: what is far from it is drawn with fewer triangles.
+    pub fn look_from(&mut self, eye: Vec3) {
+        self.eye = eye;
+    }
+
     /// Brings the instances to where the match is, `share` of a tick after the last but one.
     pub fn show(
         &mut self,
@@ -401,6 +542,7 @@ impl Stage {
         ghost: Option<Ghost>,
     ) {
         self.frame += 1;
+        self.show_land(world, sim);
         for person in &sim.people {
             self.show_person(world, sim, motion, share, person);
         }
@@ -408,22 +550,7 @@ impl Stage {
             self.show_vehicle(world, sim, motion, share, vehicle);
         }
         self.show_buildings(world, sim);
-        for deposit in sim.deposits.iter().filter(|d| d.amount > 0.0) {
-            let size = (deposit.amount / 170.0).sqrt().clamp(0.35, 1.15);
-            let place = Mat4::from_scale_rotation_translation(
-                Vec3::splat(size),
-                Quat::from_rotation_y(deposit.id.0 as f32 * 1.7),
-                sim.land.above(deposit.at, 0.0),
-            );
-            let part = Part::Deposit(deposit.id.0);
-            self.put_model(
-                world,
-                part,
-                Shape::Deposit(deposit.good),
-                place,
-                Look::WHOLE,
-            );
-        }
+        self.show_deposits(world, sim);
         if let Some(ghost) = ghost {
             let place = Mat4::from_rotation_translation(
                 Quat::from_rotation_y(-ghost.yaw),
@@ -438,14 +565,9 @@ impl Stage {
                 tint,
                 fade: 0.6,
                 lit: false,
+                ..Look::WHOLE
             };
-            self.put_model(
-                world,
-                Part::Ghost,
-                Shape::Building(ghost.kind, 0),
-                place,
-                look,
-            );
+            self.put_model(world, Part::Ghost, Shape::Building(ghost.kind), place, look);
         }
         for (i, mark) in marks.iter().enumerate() {
             let slope = sim
@@ -476,7 +598,57 @@ impl Stage {
             },
             ..instance(mesh, self.palette.glow, place)
         };
-        self.put(world, (part, true), glow);
+        self.put(world, (part, Coat::Glow), glow);
+    }
+
+    /// What lies at the sites, and wrecks for as long as there is something to salvage from them.
+    fn show_deposits(&mut self, world: &mut World, sim: &Sim) {
+        for deposit in sim.deposits.iter().filter(|d| d.amount > 0.0) {
+            let whole = self.library.is_whole();
+            let id = deposit.id.0;
+            let foot = sim.land.above(deposit.at, 0.0);
+            let wreck = sim.vehicles.iter().find(|vehicle| {
+                whole
+                    && vehicle.gone
+                    && deposit.site.is_none()
+                    && vehicle.spot().distance(deposit.at) < 0.5
+            });
+            if let Some(vehicle) = wreck {
+                let up = normal(sim.land.gradient(deposit.at, 1.6));
+                let turned =
+                    Quat::from_rotation_arc(Vec3::Y, up) * Quat::from_rotation_y(-vehicle.heading);
+                let place = Mat4::from_rotation_translation(turned, foot);
+                let look = Look::of(vehicle.tribe);
+                self.put_model(
+                    world,
+                    Part::Wreck(id),
+                    Shape::Wreck(vehicle.kind),
+                    place,
+                    look,
+                );
+                continue;
+            }
+            let share = deposit.amount / deposit.full.max(1.0);
+            let (left, size) = if whole {
+                let left = match share {
+                    s if s > 0.66 => Left::Full,
+                    s if s > 0.25 => Left::Half,
+                    _ => Left::Low,
+                };
+                (left, (deposit.full / 170.0).sqrt().clamp(0.5, 1.15))
+            } else {
+                let size = (deposit.amount / 170.0).sqrt().clamp(0.35, 1.15);
+                (Left::Full, size)
+            };
+            let turned = Quat::from_rotation_y(id as f32 * 1.7);
+            let place = Mat4::from_scale_rotation_translation(Vec3::splat(size), turned, foot);
+            let look = Look {
+                size,
+                ..Look::WHOLE
+            };
+            let shape = Shape::Deposit(deposit.good, left);
+            self.put_model(world, Part::Deposit(id), shape, place, look);
+        }
     }
 
     fn show_person(
@@ -489,21 +661,14 @@ impl Stage {
     ) {
         let id = person.id.0;
         let now = sim.seconds();
-        match person.fate {
-            Fate::Here if person.place == Place::Outside => {}
-            Fate::Dead(_) if now - *self.fell.entry(id).or_insert(now) < GRAVE => {}
+        let fallen = match person.fate {
+            Fate::Here => None,
+            Fate::Dead(_) => Some(now - *self.fell.entry(id).or_insert(now)),
             _ => return,
-        }
-        let Some(moved) = motion.people.get(person.id.index()) else {
-            return;
         };
-        let (feet, facing) = moved.between(share);
-        let place = Mat4::from_rotation_translation(Quat::from_rotation_y(-facing), feet);
-        let shape = Shape::Person(
-            person.profession,
-            person.tribe.0,
-            pose(sim, person, moved.gone),
-        );
+        if fallen.is_some_and(|since| since > GRAVE) {
+            return;
+        }
         // Everybody a little different; who bleeds is redder.
         let mut dice = Dice::new(id);
         let shade = dice.between(0.85, 1.15);
@@ -511,16 +676,67 @@ impl Stage {
         let look = Look {
             tint: Vec3::new(shade * (1.0 + bleeds * 0.5), shade, shade),
             lit: person.is_up(),
-            ..Look::WHOLE
+            ..Look::of(person.tribe)
         };
-        self.put_model(world, Part::Person(id), shape, place, look);
+        let seat = match person.place {
+            Place::Outside => None,
+            Place::Inside(_) => return,
+            Place::Aboard(vehicle) => {
+                let vehicle = &sim.vehicles[vehicle.index()];
+                match self.seat(sim, motion, share, vehicle, person) {
+                    Some(seat) => Some(seat),
+                    None => return,
+                }
+            }
+        };
+        let Some(moved) = motion.people.get(person.id.index()) else {
+            return;
+        };
+        let (feet, facing) = moved.between(share);
+        let size = if seat.is_some() {
+            1.0
+        } else {
+            self.library.person_size()
+        };
+        let place = seat.unwrap_or_else(|| {
+            let turned = Quat::from_rotation_y(-facing);
+            Mat4::from_scale_rotation_translation(Vec3::splat(size), turned, feet)
+        });
+        let pose = match (seat, fallen) {
+            (Some(_), _) => Pose::Sit,
+            (_, Some(since)) => {
+                let moment = since * f32::from(FALLS - 1);
+                Pose::Fall((moment as u8).min(FALLS - 1))
+            }
+            _ => pose(sim, person, moved.gone / self.library.stride()),
+        };
+        let shape = Shape::Person(person.profession, id % 2 == 1, pose);
+        self.put_model(world, Part::Person(id), shape, place, Look { size, ..look });
         if let Some((good, amount)) = person.load
             && amount > 0.5
             && person.is_up()
         {
-            let back = place * Mat4::from_translation(Vec3::new(-0.62, 1.42, 0.0));
-            self.put_model(world, Part::Load(id), Shape::Load(good), back, Look::WHOLE);
+            let back = place * self.library.back();
+            self.put_model(world, Part::Load(id), Shape::Pack(good), back, Look::WHOLE);
         }
+    }
+
+    /// Where somebody aboard sits, if that can be seen.
+    fn seat(
+        &self,
+        sim: &Sim,
+        motion: &Motion,
+        share: f32,
+        vehicle: &Vehicle,
+        person: &Person,
+    ) -> Option<Mat4> {
+        let aboard = vehicle.driver.iter().chain(&vehicle.riders);
+        let which = aboard.copied().position(|id| id == person.id)?;
+        let seat = *self.library.seats(vehicle.kind).get(which)?;
+        let (stand, wheels, turned) = stance(sim, motion, share, vehicle)?;
+        let place = Mat4::from_rotation_translation(stand * Quat::from_rotation_y(-turned), wheels);
+        // The clip sits as on a chair of half a metre.
+        Some(place * Mat4::from_translation(seat - Vec3::Y * SITTING))
     }
 
     fn show_vehicle(
@@ -532,27 +748,37 @@ impl Stage {
         vehicle: &Vehicle,
     ) {
         let id = vehicle.id.0;
-        let Some(moved) = motion.vehicles.get(vehicle.id.index()) else {
+        let Some((stand, wheels, turned)) = stance(sim, motion, share, vehicle) else {
             return;
         };
-        let (wheels, turned) = moved.between(share);
-        let up = normal(sim.land.gradient(Vec2::new(wheels.x, wheels.z), 1.6));
-        let stand = Quat::from_rotation_arc(Vec3::Y, up);
         let place = Mat4::from_rotation_translation(stand * Quat::from_rotation_y(-turned), wheels);
         let worn = vehicle.health / vehicle.kind.build().toughness;
         let look = Look {
             tint: Vec3::splat(0.45 + 0.55 * worn),
             lit: vehicle.driver.is_some(),
-            ..Look::WHOLE
+            ..Look::of(vehicle.tribe)
         };
-        let shape = Shape::Vehicle(vehicle.kind, vehicle.tribe.0);
+        let shape = Shape::Vehicle(vehicle.kind);
         self.put_model(world, Part::Vehicle(id), shape, place, look);
+        let gone = motion.vehicles[vehicle.id.index()].gone;
+        let middles = self.library.wheels(vehicle.kind);
+        for (i, middle) in middles.into_iter().enumerate() {
+            let i = i as u8;
+            let roll = Quat::from_rotation_z(-(gone / middle.y.max(0.1)) % std::f32::consts::TAU);
+            let wheel = place * Mat4::from_rotation_translation(roll, middle);
+            let shape = Shape::Wheel(vehicle.kind, i);
+            self.put_model(world, Part::Wheel(id, i), shape, wheel, look);
+        }
         if vehicle.kind == VehicleKind::Buggy {
             let aim = vehicle.aim.and_then(|aim| sim.target_spot(aim));
             let to = aim.map_or(turned, |aim| {
                 dustline_sim::land::bearing(aim - vehicle.spot())
             });
-            let gun = Mat4::from_rotation_translation(stand * Quat::from_rotation_y(-to), wheels);
+            let gun = place
+                * Mat4::from_rotation_translation(
+                    Quat::from_rotation_y(turned - to),
+                    self.library.pivot(),
+                );
             self.put_model(world, Part::Gun(id), Shape::Gun, gun, look);
         }
         if let Some(good) = vehicle.main_cargo()
@@ -563,46 +789,50 @@ impl Stage {
             let size = Vec3::new(1.0, 0.3 + 0.7 * full, 1.0);
             let lift = Vec3::Y * 1.05 * (1.0 - size.y);
             let place = place * Mat4::from_scale_rotation_translation(size, Quat::IDENTITY, lift);
-            self.put_model(
-                world,
-                Part::Cargo(id),
-                Shape::Cargo(good),
-                place,
-                Look::WHOLE,
-            );
+            let cargo = Shape::Cargo(good);
+            self.put_model(world, Part::Cargo(id), cargo, place, Look::WHOLE);
         }
     }
 
     fn show_buildings(&mut self, world: &mut World, sim: &Sim) {
-        for building in sim.buildings.iter().filter(|b| !b.gone) {
+        for building in &sim.buildings {
             let id = building.id.0;
             let turned = Quat::from_rotation_y(-building.yaw);
             let foot = sim.land.above(building.at, 0.0);
             let spec = building.kind.spec();
-            let rise = if building.built < 1.0 {
-                0.12 + 0.88 * building.built
+            let mut look = Look::of(building.tribe);
+            if building.gone {
+                // Its ruin lies there until somebody builds on it. What was never finished leaves
+                // nothing.
+                let covered = |other: &dustline_sim::Building| {
+                    !other.gone && other.at.distance(building.at) < 9.0
+                };
+                if self.library.is_whole()
+                    && building.built >= 1.0
+                    && !sim.buildings.iter().any(covered)
+                {
+                    look.tint = Vec3::splat(0.8);
+                    let place = Mat4::from_rotation_translation(turned, foot);
+                    let ruin = Shape::Ruin(building.kind);
+                    self.put_model(world, Part::Ruin(id), ruin, place, look);
+                }
+                continue;
+            }
+            let place = |rise: f32| {
+                let size = Vec3::new(1.0, rise, 1.0);
+                Mat4::from_scale_rotation_translation(size, turned, foot)
+            };
+            if building.built >= 1.0 {
+                let whole = (building.health / spec.toughness).clamp(0.0, 1.0);
+                look.tint = Vec3::splat(0.35 + 0.65 * whole);
+                look.lit = building.is_ready();
+                let shape = Shape::Building(building.kind);
+                self.put_model(world, Part::Building(id), shape, place(1.0), look);
             } else {
-                1.0
-            };
-            let size = Vec3::new(1.0, rise, 1.0);
-            let place = Mat4::from_scale_rotation_translation(size, turned, foot);
-            let whole = (building.health / spec.toughness).clamp(0.0, 1.0);
-            let look = Look {
-                tint: Vec3::splat(if building.built < 1.0 {
-                    0.85
-                } else {
-                    0.35 + 0.65 * whole
-                }),
-                lit: building.is_ready(),
-                ..Look::WHOLE
-            };
-            let shape = Shape::Building(building.kind, building.tribe.0);
-            self.put_model(world, Part::Building(id), shape, place, look);
-            if building.built < 1.0 {
-                let around = spec.half * Vec3::new(1.0, 2.0, 1.0) + Vec3::new(0.5, 0.4, 0.5);
-                let place = Mat4::from_scale_rotation_translation(around, turned, foot);
-                let part = Part::Scaffold(id);
-                self.put_model(world, part, Shape::Scaffold, place, Look::WHOLE);
+                look.lit = self.library.is_whole();
+                let place = place(0.25 + 0.75 * building.built);
+                let shape = Shape::Frame(building.kind);
+                self.put_model(world, Part::Scaffold(id), shape, place, look);
             }
         }
     }
@@ -639,16 +869,38 @@ impl Stage {
 #[derive(Clone, Copy)]
 struct Look {
     tint: Vec3,
+    /// The colour of whose it is.
+    tribe: Vec3,
     fade: f32,
     lit: bool,
+    casts: bool,
+    /// How much larger than made it is drawn, to choose how much detail can be seen.
+    size: f32,
 }
 
 impl Look {
     const WHOLE: Self = Self {
         tint: Vec3::ONE,
+        tribe: Vec3::ONE,
         fade: 1.0,
         lit: true,
+        casts: true,
+        size: 1.0,
     };
+
+    fn of(tribe: TribeId) -> Self {
+        Self {
+            tribe: tribe_color(tribe.0),
+            ..Self::WHOLE
+        }
+    }
+}
+
+/// How a vehicle stands on the slope, where its wheels are and where it heads.
+fn stance(sim: &Sim, motion: &Motion, share: f32, vehicle: &Vehicle) -> Option<(Quat, Vec3, f32)> {
+    let (wheels, turned) = motion.vehicles.get(vehicle.id.index())?.between(share);
+    let up = normal(sim.land.gradient(Vec2::new(wheels.x, wheels.z), 1.6));
+    Some((Quat::from_rotation_arc(Vec3::Y, up), wheels, turned))
 }
 
 /// The ground's normal from its gradient.
@@ -656,43 +908,32 @@ fn normal(slope: Vec2) -> Vec3 {
     Vec3::new(-slope.x, 1.0, -slope.y).normalize()
 }
 
-fn add(world: &mut World, model: &Model) -> Meshes {
-    Meshes {
-        body: world.add_mesh(&model.body),
-        glow: model.glow.as_ref().map(|glow| world.add_mesh(glow)),
-    }
-}
-
 fn tribe_color(tribe: u32) -> Vec3 {
     TRIBES[tribe as usize % TRIBES.len()]
 }
 
-fn model_of(shape: Shape) -> Model {
-    match shape {
-        Shape::Person(trade, tribe, pose) => models::person(trade, tribe_color(tribe), pose),
-        Shape::Load(good) => models::load(good),
-        Shape::Vehicle(kind, tribe) => models::vehicle(kind, tribe_color(tribe)),
-        Shape::Gun => models::gun(),
-        Shape::Cargo(good) => models::cargo(good),
-        Shape::Building(kind, tribe) => models::building(kind, tribe_color(tribe)),
-        Shape::Scaffold => models::scaffold(),
-        Shape::Deposit(good) => models::deposit(good),
-        Shape::Boulder(seed) => models::scenery(Scenery::Boulder, Vec3::ONE, seed),
-    }
-}
-
-/// What a body does, from its task and its way.
-fn pose(sim: &Sim, person: &Person, gone: f32) -> Pose {
+/// What a body does, from its task and its way; `strides` it has walked in all.
+fn pose(sim: &Sim, person: &Person, strides: f32) -> Pose {
+    // Not everybody breathes and strikes at once.
+    let beat = |ticks: u64| (sim.tick + u64::from(person.id.0) * 5) / ticks;
     if !person.is_up() {
-        return Pose::Lie;
+        return Pose::Wounded(beat(20).is_multiple_of(2));
     }
+    let soldier = person.profession == Profession::Soldier;
     if person.velocity.length_squared() > 0.09 {
-        let stride = (gone / models::STRIDE).fract();
-        return Pose::Walk((stride * f32::from(models::STEPS)) as u8 % models::STEPS);
+        let step = (strides.fract() * f32::from(STEPS)) as u8 % STEPS;
+        return if person.load.is_some_and(|(_, amount)| amount > 0.5) {
+            Pose::Carry(step)
+        } else if soldier {
+            Pose::Patrol(step)
+        } else {
+            Pose::Walk(step)
+        };
     }
     let works = match person.task {
+        Task::Treat { .. } => return Pose::Tend(beat(12).is_multiple_of(2)),
         Task::Gather { done, .. } => done > 0.0,
-        Task::Build { .. } | Task::Learn { .. } | Task::Treat { .. } => true,
+        Task::Build { .. } | Task::Learn { .. } => true,
         Task::Work { building, .. } => {
             let kind = sim.buildings[building.index()].kind;
             !matches!(kind, BuildingKind::Barracks | BuildingKind::GuardPost)
@@ -700,12 +941,17 @@ fn pose(sim: &Sim, person: &Person, gone: f32) -> Pose {
         _ => false,
     };
     if person.aim.is_some() {
-        Pose::Aim
+        if soldier && person.reload > RIFLE.pause - 0.15 {
+            Pose::Fire
+        } else {
+            Pose::Aim
+        }
     } else if works {
-        let beat = sim.tick / 9 + u64::from(person.id.0);
-        Pose::Work(beat.is_multiple_of(2))
+        Pose::Work((beat(4) % u64::from(BLOWS)) as u8)
+    } else if soldier {
+        Pose::Ready(beat(30).is_multiple_of(2))
     } else {
-        Pose::Stand
+        Pose::Stand(beat(30).is_multiple_of(2))
     }
 }
 

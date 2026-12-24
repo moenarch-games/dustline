@@ -78,6 +78,7 @@ try {
 
   await page.goto(url);
   await until("the setup screen", (s) => s.menu === "nothing");
+  await until("the kit's models", (s) => s.models === "kit");
   await press("Land(Large)");
   await until("the large land", (s) => s.setup.land === "Large");
   await press("MoreRivals");

@@ -5,6 +5,7 @@ use crate::Start;
 use crate::audio::Sounds;
 use crate::game::{Drag, Game};
 use crate::gpu::Gpu;
+use crate::stage::Kit;
 use render_engine::glam::Vec2;
 use std::sync::Arc;
 use web_time::Instant;
@@ -15,7 +16,13 @@ use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
 
-pub type GpuReady = Result<Gpu, String>;
+/// What the event loop waits for from elsewhere.
+pub enum Ready {
+    Gpu(Box<Result<Gpu, String>>),
+    /// The models, or why there are none.
+    #[cfg(target_arch = "wasm32")]
+    Kit(Box<Result<Kit, String>>),
+}
 
 /// Browsers report a wheel notch as about this many pixels.
 const PIXELS_PER_NOTCH: f64 = 90.0;
@@ -39,7 +46,7 @@ struct Held {
 }
 
 pub struct App {
-    proxy: EventLoopProxy<GpuReady>,
+    proxy: EventLoopProxy<Ready>,
     window: Option<Arc<Window>>,
     /// The GPU comes later in a browser.
     playing: Option<(Gpu, Game)>,
@@ -57,7 +64,7 @@ fn point(at: PhysicalPosition<f64>) -> Vec2 {
 }
 
 impl App {
-    pub fn new(proxy: EventLoopProxy<GpuReady>, start: Start) -> Self {
+    pub fn new(proxy: EventLoopProxy<Ready>, start: Start) -> Self {
         Self {
             proxy,
             window: None,
@@ -76,6 +83,18 @@ impl App {
         self.window
             .as_ref()
             .map_or(1.0, |window| window.scale_factor() as f32)
+    }
+
+    /// Shows the models of the kit, or keeps the plain ones without it.
+    fn stock(&mut self, kit: Result<Kit, String>) {
+        let Some((gpu, game)) = &mut self.playing else {
+            return;
+        };
+        match kit {
+            Ok(kit) => game.stock(gpu, kit),
+            Err(why) => crate::log(&format!("{why}; playing with plain models")),
+        }
+        gpu.warm_up();
     }
 
     fn draw(&mut self, event_loop: &ActiveEventLoop) {
@@ -197,7 +216,7 @@ impl App {
     }
 }
 
-impl ApplicationHandler<GpuReady> for App {
+impl ApplicationHandler<Ready> for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_some() {
             return;
@@ -223,7 +242,8 @@ impl ApplicationHandler<GpuReady> for App {
         self.window = Some(window.clone());
         let proxy = self.proxy.clone();
         let create = async move {
-            let _ = proxy.send_event(Gpu::new(window).await);
+            let gpu = Box::new(Gpu::new(window).await);
+            let _ = proxy.send_event(Ready::Gpu(gpu));
         };
         #[cfg(not(target_arch = "wasm32"))]
         pollster::block_on(create);
@@ -231,22 +251,44 @@ impl ApplicationHandler<GpuReady> for App {
         wasm_bindgen_futures::spawn_local(create);
     }
 
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, gpu: GpuReady) {
-        match gpu {
-            Ok(mut gpu) => {
-                let game = Game::new(&mut gpu, Some(Sounds::new()), self.start.clone());
-                gpu.warm_up();
-                self.playing = Some((gpu, game));
-                #[cfg(target_arch = "wasm32")]
-                crate::web::ready();
-                if let Some(window) = &self.window {
-                    window.request_redraw();
-                }
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, ready: Ready) {
+        let gpu = match ready {
+            Ready::Gpu(gpu) => *gpu,
+            #[cfg(target_arch = "wasm32")]
+            Ready::Kit(kit) => {
+                self.stock(*kit);
+                return;
             }
+        };
+        let mut gpu = match gpu {
+            Ok(gpu) => gpu,
             Err(error) => {
                 crate::fail(&error);
                 event_loop.exit();
+                return;
             }
+        };
+        let game = Game::new(&mut gpu, Some(Sounds::new()), self.start.clone());
+        #[cfg(target_arch = "wasm32")]
+        {
+            // The match starts with the plain models; the kit takes their place when it is here.
+            let (proxy, encoding) = (self.proxy.clone(), gpu.encoding());
+            wasm_bindgen_futures::spawn_local(async move {
+                let kit = Box::new(crate::kit::fetch(encoding).await);
+                let _ = proxy.send_event(Ready::Kit(kit));
+            });
+            gpu.warm_up();
+        }
+        self.playing = Some((gpu, game));
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some((gpu, _)) = &self.playing {
+            let kit = crate::kit::read(gpu.encoding());
+            self.stock(kit);
+        }
+        #[cfg(target_arch = "wasm32")]
+        crate::web::ready();
+        if let Some(window) = &self.window {
+            window.request_redraw();
         }
     }
 
