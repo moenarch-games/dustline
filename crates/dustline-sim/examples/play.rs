@@ -34,8 +34,14 @@ fn line(world: &World, tribe: TribeId) -> String {
         .filter(|b| b.is_ready() && b.kind != BuildingKind::Camp)
         .count();
     let info = &world.tribes[tribe.index()];
+    let census = world.census(tribe);
     format!(
-        "{people:3}p {} | mood {:.2} hun {:.2} thi {:.2} | {stock}| {ready}b {}v dead {} left {} kills {}",
+        "{people:3}p {}w {}m {}c {}e born {} {} | mood {:.2} hun {:.2} thi {:.2} | {stock}| {ready}b {}v dead {} left {} kills {}",
+        census.women,
+        census.men,
+        census.children(),
+        census.expecting,
+        info.born,
         trades.join(" "),
         mean(|p| p.morale),
         mean(|p| p.hunger),
@@ -116,12 +122,29 @@ fn main() {
                 }
             }
         }
+        let people: Vec<String> = tribes()
+            .map(|tribe| {
+                let (census, info) = (world.census(tribe), &world.tribes[tribe.index()]);
+                format!(
+                    "{} {}w {}m {}c, {} born, {} taken in, {} dead, {} left",
+                    tribe.name(),
+                    census.women,
+                    census.men,
+                    census.children(),
+                    info.born,
+                    info.taken_in,
+                    info.dead,
+                    info.left
+                )
+            })
+            .collect();
         println!(
-            "seed {seed}: {} after {:.0} s, at most {most} people, {:.2} ms a tick; out: {}; shots {shots:?}",
+            "seed {seed}: {} after {:.0} s, at most {most} people, {:.2} ms a tick; out: {}; people: {}; shots {shots:?}",
             world.winner.map_or("nobody won", TribeId::name),
             world.seconds(),
             start.elapsed().as_secs_f64() * 1000.0 / world.tick as f64,
             ends.join(", "),
+            people.join("; "),
         );
         if !quiet {
             for tribe in tribes() {

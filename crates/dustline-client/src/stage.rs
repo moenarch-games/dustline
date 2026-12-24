@@ -702,7 +702,10 @@ impl Stage {
                 Sex::Woman => 0.94,
                 Sex::Man => 1.02,
             };
-            self.library.person_size() * tall * (0.9 + 0.1 * person.attributes[Attribute::Strength])
+            self.library.person_size()
+                * person.growth()
+                * tall
+                * (0.9 + 0.1 * person.attributes[Attribute::Strength])
         };
         let place = seat.unwrap_or_else(|| {
             let turned = Quat::from_rotation_y(-facing);

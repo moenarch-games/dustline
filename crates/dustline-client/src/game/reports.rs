@@ -5,7 +5,7 @@ use crate::hud::News;
 use crate::words;
 use dustline_sim::people::Fate;
 use dustline_sim::world::Defeat;
-use dustline_sim::{BaseId, Event, Resource, TICKS_PER_SECOND, Target, TribeId, World};
+use dustline_sim::{BaseId, Event, Resource, Sex, TICKS_PER_SECOND, Target, TribeId, World};
 use render_engine::glam::Vec2;
 
 /// Ticks between two looks at the store, and how many are kept.
@@ -27,6 +27,8 @@ pub struct Reports {
     looks: Vec<[f32; 4]>,
     base: Option<BaseId>,
     alarmed: Option<f32>,
+    /// How many of beaten tribes came.
+    taken: u32,
     /// Fights between two other tribes.
     clashes: Vec<Clash>,
 }
@@ -132,9 +134,53 @@ impl Reports {
                     self.say(text, true, Some(person.spot()));
                 }
             }
+            Event::Born(id) => {
+                if let Some(child) = person(id) {
+                    let what = match child.sex {
+                        Sex::Woman => "a girl",
+                        Sex::Man => "a boy",
+                    };
+                    let mother = child
+                        .parents
+                        .map_or("", |[mother, _]| world.people[mother.index()].name.as_str());
+                    let first = child.name.split(' ').next().unwrap_or("");
+                    let text = format!("{mother} has {what}, {first}");
+                    self.say(text, false, Some(child.spot()));
+                }
+            }
+            Event::HardBirth(id) => {
+                if let Some(mother) = person(id) {
+                    let text = format!("{} bleeds after a hard birth", mother.name);
+                    self.say(text, true, Some(mother.spot()));
+                }
+            }
+            Event::Stillborn(id) | Event::Miscarried(id) => {
+                if let Some(mother) = person(id) {
+                    let text = format!("{} lost her child", mother.name);
+                    self.say(text, true, Some(mother.spot()));
+                }
+            }
+            Event::Grown(id) => {
+                if let Some(person) = person(id) {
+                    let text = format!("{} is grown up and can learn", person.name);
+                    self.say(text, false, Some(person.spot()));
+                }
+            }
+            Event::TakenIn { person: id, by } => {
+                if by == US {
+                    self.taken += 1;
+                    let from = world.people[id.index()].spot();
+                    let text = match self.taken {
+                        1 => "One of the beaten is taken in".to_owned(),
+                        n => format!("{n} of the beaten are taken in"),
+                    };
+                    self.news.retain(|news| !news.text.ends_with("taken in"));
+                    self.say(text, false, Some(from));
+                }
+            }
             Event::Joined(id) => {
                 if let Some(person) = person(id) {
-                    let text = format!("{} joins the tribe", person.name);
+                    let text = format!("{}, a wanderer, joins the tribe", person.name);
                     self.say(text, false, Some(person.spot()));
                 }
             }
@@ -217,6 +263,7 @@ impl Reports {
             Event::Defeated { tribe, by } => {
                 let how = match world.tribes[tribe.index()].defeat {
                     Some(Defeat::Deserted) => "has nobody left",
+                    Some(Defeat::Childless) => "has no future and gives up",
                     _ => "is beaten",
                 };
                 let by = by.filter(|by| *by != tribe);

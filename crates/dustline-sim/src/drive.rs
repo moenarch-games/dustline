@@ -393,7 +393,19 @@ impl World {
             vehicle.way.clear();
             vehicle.way.goal = to;
             match found {
-                Some(corners) => vehicle.way.corners = corners,
+                Some(mut corners) => {
+                    if stuck {
+                        // Another vehicle stands there: around it, on one side and then the other.
+                        let ahead = (corners[0] - at).normalize_or(Vec2::X);
+                        let left = (self.tick / 64 + i as u64).is_multiple_of(2);
+                        let side = if left { 7.0 } else { -7.0 };
+                        let aside = at + ahead.perp() * side + ahead * 3.0;
+                        if self.nav.is_open(aside, Mover::Wheels) {
+                            corners.insert(0, aside);
+                        }
+                    }
+                    vehicle.way.corners = corners;
+                }
                 None => vehicle.way.lost = true,
             }
         }

@@ -251,7 +251,7 @@ impl Game {
         };
         let people = world
             .folk(US)
-            .filter(|p| p.is_up() && p.is_outside() && inside(p.at))
+            .filter(|p| p.is_up() && p.is_grown() && p.is_outside() && inside(p.at))
             .map(|p| Unit::Person(p.id));
         let vehicles = world
             .vehicles_of(US)
@@ -450,7 +450,12 @@ impl Game {
                 && self.camera.distance() < MARKED_FROM
                 && let Some(at) = self.motion.place(unit, share)
             {
-                put(at + Vec3::Y * 2.35, 1.0, 5.0, sex_mark(person).1);
+                let top = 0.3 + 2.05 * person.growth();
+                put(at + Vec3::Y * top, 1.0, 5.0, sex_mark(person).1);
+                if person.carrying.is_some() {
+                    let gold = Vec4::new(0.95, 0.62, 0.14, 1.0);
+                    put(at + Vec3::Y * (top + 0.25), 1.0, 5.0, gold);
+                }
             }
             let health = match person.down {
                 Some(left) => left / dustline_sim::combat::BLEEDING * 0.3,

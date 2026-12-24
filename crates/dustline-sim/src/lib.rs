@@ -9,6 +9,7 @@ pub mod building;
 pub mod combat;
 pub mod command;
 mod drive;
+pub mod family;
 pub mod goods;
 pub mod hash;
 pub mod ids;

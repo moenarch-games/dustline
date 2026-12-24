@@ -125,6 +125,16 @@ impl Attributes {
         }))
     }
 
+    /// A child of these two: half of what sets its parents apart from their sex, and its own.
+    pub fn inherit(sex: Sex, parents: [(Sex, Self); 2], chance: &mut Chance) -> Self {
+        Self(Attribute::ALL.map(|attribute| {
+            let off = |(sex, gifts): (Sex, Self)| gifts[attribute] - attribute.mean(sex);
+            let handed = 0.35 * (off(parents[0]) + off(parents[1]));
+            let own = 0.85 * attribute.spread() * scatter(chance);
+            (attribute.mean(sex) + handed + own).clamp(LIMITS.0, LIMITS.1)
+        }))
+    }
+
     /// The same with `attribute` at `value`.
     #[must_use]
     pub fn with(mut self, attribute: Attribute, value: f32) -> Self {
@@ -194,6 +204,25 @@ mod tests {
                 .filter(|(w, m)| w[attribute] > m[attribute]);
             let share = above.count() as f32 / 4000.0;
             assert!(share > 0.03 && share < 0.97, "{attribute:?}: {share}");
+        }
+    }
+
+    /// Strong parents have stronger children, though not as strong as themselves on average.
+    #[test]
+    fn children_take_after_their_parents() {
+        let mut chance = Chance::new(4, 10);
+        let strong = |sex: Sex| {
+            let more = Attribute::Strength.mean(sex) + 0.2;
+            (sex, Attributes::usual(sex).with(Attribute::Strength, more))
+        };
+        let parents = [strong(Sex::Woman), strong(Sex::Man)];
+        for sex in Sex::ALL {
+            let mut above = 0.0;
+            for _ in 0..4000 {
+                let child = Attributes::inherit(sex, parents, &mut chance);
+                above += child[Attribute::Strength] - Attribute::Strength.mean(sex);
+            }
+            assert!((above / 4000.0 - 0.14).abs() < 0.01, "{}", above / 4000.0);
         }
     }
 

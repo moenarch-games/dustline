@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::body::{Attribute, Attributes, Sex};
 use crate::building::{Base, Building, BuildingKind};
 use crate::command::{Command, Order, Refusal, Source};
+use crate::family::{Carrying, GROWN, WANDERERS};
 use crate::goods::{Resource, Stock};
 use crate::hash::{Chance, Hasher};
 use crate::ids::{BaseId, BuildingId, DepositId, PersonId, Target, TribeId, Unit, VehicleId};
@@ -33,7 +34,10 @@ pub const TICK: f32 = 1.0 / TICKS_PER_SECOND as f32;
 const SEARCHES: u32 = 16;
 /// How many people a tribe starts with.
 pub const FOUNDERS: usize = 30;
-/// Beyond this many a tribe takes nobody in.
+/// Couples among them, and how far on the first children are.
+const COUPLES: usize = 6;
+const FIRST: [f32; 2] = [0.2, 0.55];
+/// Beyond this many a tribe takes nobody in and has no more children.
 pub const CROWD: usize = 150;
 /// How far from its camp a base's buildings stand.
 pub const BASE_REACH: f32 = 55.0;
@@ -51,8 +55,6 @@ pub const FOOD_PER_WATER: f32 = 2.5;
 pub const FARMING: f32 = 0.075;
 /// Water a condenser draws in a day.
 pub const CONDENSING: f32 = 15.0;
-/// Seconds between newcomers while a tribe does well.
-const NEWCOMERS: f32 = 42.0;
 
 const HUNGER: f32 = 1.0 / DAY;
 const THIRST: f32 = 1.2 / DAY;
@@ -103,8 +105,10 @@ pub struct Standing {
 pub enum Defeat {
     /// No camp and nobody left who fights.
     Destroyed,
-    /// Nobody left at all.
+    /// Nobody left at all, or children alone.
     Deserted,
+    /// No other generation could follow: the last of them gave up.
+    Childless,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -120,8 +124,17 @@ pub struct Tribe {
     pub kills: u32,
     /// Who hurt it last.
     pub struck_by: Option<TribeId>,
-    /// Seconds until the next newcomer.
+    /// Seconds until the next wanderer joins.
     pub newcomer: f32,
+    /// Whether the leader wants children to come.
+    pub welcomes_children: bool,
+    /// Seconds until people dare to have children again.
+    pub fear: f32,
+    /// Seconds without a future; see [`crate::family::Census::has_future`].
+    pub fading: f32,
+    pub born: u32,
+    /// People of beaten tribes who were taken in.
+    pub taken_in: u32,
 }
 
 /// What happened in a tick, for whoever shows it.
@@ -139,6 +152,19 @@ pub enum Event {
     Died(PersonId),
     Left(PersonId),
     Joined(PersonId),
+    /// A child was born.
+    Born(PersonId),
+    /// The birth went wrong and the mother bleeds.
+    HardBirth(PersonId),
+    /// The mother of a child that did not live.
+    Stillborn(PersonId),
+    Miscarried(PersonId),
+    /// A child grew up.
+    Grown(PersonId),
+    TakenIn {
+        person: PersonId,
+        by: TribeId,
+    },
     Trained(PersonId),
     Placed(BuildingId),
     Finished(BuildingId),
@@ -240,7 +266,12 @@ impl World {
             left: 0,
             kills: 0,
             struck_by: None,
-            newcomer: NEWCOMERS,
+            newcomer: WANDERERS,
+            welcomes_children: true,
+            fear: 0.0,
+            fading: 0.0,
+            born: 0,
+            taken_in: 0,
         });
         let base = self.add_base(id, at, SUPPLIES);
         for i in 0..FOUNDERS {
@@ -249,6 +280,15 @@ impl World {
             morale = morale.min(CONTENT);
             let person = self.add_person(id, base, at + around, Sex::ALL[i % 2]);
             self.people[person.index()].morale = morale;
+            if i % 2 == 1 && i < 2 * COUPLES {
+                self.unite(PersonId(person.0 - 1), person);
+                if let Some(done) = FIRST.get(i / 2) {
+                    self.people[person.index() - 1].carrying = Some(Carrying {
+                        done: *done,
+                        father: person,
+                    });
+                }
+            }
         }
         // Behind the camp, seen from the enemy.
         let out = at.normalize_or(Vec2::X);
@@ -356,6 +396,12 @@ impl World {
             name: people::name(sex, &mut self.chance),
             sex,
             attributes: Attributes::draw(sex, &mut self.chance),
+            years: GROWN,
+            parents: None,
+            partner: None,
+            carrying: None,
+            recovery: 0.0,
+            loss: 0.0,
             profession: Profession::Hand,
             skill: 0.0,
             training: None,
@@ -862,8 +908,20 @@ impl World {
             Command::Settle { people, base } => {
                 self.own_base(tribe, *base)?;
                 let units: Vec<Unit> = people.iter().map(|id| Unit::Person(*id)).collect();
+                let mut movers = Vec::new();
                 for unit in self.own_units(tribe, &units)? {
                     let Unit::Person(id) = unit else { continue };
+                    movers.push(id);
+                    // Children go with their mother.
+                    let young = self.people.iter().filter(|p| {
+                        p.is_up()
+                            && !p.is_grown()
+                            && p.tribe == tribe
+                            && p.parents.is_some_and(|parents| parents[0] == id)
+                    });
+                    movers.extend(young.map(|p| p.id));
+                }
+                for id in movers {
                     self.get_out(id.index());
                     let person = &mut self.people[id.index()];
                     person.base = *base;
@@ -876,6 +934,10 @@ impl World {
             Command::Focus { base, good } => {
                 self.own_base(tribe, *base)?;
                 self.bases[base.index()].focus = *good;
+                Ok(())
+            }
+            Command::Children { welcome } => {
+                self.tribes[tribe.index()].welcomes_children = *welcome;
                 Ok(())
             }
             Command::Squad { people, squad } => {
@@ -911,10 +973,12 @@ impl World {
             .iter()
             .copied()
             .filter(|unit| match unit {
-                Unit::Person(id) => self
-                    .people
-                    .get(id.index())
-                    .is_some_and(|p| p.tribe == tribe && p.is_up() && p.task != Task::Leave),
+                Unit::Person(id) => {
+                    self.people
+                        .get(id.index())
+                        .is_some_and(|p| p.tribe == tribe && p.is_up() && p.is_grown())
+                        && self.people[id.index()].task != Task::Leave
+                }
                 Unit::Vehicle(id) => self.own_vehicle(tribe, *id).is_ok(),
             })
             .collect();
@@ -981,6 +1045,11 @@ impl World {
             Order::Attack { target } if self.target_tribe(target) == Some(tribe) => {
                 return Err(Refusal::Nonsense);
             }
+            Order::Attack {
+                target: Target::Person(id),
+            } if self.people.get(id.index()).is_some_and(|p| !p.is_grown()) => {
+                return Err(Refusal::AChild);
+            }
             Order::Man { .. } => return Err(Refusal::Nonsense),
             _ => {}
         }
@@ -1033,7 +1102,7 @@ impl World {
         self.nav.open_near(at, mover).unwrap_or(to)
     }
 
-    fn release(&mut self, unit: Unit) {
+    pub(crate) fn release(&mut self, unit: Unit) {
         match unit {
             Unit::Person(id) => {
                 self.get_out(id.index());
@@ -1076,6 +1145,7 @@ impl World {
         self.searches = SEARCHES;
         self.lead();
         each!(self.people, Self::live);
+        each!(self.people, Self::grow);
         each!(self.people, |world: &mut Self, i: usize| {
             if (world.tick + i as u64).is_multiple_of(8) {
                 world.decide(i);
@@ -1156,7 +1226,14 @@ impl World {
         person.reload = (person.reload - TICK).max(0.0);
         person.shaken = (person.shaken - TICK).max(0.0);
         person.hunger = (person.hunger + HUNGER * person.appetite() * TICK).min(1.4);
-        person.thirst = (person.thirst + THIRST * TICK).min(1.4);
+        person.thirst = (person.thirst + THIRST * person.growth() * TICK).min(1.4);
+        if person.is_infant() {
+            // Fed and put to bed by whoever is near.
+            let stock = &mut self.bases[person.base.index()].stock;
+            person.hunger -= stock.take(Resource::Food, person.hunger.min(TICK / 10.0));
+            person.thirst -= stock.take(Resource::Water, person.thirst.min(TICK / 10.0));
+            person.fatigue = 0.0;
+        }
         // On the road they live on what they carry.
         if person.rations > 0.0 && person.hunger.max(person.thirst) > 0.75 {
             let share = person.rations.min(0.7);
@@ -1200,7 +1277,8 @@ impl World {
         let outlook = person.outlook(grief);
         let pace = 0.9 * TICK / DAY;
         person.morale += (outlook - person.morale).clamp(-pace, pace);
-        if person.morale < DESPAIR {
+        // Children stay with their people.
+        if person.morale < DESPAIR && person.is_grown() {
             person.despair += TICK;
         } else {
             person.despair = (person.despair - TICK).max(0.0);
@@ -1231,6 +1309,7 @@ impl World {
         person.order = None;
         let (id, tribe) = (person.id, person.tribe);
         self.physics.remove(Unit::Person(id));
+        self.mourn(i);
         let tribe = &mut self.tribes[tribe.index()];
         tribe.dead += 1;
         tribe.grief = (tribe.grief + 0.025).min(0.2);
@@ -1246,6 +1325,7 @@ impl World {
         self.physics.remove(Unit::Person(id));
         self.tribes[tribe.index()].left += 1;
         self.events.push(Event::Left(id));
+        self.take_children(i);
     }
 
     /// Moves everybody outside and every vehicle through the physics world.
@@ -1320,11 +1400,12 @@ impl World {
         }
     }
 
-    /// Newcomers, grief and defeat.
+    /// Wanderers, grief and defeat.
     fn settle_tribes(&mut self) {
         for t in 0..self.tribes.len() {
             let tribe = &mut self.tribes[t];
             tribe.grief = (tribe.grief - 0.12 * TICK / DAY).max(0.0);
+            tribe.fear = (tribe.fear - TICK).max(0.0);
             if tribe.defeat.is_some() {
                 continue;
             }
@@ -1335,7 +1416,7 @@ impl World {
             if let Some(base) = self.welcoming(id) {
                 self.tribes[t].newcomer -= 1.0;
                 if self.tribes[t].newcomer <= 0.0 {
-                    self.tribes[t].newcomer = NEWCOMERS;
+                    self.tribes[t].newcomer = WANDERERS;
                     let at = self.bases[base.index()].at;
                     let from = at + at.normalize_or(Vec2::X) * 34.0;
                     let sex = Sex::ALL[self.chance.below(2)];
@@ -1344,17 +1425,18 @@ impl World {
                 }
             }
             let camps = self.bases_of(id).count();
-            let people = self.folk(id).count();
+            let people = self.folk(id).filter(|p| p.is_grown()).count();
             let fighters = self
                 .folk(id)
                 .filter(|p| p.is_soldier() && p.down.is_none())
                 .count();
+            let faded = self.fade(id);
             let defeat = if people == 0 {
                 Some(Defeat::Deserted)
             } else if camps == 0 && fighters == 0 {
                 Some(Defeat::Destroyed)
             } else {
-                None
+                faded
             };
             if defeat.is_some() {
                 self.tribes[t].defeat = defeat;
@@ -1371,32 +1453,8 @@ impl World {
         }
     }
 
-    /// A defeated tribe is over: whoever is left walks away, and what it had stands empty.
-    fn scatter(&mut self, tribe: TribeId) {
-        for i in 0..self.people.len() {
-            if self.people[i].tribe != tribe || !self.people[i].is_up() {
-                continue;
-            }
-            self.get_out(i);
-            let person = &mut self.people[i];
-            person.order = None;
-            person.training = None;
-            person.squad = None;
-            person.aim = None;
-            person.way.clear();
-            person.despair = people::PATIENCE;
-            person.task = Task::Leave;
-        }
-        for i in 0..self.vehicles.len() {
-            if self.vehicles[i].tribe == tribe && !self.vehicles[i].gone {
-                self.release(Unit::Vehicle(self.vehicles[i].id));
-                self.vehicles[i].aim = None;
-            }
-        }
-    }
-
-    /// The base of `tribe` that newcomers would join now: one with supplies, free beds and people
-    /// who speak well of it.
+    /// The base of `tribe` that wanderers would join now: one with supplies, free beds, children
+    /// and people who speak well of it.
     #[must_use]
     pub fn welcoming(&self, tribe: TribeId) -> Option<BaseId> {
         let people = self.folk(tribe).count();
@@ -1404,7 +1462,8 @@ impl World {
             return None;
         }
         let morale = self.folk(tribe).map(|p| p.morale).sum::<f32>() / people as f32;
-        if morale < 0.55 {
+        let census = self.census(tribe);
+        if morale < 0.6 || census.children() + census.expecting == 0 {
             return None;
         }
         self.bases_of(tribe)
@@ -1425,7 +1484,11 @@ impl World {
         h.word(self.chance.drawn());
         for p in &self.people {
             h.word(p.profession as u64 | (u64::from(p.is_here()) << 8) | (u64::from(p.sick) << 9));
-            h.word(u64::from(p.base.0) | (p.sex as u64) << 32);
+            h.word(u64::from(p.base.0) | (p.sex as u64) << 32 | u64::from(p.tribe.0) << 40);
+            h.word(p.partner.map_or(0, |id| u64::from(id.0) + 1));
+            h.real(p.years);
+            h.real(p.carrying.map_or(-1.0, |c| c.done));
+            h.real(p.recovery + p.loss);
             Attribute::ALL.iter().for_each(|a| h.real(p.attributes[*a]));
             for value in [
                 p.skill, p.hunger, p.thirst, p.fatigue, p.health, p.morale, p.at.x, p.at.y, p.at.z,
@@ -1434,6 +1497,11 @@ impl World {
             }
             h.real(p.load.map_or(0.0, |(_, amount)| amount));
             h.real(p.rations);
+        }
+        for tribe in &self.tribes {
+            for value in [tribe.grief, tribe.fear, tribe.fading, tribe.newcomer] {
+                h.real(value);
+            }
         }
         for v in &self.vehicles {
             h.point(v.spot());

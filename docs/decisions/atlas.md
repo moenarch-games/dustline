@@ -88,8 +88,9 @@ this milestone and open to correction.
 - **Q9** Does the player see the whole map? *Interim:* yes, there is no fog of war; the standing panel
   tells how many people each tribe has, roughly, and which sites it holds. *Recommendation:* add sight
   with scouts and guard posts in a later milestone; the panel would then show what was last seen.
-- **Q10** How does a tribe grow? *Interim:* a newcomer joins every 42 seconds while there are free
-  beds, supplies and good morale. *Recommendation:* keep it; it rewards looking after people.
+- **Q10** How does a tribe grow? *Interim:* mainly by its own children, see Q3.m3. A wanderer still
+  joins now and then, see Q4.m3. *Recommendation:* keep births the way to grow; it is what D2.m3 asks
+  for.
 - **Q11** What happens to vehicles without fuel? *Interim:* they limp home at a fifth of their speed.
   *Recommendation:* keep it until there is a way to bring fuel to a stranded vehicle.
 - **Q12** Which look does the game have? *Interim:* the wasteland kit of
@@ -123,3 +124,38 @@ this milestone and open to correction.
 - **Q2.m3** How does the player put people where they count? *Interim:* the + beside a profession lists
   who could learn it, the most suited first, with the attributes that count; the player picks.
   *Recommendation:* keep it; a button that picks for the player would take the decision away.
+- **Q3.m3** How does procreation work, and how does it fit into a match of 15 to 90 minutes?
+  *Interim:* childhood is compressed and the years of grown people are not counted.
+  - *Couples:* a single woman and a single man of one base who are not close kin find each other
+    after a while and stay together until one dies or leaves. Six couples start the match, two of
+    them expecting.
+  - *Conception:* 110 s on average for a couple that is at home, fed and unhurt, while the base has
+    food, water and a free bed for the child, morale of at least half, and no shots near the camp for 25 s.
+    After a shelter or a camp has fallen nobody dares for 170 s. The leader can ask everybody to wait.
+  - *Pregnancy:* 150 s. In the second half she does no heavy work, does not fight and walks slower;
+    a wound can cost the child (10%, later 25%), and so can a long march late on.
+  - *Birth:* goes wrong in 10% of cases alone, about 5% with a medic near and 1.5% with an infirmary
+    too; hunger, wounds and being far from home raise it. The mother then bleeds and a medic can still
+    save her; a third of such children do not live. She is spared for 60 s afterwards.
+  - *Childhood:* a year lasts 22 s. Infants are kept indoors for three years; children eat and drink
+    less but need a bed, lend a hand with small loads from ten on and are grown at sixteen, after about six
+    minutes, if they were fed. Then they learn a profession.
+  - *Inheritance:* a child gets 70% of what sets its parents' average apart from their sex, and a good
+    deal of its own.
+
+  *Recommendation:* keep it and tune the 110 s once the owner has played; it decides how fast a tribe
+  grows more than anything else.
+- **Q4.m3** Do people from outside still join? *Interim:* rarely: one wanderer every 240 s, and only to
+  a tribe that has children or expects some, free beds, supplies and high morale. *Recommendation:* keep
+  it as a small reward; it cannot replace births.
+- **Q5.m3** What is a defeat? *Interim:* one of three. *Destroyed:* no camp and nobody who fights.
+  *Deserted:* no grown people left. *Childless:* no woman and man, girl or boy, are left between them
+  and nobody expects a child; the tribe then lasts another 340 s, which the player sees counted down,
+  and people taken in meanwhile can still save it. *Recommendation:* keep all three; the third makes
+  losing the last women or men a defeat one can see coming.
+- **Q6.m3** What becomes of the people of a beaten tribe, and of children in a war? *Interim:* nobody can
+  aim at, order an attack on or run over a child, and no child is shown being hurt. Children go
+  indoors when enemies come near. When a shelter or camp falls, each child in it is lost off screen
+  with a chance of one in four, and the news says so. Of a beaten tribe the victor takes in every child
+  and about half of the grown people who are no soldiers; the others walk away. *Recommendation:* keep
+  it; taking them in is the sober answer and a reward for winning that is people, not goods.

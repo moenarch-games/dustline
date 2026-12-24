@@ -5,6 +5,7 @@ use glam::{Vec2, Vec3};
 use crate::body::Attribute;
 use crate::building::BuildingKind;
 use crate::command::Order;
+use crate::family::ALARM;
 use crate::ids::{Target, TribeId, Unit};
 use crate::land::bearing;
 use crate::people::{Cause, Person, Place, Task};
@@ -72,7 +73,8 @@ impl World {
         match target {
             Target::Person(id) => {
                 let person = self.people.get(id.index())?;
-                (person.is_up() && person.is_outside()).then(|| person.spot())
+                // Children are no targets, for anybody.
+                (person.is_up() && person.is_outside() && person.is_grown()).then(|| person.spot())
             }
             Target::Vehicle(id) => {
                 let vehicle = self.vehicles.get(id.index())?;
@@ -118,7 +120,8 @@ impl World {
         let people = self
             .people
             .iter()
-            .filter(move |p| p.is_up() && p.is_outside() && self.is_hostile(tribe, p.tribe))
+            .filter(move |p| p.is_up() && p.is_outside() && p.is_grown())
+            .filter(move |p| self.is_hostile(tribe, p.tribe))
             .map(|p| {
                 let weight = if p.is_soldier() { 1.0 } else { 1.5 };
                 (Target::Person(p.id), p.spot(), weight)
@@ -253,7 +256,7 @@ impl World {
     pub(crate) fn fight(&mut self) {
         for i in 0..self.people.len() {
             let person = &self.people[i];
-            if !person.is_up() || !person.is_outside() {
+            if !person.is_up() || !person.is_outside() || !person.is_grown() {
                 continue;
             }
             if (self.tick + i as u64).is_multiple_of(6) {
@@ -438,11 +441,17 @@ impl World {
             Unit::Person(id) => {
                 let i = id.index();
                 let person = &mut self.people[i];
-                if !person.is_up() {
+                if !person.is_up() || !person.is_grown() {
                     return;
                 }
                 person.health -= damage / person.toughness();
-                if person.health > 0.0 {
+                let (alive, home) = (person.health > 0.0, person.base);
+                if person.spot().distance(self.bases[home.index()].at) < 70.0 {
+                    let fear = &mut self.tribes[person.tribe.index()].fear;
+                    *fear = fear.max(ALARM);
+                }
+                self.shock(i);
+                if alive {
                     return;
                 }
                 self.tribes[by.index()].kills += 1;
@@ -511,6 +520,8 @@ impl World {
         if building.gone {
             return;
         }
+        // Whoever tears it down themselves clears it first.
+        let torn = building.health <= 0.0 && building.built >= 1.0;
         building.gone = true;
         building.health = 0.0;
         building.making = None;
@@ -523,8 +534,11 @@ impl World {
         let tribe = building.tribe;
         self.nav.unblock(&box_);
         self.physics.remove_building(id.0);
+        if matches!(kind, BuildingKind::Camp | BuildingKind::Shelter) && torn {
+            self.mourn_home(id, tribe);
+        }
         for p in 0..self.people.len() {
-            if self.people[p].place == Place::Inside(id) {
+            if self.people[p].is_here() && self.people[p].place == Place::Inside(id) {
                 self.get_out(p);
                 self.people[p].task = Task::Idle;
                 self.hurt(Unit::Person(self.people[p].id), 25.0, tribe);

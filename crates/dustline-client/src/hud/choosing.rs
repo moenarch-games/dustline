@@ -10,7 +10,7 @@ const ROWS: usize = 13;
 
 /// Whether `person` can be taught anything now.
 fn is_free(person: &Person) -> bool {
-    person.is_up() && person.training.is_none()
+    person.is_up() && person.is_grown() && person.training.is_none()
 }
 
 /// Who at the base can learn `trade`: those without a profession first, the most suited first.
@@ -97,6 +97,7 @@ impl Hud {
             let name = self.fitted(&person.name, 14.0, 104.0 * s);
             self.text(&name, put(34.0), 14.0, INK, Side::Left);
             let now = match person.profession {
+                _ if person.carrying.is_some() => "expecting",
                 Profession::Hand => "",
                 known => known.name(),
             };

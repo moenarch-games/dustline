@@ -38,6 +38,8 @@ pub enum Button {
     /// Open or close the list of who could learn it.
     Choose(Profession),
     Teach(PersonId, Profession),
+    /// Whether children should come now.
+    Children(bool),
     /// Teach everybody selected.
     Train(Profession),
     SelectTrade(Profession),
@@ -207,11 +209,13 @@ fn mood(share: f32) -> Vec4 {
     }
 }
 
-/// A letter for somebody's sex and its colour.
+/// A letter for somebody's sex, a small one for a child's, and its colour.
 pub fn sex_mark(person: &Person) -> (&'static str, Vec4) {
-    match person.sex {
-        Sex::Woman => ("W", WOMEN),
-        Sex::Man => ("M", MEN),
+    match (person.sex, person.is_grown()) {
+        (Sex::Woman, true) => ("W", WOMEN),
+        (Sex::Man, true) => ("M", MEN),
+        (Sex::Woman, false) => ("g", WOMEN),
+        (Sex::Man, false) => ("b", MEN),
     }
 }
 
@@ -417,7 +421,7 @@ impl Hud {
         let at = Vec2::splat(EDGE * s);
         let people: Vec<&Person> = world.residents(shown.base).collect();
         let count = people.len();
-        self.panel(at, Vec2::new(wide, 398.0 * s));
+        self.panel(at, Vec2::new(wide, 420.0 * s));
         let left = at.x + 12.0 * s;
         let right = at.x + wide - 10.0 * s;
         let mut y = at.y + 17.0 * s;
@@ -441,28 +445,28 @@ impl Hud {
         );
         y += 25.0 * s;
         let beds = world.beds(shown.base);
-        let of = |sex| people.iter().filter(|p| p.sex == sex).count();
-        let text = format!("{} women", of(Sex::Woman));
-        self.text(&text, Vec2::new(left, y), 14.0, WOMEN, Side::Left);
-        let after = left + 66.0 * s;
-        let text = format!("{} men", of(Sex::Man));
-        self.text(&text, Vec2::new(after, y), 14.0, MEN, Side::Left);
-        let ink = if beds < count { GOLD } else { INK };
-        let after = after + 52.0 * s;
+        let of = |sex| {
+            people
+                .iter()
+                .filter(|p| p.sex == sex && p.is_grown())
+                .count()
+        };
+        let young = people.iter().filter(|p| !p.is_grown()).count();
+        let mut x = left;
+        for (number, what, ink) in [
+            (of(Sex::Woman), "women", WOMEN),
+            (of(Sex::Man), "men", MEN),
+            (young, if young == 1 { "child" } else { "children" }, INK),
+        ] {
+            let text = format!("{number} {what}");
+            self.text(&text, Vec2::new(x, y), 14.0, ink, Side::Left);
+            x += advance(&text, (14.0 * s).round()) + 10.0 * s;
+        }
+        let ink = if beds < count { GOLD } else { FADED };
         let text = format!("{beds} beds");
-        self.text(&text, Vec2::new(after, y), 14.0, ink, Side::Left);
-        let joining = world.welcoming(shown.us).is_some();
-        let text = if joining { "growing" } else { "nobody joins" };
-        let ink = if joining { GOOD } else { FADED };
-        self.text(text, Vec2::new(right, y), 13.0, ink, Side::Right);
-        self.hint(
-            Vec2::new(at.x, y - row / 2.0),
-            Vec2::new(wide, row),
-            &[
-                "Newcomers join while there are free beds,",
-                "food and water in store, and good morale.",
-            ],
-        );
+        self.text(&text, Vec2::new(right, y), 13.0, ink, Side::Right);
+        y += 22.0 * s;
+        self.births(shown, &people, Vec2::new(at.x, y), wide);
         y += 21.0 * s;
         for trade in Profession::ALL {
             self.trade_row(
@@ -494,6 +498,64 @@ impl Hud {
         self.idlers(&people, Vec2::new(at.x, y), wide);
     }
 
+    /// Whether the tribe goes on: who expects a child, what keeps others from it, and the key that
+    /// asks them to wait.
+    fn births(&mut self, shown: &Shown, people: &[&Person], at: Vec2, wide: f32) {
+        let s = self.scale;
+        let tribe = &shown.world.tribes[shown.us.index()];
+        let expecting = people.iter().filter(|p| p.carrying.is_some()).count();
+        let why = shown.world.hindrance(shown.base);
+        let census = shown.world.census(shown.us);
+        let (text, ink) = match why {
+            _ if !census.has_future() => {
+                let left = (dustline_sim::family::FADING - tribe.fading).max(0.0);
+                (format!("NO FUTURE: {left:.0} s left"), BAD)
+            }
+            None => (format!("{expecting} expecting, more to come"), GOOD),
+            Some(why) => (format!("{expecting} expecting; {why}"), GOLD),
+        };
+        let key = Vec2::new(46.0, 21.0) * s;
+        let place = at + Vec2::new(wide - key.x - 10.0 * s, -key.y / 2.0);
+        let text = self.fitted(&text, 13.0, place.x - at.x - 18.0 * s);
+        let from = Vec2::new(at.x + 12.0 * s, at.y);
+        self.text(&text, from, 13.0, ink, Side::Left);
+        let on = tribe.welcomes_children;
+        let label = if on { "wait" } else { "go on" };
+        self.push(label, place, key, false, true, Button::Children(!on));
+        let what = if on {
+            "Ask the couples to wait with children: fewer mouths now, fewer hands later."
+        } else {
+            "Let children come again."
+        };
+        self.hint(place, key, &[what]);
+        let grown = people
+            .iter()
+            .filter(|p| !p.is_grown())
+            .map(|p| (dustline_sim::family::GROWN - p.years) * dustline_sim::family::YEAR);
+        let next = grown.fold(f32::INFINITY, f32::min);
+        let next = if next.is_finite() {
+            format!("The next child is grown in {next:.0} s.")
+        } else {
+            "There are no children yet.".to_owned()
+        };
+        let state = why.map_or(
+            "Nothing keeps couples from having children.".to_owned(),
+            |why| format!("No child is conceived now: {why}."),
+        );
+        let couples = format!("{} couples, {} born so far.", census.couples, tribe.born);
+        self.hint(
+            Vec2::new(at.x, at.y - 10.0 * s),
+            Vec2::new(wide - key.x - 12.0 * s, 20.0 * s),
+            &[
+                &state,
+                &couples,
+                &next,
+                "Children come to couples at home with food, water, a free bed, peace and good morale.",
+                "Without a woman and a man, girl or boy, the tribe has no future and ends.",
+            ],
+        );
+    }
+
     fn trade_row(
         &mut self,
         shown: &Shown,
@@ -505,7 +567,7 @@ impl Hud {
         let s = self.scale;
         let here = people
             .iter()
-            .filter(|p| p.profession == trade && p.training.is_none());
+            .filter(|p| p.is_grown() && p.profession == trade && p.training.is_none());
         let here = here.count();
         let learning = people
             .iter()
@@ -795,6 +857,9 @@ impl Hud {
         } else {
             let how = match us.defeat {
                 Some(dustline_sim::world::Defeat::Deserted) => "Nobody of your tribe is left.",
+                Some(dustline_sim::world::Defeat::Childless) => {
+                    "No other generation could follow, and the last of you gave up."
+                }
                 _ => "Your camp has fallen and nobody is left to fight for it.",
             };
             ("YOUR TRIBE IS NO MORE", how.to_owned(), BAD)
@@ -818,8 +883,8 @@ impl Hud {
             Side::Middle,
         );
         let line = format!(
-            "{} of yours died, {} left. {} enemies were brought down.",
-            us.dead, us.left, us.kills
+            "{} children were born to you. {} died, {} left. {} enemies were brought down.",
+            us.born, us.dead, us.left, us.kills
         );
         self.text(
             &line,

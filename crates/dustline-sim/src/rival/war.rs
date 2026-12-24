@@ -4,7 +4,8 @@
 use glam::Vec2;
 use serde::{Deserialize, Serialize};
 
-use super::{Mind, is_fresh};
+use super::{Mind, is_frail, is_fresh};
+use crate::body::Sex;
 use crate::building::{Base, BuildingKind};
 use crate::command::{Command, Order, Source};
 use crate::ids::{BaseId, PersonId, TribeId, Unit};
@@ -19,6 +20,8 @@ const MARCH: f32 = 3.0;
 /// How far around a camp its defenders are counted, and around raiders those they fight.
 const HOME: f32 = 95.0;
 const SKIRMISH: f32 = 48.0;
+/// After so many seconds a tribe stops sparing those its future hangs on.
+const DESPERATE: f32 = 3000.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 enum Aim {
@@ -124,7 +127,18 @@ impl Mind {
         let Some(home) = home.map(|home| &world.bases[home.index()]) else {
             return self.last_stand(world, tribe, orders);
         };
-        let mut fresh: Vec<&Person> = world.folk(tribe).filter(|p| is_fresh(p)).collect();
+        // Whoever could be the last to have children stays at home.
+        let frail = is_frail(world, tribe) && world.seconds() < DESPERATE;
+        let census = world.census(tribe);
+        let rarer = if census.women < census.men {
+            Sex::Woman
+        } else {
+            Sex::Man
+        };
+        let mut fresh: Vec<&Person> = world
+            .folk(tribe)
+            .filter(|p| is_fresh(p) && !(frail && p.sex == rarer))
+            .collect();
         // The best go.
         fresh.sort_by(|a, b| power(b).total_cmp(&power(a)).then(a.id.cmp(&b.id)));
         if !self.strike(world, tribe, home, &fresh, orders)
@@ -376,7 +390,11 @@ impl Mind {
                     .count() as f32
             };
             let gather = world.people.iter().filter(|p| {
-                p.is_up() && !p.is_soldier() && foe(p.tribe) && p.spot().distance(site.at) < 40.0
+                p.is_up()
+                    && p.is_grown()
+                    && !p.is_soldier()
+                    && foe(p.tribe)
+                    && p.spot().distance(site.at) < 40.0
             });
             let camp = nearest_camp(world, tribe, site.at)
                 .is_some_and(|camp| camp.at.distance(site.at) < BASE_REACH);

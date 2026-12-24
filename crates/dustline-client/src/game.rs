@@ -19,8 +19,8 @@ use dustline_sim::land::bearing;
 use dustline_sim::replay::Match;
 use dustline_sim::rival::{Doctrine, Mind, THINKS_EVERY};
 use dustline_sim::{
-    BaseId, BuildingKind, Command, Event, Order, Profession, Refusal, Route, Setup, Sex, Source,
-    TICK, TribeId, Unit, VehicleId, VehicleKind,
+    BaseId, BuildingKind, Command, Event, Order, PersonId, Profession, Refusal, Route, Setup,
+    Source, TICK, TribeId, Unit, VehicleId, VehicleKind,
 };
 use render_engine::glam::{Vec2, Vec3};
 use render_engine::grading::{ColorGrading, ColorGradingGlobal, ColorGradingSection};
@@ -408,6 +408,9 @@ impl Game {
                     to,
                 });
             }
+            Button::Children(welcome) => {
+                self.command(Command::Children { welcome });
+            }
             Button::Train(to) => {
                 let people = self.selection.people().collect();
                 self.command(Command::Train { people, to });
@@ -416,7 +419,8 @@ impl Game {
                 let world = &self.play.world;
                 let people = world
                     .residents(base)
-                    .filter(|p| p.profession == trade && p.is_up() && p.training.is_none());
+                    .filter(|p| p.profession == trade && p.is_up() && p.is_grown())
+                    .filter(|p| p.training.is_none());
                 self.selection = Selection {
                     units: people.map(|p| Unit::Person(p.id)).collect(),
                     thing: None,
@@ -424,10 +428,7 @@ impl Game {
             }
             Button::NextIdle => self.next_idle(),
             Button::Pick(id) => {
-                self.selection = Selection {
-                    units: vec![Unit::Person(id)],
-                    thing: None,
-                };
+                self.push_pick(id);
                 self.camera
                     .look_at(self.play.world.people[id.index()].spot());
             }
@@ -533,6 +534,13 @@ impl Game {
                 self.look_on_map();
             }
         }
+    }
+
+    fn push_pick(&mut self, id: PersonId) {
+        self.selection = Selection {
+            units: vec![Unit::Person(id)],
+            thing: None,
+        };
     }
 
     fn look_on_map(&mut self) {
@@ -986,6 +994,18 @@ impl Game {
                 self.menu = Some(Menu::new(self.play.world.setup.clone(), Left::Nothing));
                 self.camera = overlook(&self.play);
             }
+            "child" | "mother" => {
+                let mut folk = self.play.world.folk(US);
+                let who = folk.find(|p| match panel {
+                    "child" => p.is_helping(),
+                    _ => p.carrying.is_some(),
+                });
+                let who = who.map(|p| p.id);
+                drop(folk);
+                if let Some(id) = who {
+                    self.push_pick(id);
+                }
+            }
             "soldier" | "truck" | "workshop" | "camp" | "soldiers" => {
                 let world = &self.play.world;
                 let mut soldiers = world.folk(US).filter(|p| p.is_soldier());
@@ -1024,7 +1044,11 @@ impl Game {
             serde_json::json!({
                 "people": world.folk(id).count(),
                 "soldiers": world.folk(id).filter(|p| p.is_soldier()).count(),
-                "women": world.folk(id).filter(|p| p.sex == Sex::Woman).count(),
+                "women": world.census(id).women,
+                "men": world.census(id).men,
+                "children": world.census(id).children(),
+                "expecting": world.census(id).expecting,
+                "born": info.born,
                 "learning": world.folk(id).filter(|p| p.training.is_some()).count(),
                 "buildings": world.bases_of(id).map(|b| world.buildings_of(b.id).count()).sum::<usize>(),
                 "vehicles": world.vehicles_of(id).count(),
