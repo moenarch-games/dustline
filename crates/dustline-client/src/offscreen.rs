@@ -1,0 +1,153 @@
+//! Plays without a window and writes pictures as PNG files, to look at what a change does:
+//! `cargo run --release -p dustline-client -- --frames 6000 --seed 5 --autoplay --screenshot base.png`.
+
+use crate::Start;
+use crate::game::{Game, US};
+use crate::gpu::Gpu;
+use dustline_sim::{TICK, World};
+use render_engine::glam::Vec2;
+use std::path::{Path, PathBuf};
+
+/// The command line.
+#[derive(Default)]
+pub struct Args {
+    /// Play so many ticks offscreen instead of opening a window.
+    pub frames: Option<u32>,
+    pub start: Start,
+    /// Where the last frame goes, and with `--every N` every N-th one, numbered.
+    screenshot: Option<PathBuf>,
+    every: Option<u32>,
+    /// Stop earlier, when shots are fired.
+    until_fight: bool,
+    look: Option<String>,
+    distance: Option<f32>,
+    /// Degrees the camera is turned, and how steeply it looks down.
+    turn: f32,
+    pitch: Option<f32>,
+    /// Panels to open: `people`, `help`, `soldier`, `soldiers`, `truck`, `workshop`, `camp`.
+    open: Vec<String>,
+    size: Option<(u32, u32)>,
+}
+
+const USAGE: &str = "usage: dustline-client [--seed N] [--autoplay] \
+    [--frames TICKS [--until-fight] [--screenshot FILE [--every N]] [--look base|far|fight|enemy|X,Y] \
+    [--distance M] [--turn DEGREES] [--pitch DEGREES] \
+    [--open people|help|soldier|soldiers|truck|workshop|camp]... [--size WxH]]";
+
+impl Args {
+    pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Self, String> {
+        let mut parsed = Self::default();
+        while let Some(name) = args.next() {
+            match name.as_str() {
+                "--autoplay" => {
+                    parsed.start.autoplay = true;
+                    continue;
+                }
+                "--until-fight" => {
+                    parsed.until_fight = true;
+                    continue;
+                }
+                _ => {}
+            }
+            let value = args.next().ok_or(USAGE)?;
+            let real = || value.parse::<f32>().map_err(|_| USAGE.to_owned());
+            let number = || value.parse::<u32>().map_err(|_| USAGE.to_owned());
+            match name.as_str() {
+                "--frames" => parsed.frames = Some(number()?),
+                "--seed" => parsed.start.seed = Some(value.parse().map_err(|_| USAGE)?),
+                "--every" => parsed.every = Some(number()?.max(1)),
+                "--screenshot" => parsed.screenshot = Some(value.into()),
+                "--look" => parsed.look = Some(value),
+                "--distance" => parsed.distance = Some(real()?),
+                "--turn" => parsed.turn = real()?.to_radians(),
+                "--pitch" => parsed.pitch = Some(real()?.to_radians()),
+                "--open" => parsed.open.push(value),
+                "--size" => {
+                    let (width, height) = value.split_once('x').ok_or(USAGE)?;
+                    let side = |side: &str| side.parse::<u32>().map_err(|_| USAGE.to_owned());
+                    parsed.size = Some((side(width)?.max(1), side(height)?.max(1)));
+                }
+                _ => return Err(USAGE.to_owned()),
+            }
+        }
+        Ok(parsed)
+    }
+}
+
+fn place(world: &World, look: &str) -> Option<Vec2> {
+    match look {
+        "base" => world.bases_of(US).next().map(|b| b.at),
+        "far" => world.sites.iter().find(|s| s.far).map(|s| s.at),
+        "enemy" => world.bases.iter().find(|b| b.tribe != US).map(|b| b.at),
+        "fight" => {
+            let mut people = world.people.iter();
+            people
+                .find(|p| p.is_soldier() && p.aim.is_some())
+                .map(|p| p.spot())
+        }
+        at => {
+            let (x, y) = at.split_once(',')?;
+            Some(Vec2::new(x.parse().ok()?, y.parse().ok()?))
+        }
+    }
+}
+
+pub fn run(args: &Args) -> Result<(), String> {
+    let (width, height) = args.size.unwrap_or((1280, 720));
+    let mut gpu = Gpu::offscreen(width, height)?;
+    let start = Start {
+        seed: args.start.seed.or(Some(1)),
+        ..args.start
+    };
+    let mut game = Game::new(&mut gpu, None, start);
+    gpu.warm_up();
+    let frames = args.frames.unwrap_or(1).max(1);
+    let mut turned = false;
+    for frame in 1..=frames {
+        // A hair over a tick, so that every frame plays exactly one. Only pictures are drawn:
+        // a software GPU takes seconds for a frame.
+        let seconds = TICK * 1.000_01;
+        game.play(&mut gpu, seconds);
+        let last = frame == frames || args.until_fight && game.is_fight_on();
+        if !last && args.every.is_none_or(|every| frame % every != 0) {
+            continue;
+        }
+        if let Some(look) = &args.look {
+            let at = place(game.world(), look).unwrap_or(Vec2::ZERO);
+            let turn = if turned { 0.0 } else { args.turn };
+            turned = true;
+            let pitch = args.pitch.unwrap_or(0.92);
+            game.pose(at, args.distance.unwrap_or(60.0), turn, pitch);
+        }
+        for panel in &args.open {
+            game.open(panel);
+        }
+        game.draw(&mut gpu)?;
+
+        if let Some(path) = &args.screenshot {
+            if last {
+                write(&gpu, path)?;
+            } else {
+                let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+                write(&gpu, &path.with_file_name(format!("{stem}-{frame:05}.png")))?;
+            }
+        }
+        if last {
+            break;
+        }
+    }
+    println!("{}", game.state(gpu.renderer()));
+    Ok(())
+}
+
+fn write(gpu: &Gpu, path: &Path) -> Result<(), String> {
+    let (width, height, pixels) = gpu.read_frame()?;
+    let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder
+        .write_header()
+        .and_then(|mut writer| writer.write_image_data(&pixels))
+        .map_err(|error| format!("{}: {error}", path.display()))
+}

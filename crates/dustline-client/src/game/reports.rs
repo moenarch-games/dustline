@@ -1,0 +1,219 @@
+//! News for the player from what happens in the match, and how fast the stores fill or empty.
+
+use super::US;
+use crate::hud::News;
+use crate::words;
+use dustline_sim::people::Fate;
+use dustline_sim::{BaseId, Event, Resource, TICKS_PER_SECOND, Target, World};
+use render_engine::glam::Vec2;
+
+/// Ticks between two looks at the store, and how many are kept.
+const LOOK_EVERY: u64 = 2 * TICKS_PER_SECOND as u64;
+const LOOKS: usize = 16;
+/// A store that loses more than this between two looks paid for something.
+const PAID: f32 = 9.0;
+/// How near the enemy's soldiers are when it is worth an alarm, and seconds between alarms.
+const CLOSE: f32 = 58.0;
+const ALARM_EVERY: f32 = 25.0;
+
+#[derive(Default)]
+pub struct Reports {
+    news: Vec<News>,
+    /// What the shown base had, the newest last.
+    looks: Vec<[f32; 4]>,
+    base: Option<BaseId>,
+    alarmed: Option<f32>,
+}
+
+impl Reports {
+    pub fn news(&self) -> &[News] {
+        &self.news
+    }
+
+    /// The change of every good in a minute, from the last half: what comes in and is used up,
+    /// without what was paid at once for a building or a training.
+    pub fn trend(&self) -> [f32; 4] {
+        if self.looks.len() < 6 {
+            return [0.0; 4];
+        }
+        let seconds = (self.looks.len() - 1) as f32 * 2.0;
+        std::array::from_fn(|i| {
+            let steps = self.looks.windows(2).map(|two| two[1][i] - two[0][i]);
+            steps.filter(|step| *step > -PAID).sum::<f32>() * 60.0 / seconds
+        })
+    }
+
+    /// Lets the news grow old.
+    pub fn pass(&mut self, seconds: f32) {
+        for news in &mut self.news {
+            news.age += seconds;
+        }
+        self.news.retain(|news| news.age < 20.0);
+    }
+
+    fn say(&mut self, text: String, bad: bool, at: Option<Vec2>) {
+        // The same again only makes it new.
+        self.news.retain(|news| news.text != text);
+        self.news.push(News {
+            text,
+            bad,
+            age: 0.0,
+            at,
+        });
+        if self.news.len() > 12 {
+            self.news.remove(0);
+        }
+    }
+
+    /// Reads a tick; whether the enemy has just been seen.
+    pub fn tick(&mut self, world: &World, events: &[Event], base: BaseId) -> bool {
+        if self.base != Some(base) {
+            self.base = Some(base);
+            self.looks.clear();
+        }
+        if world.tick.is_multiple_of(LOOK_EVERY) {
+            let stock = world.bases[base.index()].stock;
+            self.looks.push(Resource::ALL.map(|good| stock[good]));
+            if self.looks.len() > LOOKS {
+                self.looks.remove(0);
+            }
+        }
+        for event in events {
+            self.hear(world, *event);
+        }
+        world.tick.is_multiple_of(u64::from(TICKS_PER_SECOND)) && self.watch(world)
+    }
+
+    fn hear(&mut self, world: &World, event: Event) {
+        let person = |id: dustline_sim::PersonId| {
+            let person = &world.people[id.index()];
+            (person.tribe == US).then_some(person)
+        };
+        match event {
+            Event::Down(id) => {
+                if let Some(person) = person(id) {
+                    let text = format!("{} is bleeding to death", person.name);
+                    self.say(text, true, Some(person.spot()));
+                }
+            }
+            Event::Died(id) => {
+                if let Some(person) = person(id) {
+                    let how = match person.fate {
+                        Fate::Dead(cause) => words::cause(cause),
+                        _ => "died",
+                    };
+                    let text = format!("{} {how}", person.name);
+                    self.say(text, true, Some(person.spot()));
+                }
+            }
+            Event::Left(id) => {
+                if let Some(person) = person(id) {
+                    let text = format!("{} has had enough and leaves the tribe", person.name);
+                    self.say(text, true, Some(person.spot()));
+                }
+            }
+            Event::Joined(id) => {
+                if let Some(person) = person(id) {
+                    let text = format!("{} joins the tribe", person.name);
+                    self.say(text, false, Some(person.spot()));
+                }
+            }
+            Event::Trained(id) => {
+                if let Some(person) = person(id) {
+                    let trade = person.profession.name().to_lowercase();
+                    let text = format!("{} is a {trade} now", person.name);
+                    self.say(text, false, Some(person.spot()));
+                }
+            }
+            Event::Finished(id) => {
+                let building = &world.buildings[id.index()];
+                if building.tribe == US {
+                    let text = format!("{} finished", building.kind.spec().name);
+                    self.say(text, false, Some(building.at));
+                }
+            }
+            Event::Made(id) => {
+                let vehicle = &world.vehicles[id.index()];
+                if vehicle.tribe == US {
+                    let text = format!("A new {}", vehicle.kind.build().name.to_lowercase());
+                    self.say(text, false, Some(vehicle.spot()));
+                }
+            }
+            Event::RouteEnded(id) => {
+                let vehicle = &world.vehicles[id.index()];
+                if vehicle.tribe == US {
+                    let text = "A truck has nothing left to haul".to_owned();
+                    self.say(text, true, Some(vehicle.spot()));
+                }
+            }
+            Event::Dry(id) => {
+                let deposit = &world.deposits[id.index()];
+                let ours = world
+                    .bases_of(US)
+                    .any(|b| b.at.distance(deposit.at) < dustline_sim::world::CARRY_REACH);
+                let more = world
+                    .deposits
+                    .iter()
+                    .any(|d| d.site == deposit.site && d.good == deposit.good && d.amount > 0.0);
+                if ours && deposit.site.is_some() && !more {
+                    let good = deposit.good.name().to_lowercase();
+                    let text = format!("The {good} near the base is used up");
+                    self.say(text, true, Some(deposit.at));
+                }
+            }
+            Event::Destroyed(target) => {
+                let (tribe, what, at) = match target {
+                    Target::Building(id) => {
+                        let building = &world.buildings[id.index()];
+                        (building.tribe, building.kind.spec().name, building.at)
+                    }
+                    Target::Vehicle(id) => {
+                        let vehicle = &world.vehicles[id.index()];
+                        (vehicle.tribe, vehicle.kind.build().name, vehicle.spot())
+                    }
+                    Target::Person(_) => return,
+                };
+                let whose = if tribe == US { "Our" } else { "Their" };
+                let text = format!("{whose} {} is destroyed", what.to_lowercase());
+                self.say(text, tribe == US, Some(at));
+            }
+            Event::Founded(id) => {
+                let base = &world.bases[id.index()];
+                let text = if base.tribe == US {
+                    "A new base: send people to live there"
+                } else {
+                    "The enemy has founded another base"
+                };
+                self.say(text.to_owned(), base.tribe != US, Some(base.at));
+            }
+            Event::Shot { .. } | Event::Placed(_) | Event::Delivered(_) | Event::Defeated(_) => {}
+        }
+    }
+
+    /// Looks for enemies near the camps and the vehicles.
+    fn watch(&mut self, world: &World) -> bool {
+        let now = world.seconds();
+        if self.alarmed.is_some_and(|last| now - last < ALARM_EVERY) {
+            return false;
+        }
+        let armed = |at: Vec2, reach: f32| {
+            let mut foes = world.people.iter().filter(|p| p.tribe != US);
+            foes.any(|p| p.is_soldier() && p.is_up() && p.spot().distance(at) < reach)
+        };
+        let camp = world.bases_of(US).find(|base| armed(base.at, CLOSE));
+        let truck = world
+            .vehicles_of(US)
+            .find(|v| v.driver.is_some() && armed(v.spot(), 40.0));
+        let (text, at) = match (camp, truck) {
+            (Some(base), _) => ("Raiders near the base", base.at),
+            (None, Some(vehicle)) => match vehicle.kind {
+                dustline_sim::VehicleKind::Truck => ("Raiders near the truck", vehicle.spot()),
+                dustline_sim::VehicleKind::Buggy => ("Raiders near the buggy", vehicle.spot()),
+            },
+            _ => return false,
+        };
+        self.alarmed = Some(now);
+        self.say(text.to_owned(), true, Some(at));
+        true
+    }
+}

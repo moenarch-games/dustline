@@ -64,3 +64,6 @@ What works today is described in the [README](../../README.md).
   beds, supplies and good morale. *Recommendation:* keep it; it rewards looking after people.
 - **Q11** What happens to vehicles without fuel? *Interim:* they limp home at a fifth of their speed.
   *Recommendation:* keep it until there is a way to bring fuel to a stranded vehicle.
+- **Q12** Which look does the game have until there are finished models? *Interim:* plain meshes made
+  in code; a tribe is told by its colour, a profession by hat, tools and silhouette.
+  *Recommendation:* replace them with a wasteland kit from asset-tooling, buildings and people first.
