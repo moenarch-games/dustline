@@ -1,11 +1,13 @@
 //! The larger panels: what is selected, everybody in a list, and the help.
 
+use super::choosing::figure;
 use super::{
     BAD, Button, EDGE, FADED, GOLD, Hud, INK, LIT, MAP, Selection, Setting, Shown, Side, Sort,
-    Thing, is_idle, mood, needs, worst,
+    Thing, is_idle, mood, needs, sex_mark, worst,
 };
 use crate::stage::banner;
 use crate::words;
+use dustline_sim::body::{Attribute, counts_for};
 use dustline_sim::people::RETRAINING;
 use dustline_sim::vehicle::TANK;
 use dustline_sim::{
@@ -173,9 +175,10 @@ impl Hud {
             Profession::Hand => "no profession".to_owned(),
             trade => format!("{}, skill {:.0}%", trade.name(), person.skill * 100.0),
         };
+        let trade = format!("{}, {trade}", person.sex.name());
         self.heading(at, &person.name, &trade, INK);
         let text = words::doing(shown.world, person);
-        let room = wide - 220.0 * s;
+        let room = wide - 290.0 * s;
         let text = self.fitted(&text, 15.0, room);
         self.text(&text, at + Vec2::new(14.0, 43.0) * s, 15.0, INK, Side::Left);
         let troubles = words::troubles(shown.world, person);
@@ -194,10 +197,26 @@ impl Hud {
         );
         for (i, (name, share)) in needs(person).into_iter().enumerate() {
             let y = at.y + (14.0 + 15.0 * i as f32) * s;
-            let x = at.x + wide - 190.0 * s;
+            let x = at.x + wide - 132.0 * s;
             self.text(name, Vec2::new(x, y), 12.0, FADED, Side::Left);
-            let bar = Vec2::new(x + 52.0 * s, y - 3.5 * s);
-            self.bar(bar, Vec2::new(124.0, 7.0) * s, share, mood(share));
+            let bar = Vec2::new(x + 46.0 * s, y - 3.5 * s);
+            self.bar(bar, Vec2::new(72.0, 7.0) * s, share, mood(share));
+        }
+        // What they are born with; what counts in their profession stands out.
+        let counts = counts_for(person.profession);
+        for (i, attribute) in Attribute::ALL.into_iter().enumerate() {
+            let place = at + Vec2::new(wide - 262.0 * s, (14.0 + 15.0 * i as f32) * s);
+            let counted = counts.iter().any(|(a, _)| *a == attribute);
+            let ink = if counted { GOLD } else { FADED };
+            self.text(attribute.name(), place, 12.0, ink, Side::Left);
+            let value = figure(person.attributes[attribute]);
+            let beside = place + Vec2::X * 110.0 * s;
+            self.text(&value, beside, 13.0, INK, Side::Right);
+            let from = place - Vec2::Y * 7.0 * s;
+            let usual = attribute.mean(person.sex);
+            let usual = format!("{} is usual for a {}", figure(usual), person.sex.name());
+            let size = Vec2::new(114.0, 14.0) * s;
+            self.hint(from, size, &[attribute.purpose(), &usual]);
         }
     }
 
@@ -580,7 +599,7 @@ impl Hud {
         people.sort_by(|a, b| by(a, b).then(a.id.cmp(&b.id)));
         const ROWS: usize = 17;
         let row = 24.0 * s;
-        let panel = Vec2::new(904.0 * s, 74.0 * s + row * ROWS as f32);
+        let panel = Vec2::new(972.0 * s, 74.0 * s + row * ROWS as f32);
         let at = Vec2::new(size.x - panel.x - EDGE * s, 62.0 * s);
         self.panel(at, panel);
         self.rect(at, panel, 6.0, Vec4::new(0.012, 0.012, 0.013, 0.7));
@@ -625,8 +644,17 @@ impl Hud {
             true,
             Button::People,
         );
-        // Name, trade, five needs, what they do, what troubles them.
-        let columns = [14.0, 128.0, 246.0, 296.0, 346.0, 396.0, 446.0, 502.0, 708.0];
+        // Name, trade, five needs, what they do, what troubles them; then the attributes.
+        let columns = [30.0, 140.0, 384.0, 428.0, 472.0, 516.0, 560.0, 610.0, 790.0];
+        let gift = |i: usize| 278.0 + 32.0 * i as f32;
+        for (i, attribute) in Attribute::ALL.into_iter().enumerate() {
+            let place = at + Vec2::new(gift(i), 47.0) * s;
+            let name = &attribute.name()[..3];
+            self.text(name, place, 12.0, FADED, Side::Right);
+            let from = place - Vec2::new(26.0, 9.0) * s;
+            let lines = [attribute.name(), attribute.purpose(), "100 is usual."];
+            self.hint(from, Vec2::new(30.0, 18.0) * s, &lines);
+        }
         let titles = [
             "Name",
             "Profession",
@@ -653,7 +681,19 @@ impl Hud {
             self.click(line, wide, Button::Pick(person.id));
             let y = line.y + row / 2.0 - 1.0 * s;
             let put = |x: f32| Vec2::new(at.x + x * s, y);
-            self.text(&person.name, put(columns[0]), 14.0, INK, Side::Left);
+            let (mark, color) = sex_mark(person);
+            self.text(mark, put(18.0), 13.0, color, Side::Middle);
+            let name = self.fitted(&person.name, 14.0, 106.0 * s);
+            self.text(&name, put(columns[0]), 14.0, INK, Side::Left);
+            for (i, attribute) in Attribute::ALL.into_iter().enumerate() {
+                let value = person.attributes[attribute];
+                let ink = match value {
+                    v if v > 1.15 => GOLD,
+                    v if v < 0.85 => FADED,
+                    _ => INK,
+                };
+                self.text(&figure(value), put(gift(i)), 13.0, ink, Side::Right);
+            }
             let trade = match (person.training, person.profession) {
                 (Some(training), _) => format!("learns {}", training.to.name().to_lowercase()),
                 (None, Profession::Hand) => "none".into(),
@@ -663,14 +703,14 @@ impl Hud {
             self.text(&trade, put(columns[1]), 14.0, ink, Side::Left);
             for (need, (_, share)) in needs(person).into_iter().enumerate() {
                 let place = put(columns[2 + need]) - Vec2::Y * 4.0 * s;
-                self.bar(place, Vec2::new(42.0, 8.0) * s, share, mood(share));
+                self.bar(place, Vec2::new(38.0, 8.0) * s, share, mood(share));
             }
             let now = words::doing(world, person);
-            let now = self.fitted(&now, 13.0, 200.0 * s);
+            let now = self.fitted(&now, 13.0, 172.0 * s);
             let ink = if person.down.is_some() { BAD } else { INK };
             self.text(&now, put(columns[7]), 13.0, ink, Side::Left);
             let troubles = words::troubles(world, person).join(", ");
-            let troubles = self.fitted(&troubles, 13.0, 184.0 * s);
+            let troubles = self.fitted(&troubles, 13.0, 170.0 * s);
             let ink = if is_idle(person) || person.morale < 0.4 {
                 BAD
             } else {
@@ -733,7 +773,7 @@ impl Hud {
             (
                 "HOW TO LIVE",
                 &[
-                    ("Teach", "+ beside a profession teaches one person"),
+                    ("Teach", "+ beside a profession shows who suits it"),
                     (
                         "Choose well",
                         "a second profession costs four times as much",

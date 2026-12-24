@@ -2,6 +2,7 @@
 //! can be built, everybody in a list, the news and the map. Laid out anew every frame from the
 //! match; a click on it is a [`Button`] for [`crate::game`].
 
+mod choosing;
 mod parts;
 mod setup;
 mod standing;
@@ -15,7 +16,7 @@ use dustline_sim::land::LandSize;
 use dustline_sim::people::Place;
 use dustline_sim::{
     BaseId, BuildingId, BuildingKind, DepositId, Difficulty, Person, PersonId, Profession, Refusal,
-    Resource, TribeId, Unit, VehicleId, VehicleKind, World,
+    Resource, Sex, TribeId, Unit, VehicleId, VehicleKind, World,
 };
 use render_engine::glam::{Vec2, Vec3, Vec4};
 
@@ -34,8 +35,9 @@ pub enum Button {
     /// The panel itself: the click goes no further.
     Panel,
     Base(BaseId),
-    /// Teach one more of the base's hands.
-    TrainOne(Profession),
+    /// Open or close the list of who could learn it.
+    Choose(Profession),
+    Teach(PersonId, Profession),
     /// Teach everybody selected.
     Train(Profession),
     SelectTrade(Profession),
@@ -144,6 +146,8 @@ pub struct Shown<'a> {
     pub trend: [f32; 4],
     pub news: &'a [News],
     pub people_open: bool,
+    /// The profession somebody is being chosen for.
+    pub choosing: Option<Profession>,
     pub help_open: bool,
     pub sort: Sort,
     pub scroll: usize,
@@ -182,6 +186,9 @@ const GOLD: Vec4 = Vec4::new(0.95, 0.62, 0.14, 1.0);
 const GOOD: Vec4 = Vec4::new(0.22, 0.62, 0.20, 1.0);
 const BAD: Vec4 = Vec4::new(0.90, 0.10, 0.05, 1.0);
 
+const WOMEN: Vec4 = Vec4::new(0.90, 0.38, 0.42, 1.0);
+const MEN: Vec4 = Vec4::new(0.32, 0.56, 0.86, 1.0);
+
 #[derive(Clone, Copy)]
 enum Side {
     Left,
@@ -197,6 +204,14 @@ fn mood(share: f32) -> Vec4 {
         GOLD
     } else {
         BAD
+    }
+}
+
+/// A letter for somebody's sex and its colour.
+pub fn sex_mark(person: &Person) -> (&'static str, Vec4) {
+    match person.sex {
+        Sex::Woman => ("W", WOMEN),
+        Sex::Man => ("M", MEN),
     }
 }
 
@@ -277,6 +292,9 @@ impl Hud {
         let below = self.standings(shown, size);
         self.news(shown, size, below);
         self.advice(shown, size);
+        if let Some(trade) = shown.choosing {
+            self.choosing(shown, trade);
+        }
         if shown.people_open {
             self.everybody(shown, size);
         }
@@ -423,9 +441,16 @@ impl Hud {
         );
         y += 25.0 * s;
         let beds = world.beds(shown.base);
-        let text = format!("{count} people, {beds} beds");
+        let of = |sex| people.iter().filter(|p| p.sex == sex).count();
+        let text = format!("{} women", of(Sex::Woman));
+        self.text(&text, Vec2::new(left, y), 14.0, WOMEN, Side::Left);
+        let after = left + 66.0 * s;
+        let text = format!("{} men", of(Sex::Man));
+        self.text(&text, Vec2::new(after, y), 14.0, MEN, Side::Left);
         let ink = if beds < count { GOLD } else { INK };
-        self.text(&text, Vec2::new(left, y), 14.0, ink, Side::Left);
+        let after = after + 52.0 * s;
+        let text = format!("{beds} beds");
+        self.text(&text, Vec2::new(after, y), 14.0, ink, Side::Left);
         let joining = world.welcoming(shown.us).is_some();
         let text = if joining { "growing" } else { "nobody joins" };
         let ink = if joining { GOOD } else { FADED };
@@ -514,12 +539,13 @@ impl Hud {
         if trade != Profession::Hand {
             let key = Vec2::splat(23.0 * s);
             let place = Vec2::new(at.x + size.x - key.x - 10.0 * s, at.y + 1.0 * s);
-            let hand = people
-                .iter()
-                .any(|p| p.profession == Profession::Hand && p.training.is_none() && p.is_up());
-            self.push("+", place, key, false, hand, Button::TrainOne(trade));
+            let on = shown.choosing == Some(trade);
+            self.push("+", place, key, on, true, Button::Choose(trade));
             let terms = dustline_sim::people::terms(Profession::Hand, 0.0, trade);
-            let cost = format!("Teach one without a profession: {:.0} s", terms.seconds);
+            let cost = format!(
+                "Choose who learns it: {:.0} s for a first one",
+                terms.seconds
+            );
             self.hint(
                 place,
                 key,
@@ -529,7 +555,6 @@ impl Hud {
                 ],
             );
         }
-        let _ = shown;
     }
 
     fn idlers(&mut self, people: &[&Person], at: Vec2, wide: f32) {
@@ -851,6 +876,7 @@ mod tests {
             trend: [0.0, -12.0, 3.0, 0.0],
             news: &[],
             people_open: false,
+            choosing: None,
             help_open: false,
             sort: Sort::Trouble,
             scroll: 0,
@@ -882,7 +908,7 @@ mod tests {
             let mut hud = Hud::default();
             hud.lay_out(&shown(&world, &selection, &settings), size, density);
             let haul = tables::nearest_site(&world, world.bases[0].at).unwrap();
-            let trades = Profession::TRADES.map(Button::TrainOne);
+            let trades = Profession::TRADES.map(Button::Choose);
             let buildings = BuildingKind::BUILDABLE.map(Button::Build);
             let orders = [
                 Button::Haul(haul),
@@ -958,6 +984,30 @@ mod tests {
             .iter()
             .filter(|r| matches!(r.button, Button::Pick(_)));
         assert!(rows.count() >= 15);
+    }
+
+    /// Whoever is made for a profession and has none comes first, and nobody is kept from it.
+    #[test]
+    fn the_most_suited_are_offered_first() {
+        let world = World::new(&Setup::duel(2));
+        let settings = Settings::open(false);
+        let selection = Selection::default();
+        for trade in Profession::TRADES {
+            let list = Shown {
+                choosing: Some(trade),
+                ..shown(&world, &selection, &settings)
+            };
+            let all = choosing::candidates(&list, trade);
+            let suits: Vec<f32> = all.iter().map(|p| p.attributes.suit(trade)).collect();
+            assert!(suits.is_sorted_by(|a, b| a >= b), "{trade:?}: {suits:?}");
+            for sex in Sex::ALL {
+                assert!(all.iter().any(|p| p.sex == sex));
+            }
+            let mut hud = Hud::default();
+            hud.lay_out(&list, Vec2::new(1280.0, 720.0), 1.0);
+            let first = Button::Teach(all[0].id, trade);
+            assert!(hud.regions.iter().any(|r| r.button == first));
+        }
     }
 
     #[test]

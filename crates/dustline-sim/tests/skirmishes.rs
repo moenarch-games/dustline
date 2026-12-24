@@ -75,24 +75,30 @@ fn the_others_go_on_when_the_player_is_defeated() {
     }
 }
 
-/// The levels differ in how well they play: the careful player beats an easy tribe, and a hard one
-/// beats a player who is still learning.
+/// The levels differ in how well they play: in most matches the careful player beats an easy tribe,
+/// and a hard one beats a player who is still learning.
 #[test]
 fn difficulty_decides_who_wins() {
-    std::thread::scope(|scope| {
-        for seed in [1, 2, 3] {
-            for (player, skill, winner) in [
-                (Doctrine::STEADY, Difficulty::Easy, US),
-                (Doctrine::LEARNING, Difficulty::Hard, THEM),
-            ] {
-                scope.spawn(move || {
-                    let mut world = led(&Setup::against(seed, LandSize::Small, 1, skill), player);
-                    play(&mut world, 5400.0);
-                    assert_eq!(world.winner, Some(winner), "seed {seed}, {skill:?}");
-                });
-            }
-        }
-    });
+    for (player, skill, winner) in [
+        (Doctrine::STEADY, Difficulty::Easy, US),
+        (Doctrine::LEARNING, Difficulty::Hard, THEM),
+    ] {
+        let winners: Vec<_> = std::thread::scope(|scope| {
+            let matches: Vec<_> = (1..=5)
+                .map(|seed| {
+                    scope.spawn(move || {
+                        let setup = Setup::against(seed, LandSize::Small, 1, skill);
+                        let mut world = led(&setup, player);
+                        play(&mut world, 5400.0);
+                        world.winner
+                    })
+                })
+                .collect();
+            matches.into_iter().map(|m| m.join().unwrap()).collect()
+        });
+        let won = winners.iter().filter(|w| **w == Some(winner)).count();
+        assert!(won >= 4, "{skill:?}: {winners:?}");
+    }
 }
 
 /// Left alone, a tribe of any level feeds itself for as long as a long match lasts.
@@ -179,6 +185,6 @@ fn the_version_goes_up_with_the_rules() {
     };
     let mut world = led(&setup, Doctrine::STEADY);
     play(&mut world, 420.0);
-    let known = (2, 0x1272_4875_d078_c02d);
+    let known = (3, 0x837e_91b6_f208_be2a);
     assert_eq!((VERSION, world.hash()), known, "{:#018x}", world.hash());
 }

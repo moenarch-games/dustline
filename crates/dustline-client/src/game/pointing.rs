@@ -2,7 +2,7 @@
 
 use super::{Game, Mode, US};
 use crate::gpu::Gpu;
-use crate::hud::{Bar, Button, Selection, Thing};
+use crate::hud::{Bar, Button, Selection, Thing, sex_mark};
 use crate::stage::Mark;
 use dustline_sim::{
     BuildingId, BuildingKind, Command, DepositId, Order, Refusal, Source, Target, TribeId, Unit,
@@ -20,6 +20,8 @@ enum Under {
 
 /// A pointer that moved less than this (layout pixels) clicked instead of dragging.
 const STILL: f32 = 6.0;
+/// Who is a woman and who a man is marked while the camera is nearer than this.
+const MARKED_FROM: f32 = 75.0;
 const OURS: Vec3 = Vec3::new(0.25, 1.6, 1.8);
 const FOE: Vec3 = Vec3::new(2.2, 0.18, 0.08);
 const GREEN: Vec3 = Vec3::new(0.3, 1.8, 0.4);
@@ -443,6 +445,13 @@ impl Game {
                 continue;
             }
             let unit = Unit::Person(person.id);
+            // The figures do not show yet who is a woman and who a man.
+            if person.tribe == US
+                && self.camera.distance() < MARKED_FROM
+                && let Some(at) = self.motion.place(unit, share)
+            {
+                put(at + Vec3::Y * 2.35, 1.0, 5.0, sex_mark(person).1);
+            }
             let health = match person.down {
                 Some(left) => left / dustline_sim::combat::BLEEDING * 0.3,
                 None => person.health / 100.0,

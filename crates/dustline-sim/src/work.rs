@@ -6,6 +6,7 @@
 
 use glam::Vec2;
 
+use crate::body::Attribute;
 use crate::building::{BuildingKind, SICKBEDS};
 use crate::command::Order;
 use crate::goods::Resource;
@@ -18,8 +19,7 @@ use crate::world::{CARRY_REACH, Event, FARMING, FOOD_PER_WATER, TICK, World};
 
 const WALK: f32 = 2.7;
 const RUN: f32 = 3.7;
-/// What somebody carries, and how long filling it takes.
-pub const LOAD: f32 = 7.0;
+/// Seconds of filling a pack.
 const GATHERING: f32 = 5.0;
 /// Seconds of a meal, and of a rest in a bed.
 const MEAL: f32 = 5.0;
@@ -611,7 +611,7 @@ impl World {
                     self.people[i].task = Task::Gather { deposit, done };
                     if done >= GATHERING {
                         let found = &mut self.deposits[deposit.index()];
-                        let amount = LOAD.min(found.amount);
+                        let amount = self.people[i].load_limit().min(found.amount);
                         found.amount -= amount;
                         if found.amount <= 0.0 {
                             self.events.push(Event::Dry(deposit));
@@ -739,10 +739,10 @@ impl World {
             return;
         }
         self.people[i].facing = bearing(inwards);
-        let craft = self.people[i].craft();
+        let worker = &self.people[i];
         match kind {
             BuildingKind::Greenhouse => {
-                let grown = FARMING * craft * TICK;
+                let grown = FARMING * worker.craft(Attribute::Care, 0.6) * TICK;
                 let water = self.bases[base.index()]
                     .stock
                     .take(Resource::Water, grown / FOOD_PER_WATER);
@@ -751,6 +751,7 @@ impl World {
             }
             BuildingKind::Workshop => {
                 if let Some((made, done)) = self.buildings[building.index()].making {
+                    let craft = worker.craft(Attribute::Steadiness, 1.0);
                     let share = craft * TICK / made.build().labour;
                     self.buildings[building.index()].making = Some((made, done + share));
                     self.people[i].practise(1.0);
@@ -768,9 +769,9 @@ impl World {
         let mechanic = person.profession == Profession::Mechanic;
         let share = if mechanic {
             person.practise(1.0);
-            person.craft()
+            person.craft(Attribute::Strength, 0.6)
         } else {
-            0.35 * person.vigour()
+            0.35 * person.vigour() * person.attributes.share(Attribute::Strength, 0.6)
         };
         let building = &mut self.buildings[id.index()];
         let spec = building.kind.spec();
@@ -797,7 +798,7 @@ impl World {
         if !self.walk(i, hurt.spot(), RUN, 1.9) {
             return;
         }
-        let done = done + TICK * self.people[i].craft();
+        let done = done + TICK * self.people[i].craft(Attribute::Care, 1.0);
         self.people[i].task = Task::Treat { patient, done };
         self.people[i].practise(4.0);
         // Pressure on the wound: nobody bleeds out in a medic's hands.
@@ -1021,7 +1022,8 @@ impl World {
             return true;
         }
         let slow = if person.is_wounded() { 0.55 } else { 1.0 };
-        let pace = speed * slow * (0.7 + 0.3 * person.vigour());
+        let legs = person.attributes.share(Attribute::Stamina, 0.4);
+        let pace = speed * slow * legs * (0.7 + 0.3 * person.vigour());
         let climb = self.land.gradient(at, 1.0).dot(off.normalize_or_zero());
         person.velocity = off.normalize_or_zero() * pace * (1.0 - 0.6 * climb.clamp(0.0, 0.8));
         false

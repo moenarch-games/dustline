@@ -4,10 +4,14 @@ use glam::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
+use crate::body::{Attribute, Attributes, Sex};
 use crate::command::Order;
 use crate::goods::Resource;
 use crate::hash::Chance;
 use crate::ids::{BaseId, BuildingId, DepositId, PersonId, TribeId, VehicleId};
+
+/// What somebody of usual strength carries on foot.
+pub const LOAD: f32 = 7.0;
 
 /// Seconds of a day, by which needs are counted.
 pub const DAY: f32 = 170.0;
@@ -273,6 +277,8 @@ pub struct Person {
     pub tribe: TribeId,
     pub base: BaseId,
     pub name: String,
+    pub sex: Sex,
+    pub attributes: Attributes,
     pub profession: Profession,
     /// Skill in the profession, 0 to 1.
     pub skill: f32,
@@ -375,10 +381,29 @@ impl Person {
         body * hurt * sick * (0.55 + 0.6 * self.morale).min(1.0)
     }
 
-    /// How fast they work at their profession.
+    /// How fast they work at something their profession taught them, if `attribute` counts for
+    /// `weight` of it.
     #[must_use]
-    pub fn craft(&self) -> f32 {
-        self.vigour() * (0.8 + 0.8 * self.skill)
+    pub fn craft(&self, attribute: Attribute, weight: f32) -> f32 {
+        self.vigour() * (0.8 + 0.8 * self.skill) * self.attributes.share(attribute, weight)
+    }
+
+    /// How much they carry on foot.
+    #[must_use]
+    pub fn load_limit(&self) -> f32 {
+        LOAD * self.attributes[Attribute::Strength]
+    }
+
+    /// What a blow or a shot takes off them is divided by it.
+    #[must_use]
+    pub fn toughness(&self) -> f32 {
+        self.attributes.share(Attribute::Strength, 0.5)
+    }
+
+    /// How fast they get hungry; the strong eat more.
+    #[must_use]
+    pub fn appetite(&self) -> f32 {
+        self.attributes.share(Attribute::Strength, 0.4)
     }
 
     /// What troubles them, the worst first, as what it takes off their morale. `grief` is their
@@ -422,17 +447,25 @@ pub const DESPAIR: f32 = 0.25;
 pub const PATIENCE: f32 = 0.55 * DAY;
 
 /// A name of this world.
-pub fn name(chance: &mut Chance) -> String {
-    const FIRST: [&str; 24] = [
-        "Ash", "Bri", "Cal", "Dov", "Eda", "Fen", "Gar", "Hale", "Ivo", "Jun", "Kes", "Lio", "Mab",
-        "Nim", "Osk", "Pell", "Ren", "Sabe", "Tam", "Una", "Vik", "Wren", "Yar", "Zev",
+pub fn name(sex: Sex, chance: &mut Chance) -> String {
+    const WOMEN: [&str; 24] = [
+        "Ada", "Bri", "Cleo", "Dara", "Eda", "Fay", "Greta", "Hana", "Ilse", "June", "Kes", "Lia",
+        "Mab", "Nell", "Oda", "Pia", "Runa", "Sabe", "Tess", "Una", "Vera", "Wren", "Yara", "Zoe",
+    ];
+    const MEN: [&str; 24] = [
+        "Ash", "Bram", "Cal", "Dov", "Enno", "Finn", "Gar", "Hugo", "Ivo", "Jon", "Karl", "Leo",
+        "Milo", "Nils", "Osk", "Piet", "Rolf", "Sam", "Tam", "Udo", "Vik", "Wim", "Yan", "Zev",
     ];
     const LAST: [&str; 24] = [
         "Alder", "Brack", "Cinder", "Dray", "Ember", "Flint", "Gravel", "Hollow", "Iron", "Kettle",
         "Lark", "Marrow", "Nettle", "Ochre", "Pike", "Quill", "Rusk", "Salt", "Thorn", "Umber",
         "Vane", "Wick", "Yarrow", "Zinc",
     ];
-    let first = FIRST[chance.below(FIRST.len())];
+    let first = match sex {
+        Sex::Woman => WOMEN,
+        Sex::Man => MEN,
+    };
+    let first = first[chance.below(first.len())];
     let last = LAST[chance.below(LAST.len())];
     format!("{first} {last}")
 }

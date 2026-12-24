@@ -1,0 +1,126 @@
+//! Who learns a profession: everybody who could, whoever is made for it first. The player decides.
+
+use super::{Button, EDGE, FADED, GOLD, Hud, INK, LIT, Shown, Side, sex_mark};
+use dustline_sim::body::{Attribute, counts_for};
+use dustline_sim::{Person, Profession};
+use render_engine::glam::{Vec2, Vec4};
+
+/// So many are shown at once.
+const ROWS: usize = 13;
+
+/// Whether `person` can be taught anything now.
+fn is_free(person: &Person) -> bool {
+    person.is_up() && person.training.is_none()
+}
+
+/// Who at the base can learn `trade`: those without a profession first, the most suited first.
+pub fn candidates<'a>(shown: &Shown<'a>, trade: Profession) -> Vec<&'a Person> {
+    let mut all: Vec<&Person> = shown
+        .world
+        .residents(shown.base)
+        .filter(|p| is_free(p) && p.profession != trade)
+        .collect();
+    let taught = |p: &Person| p.profession != Profession::Hand;
+    all.sort_by(|a, b| {
+        let better = b
+            .attributes
+            .suit(trade)
+            .total_cmp(&a.attributes.suit(trade));
+        taught(a).cmp(&taught(b)).then(better).then(a.id.cmp(&b.id))
+    });
+    all
+}
+
+/// An attribute as the panels write it: 100 is usual.
+pub fn figure(value: f32) -> String {
+    format!("{:.0}", value * 100.0)
+}
+
+impl Hud {
+    pub(super) fn choosing(&mut self, shown: &Shown, trade: Profession) {
+        let s = self.scale;
+        let all = candidates(shown, trade);
+        let row = 25.0 * s;
+        let rows = all.len().clamp(1, ROWS);
+        let panel = Vec2::new(566.0 * s, 98.0 * s + row * rows as f32);
+        let at = Vec2::new((EDGE + 262.0 + 8.0) * s, 62.0 * s);
+        self.panel(at, panel);
+        self.rect(at, panel, 6.0, Vec4::new(0.012, 0.012, 0.013, 0.7));
+        let title = format!("WHO LEARNS TO BE A {}?", trade.name().to_uppercase());
+        let place = at + Vec2::new(14.0, 20.0) * s;
+        self.text(&title, place, 16.0, INK, Side::Left);
+        let close = at + Vec2::new(panel.x - 78.0 * s, 8.0 * s);
+        let key = Vec2::new(64.0, 24.0) * s;
+        self.push("Close", close, key, false, true, Button::Choose(trade));
+        let counts = counts_for(trade);
+        let text = format!(
+            "{} counts most, then {}. 100 is usual; nobody is shut out.",
+            counts[0].0.name(),
+            counts[1].0.name().to_lowercase()
+        );
+        let place = at + Vec2::new(14.0, 44.0) * s;
+        self.text(&text, place, 13.0, FADED, Side::Left);
+        // Attributes, how well suited, what it costs.
+        let column = |i: usize| 242.0 + 48.0 * i as f32;
+        for (i, attribute) in Attribute::ALL.into_iter().enumerate() {
+            let ink = if counts.iter().any(|(a, _)| *a == attribute) {
+                GOLD
+            } else {
+                FADED
+            };
+            let name = &attribute.name()[..attribute.name().len().min(5)];
+            let place = at + Vec2::new(column(i), 72.0) * s;
+            self.text(name, place, 12.0, ink, Side::Right);
+            let from = place - Vec2::new(40.0, 10.0) * s;
+            let lines = [attribute.name(), attribute.purpose()];
+            self.hint(from, Vec2::new(44.0, 20.0) * s, &lines);
+        }
+        for (x, title) in [(448.0, "SUITED"), (552.0, "TAKES")] {
+            let place = at + Vec2::new(x, 72.0) * s;
+            self.text(title, place, 11.0, FADED, Side::Right);
+        }
+        if all.is_empty() {
+            let place = at + Vec2::new(14.0 * s, 86.0 * s + row / 2.0);
+            self.text("Nobody can learn now.", place, 14.0, FADED, Side::Left);
+        }
+        for (i, person) in all.iter().take(ROWS).enumerate() {
+            let line = at + Vec2::new(6.0 * s, 84.0 * s + row * i as f32);
+            let wide = Vec2::new(panel.x - 12.0 * s, row - 2.0 * s);
+            if self.is_over(line, wide) {
+                self.rect(line, wide, 3.0, LIT);
+            }
+            self.click(line, wide, Button::Teach(person.id, trade));
+            let y = line.y + wide.y / 2.0;
+            let put = |x: f32| Vec2::new(at.x + x * s, y);
+            let (mark, color) = sex_mark(person);
+            self.text(mark, put(20.0), 13.0, color, Side::Middle);
+            let name = self.fitted(&person.name, 14.0, 104.0 * s);
+            self.text(&name, put(34.0), 14.0, INK, Side::Left);
+            let now = match person.profession {
+                Profession::Hand => "",
+                known => known.name(),
+            };
+            self.text(now, put(142.0), 12.0, FADED, Side::Left);
+            for (i, attribute) in Attribute::ALL.into_iter().enumerate() {
+                let value = person.attributes[attribute];
+                let used = counts.iter().any(|(a, _)| *a == attribute);
+                let ink = if used { INK } else { FADED };
+                self.text(&figure(value), put(column(i)), 14.0, ink, Side::Right);
+            }
+            let suit = person.attributes.suit(trade);
+            let ink = if suit > 1.05 { GOLD } else { INK };
+            self.text(&figure(suit), put(448.0), 15.0, ink, Side::Right);
+            let terms = shown.world.terms(person.id, trade);
+            let mut cost = format!("{:.0} s", terms.seconds);
+            if terms.scrap > 0.0 {
+                cost += &format!(", {:.0} scrap", terms.scrap);
+            }
+            self.text(&cost, put(552.0), 12.0, FADED, Side::Right);
+        }
+        if all.len() > ROWS {
+            let more = format!("and {} more", all.len() - ROWS);
+            let place = at + Vec2::new(14.0 * s, panel.y - 8.0 * s);
+            self.text(&more, place, 12.0, FADED, Side::Left);
+        }
+    }
+}
