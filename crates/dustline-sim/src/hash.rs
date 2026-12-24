@@ -2,6 +2,7 @@
 
 use glam::Vec2;
 use hash_kernels::splitmix64;
+use serde::{Deserialize, Serialize};
 
 /// Folds a state into 64 bits.
 #[derive(Default)]
@@ -28,7 +29,7 @@ impl Hasher {
 }
 
 /// A stream of chance fixed by a seed and a label: the simulation's only randomness.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Chance {
     key: u64,
     drawn: u64,

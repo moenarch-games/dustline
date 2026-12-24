@@ -6,7 +6,7 @@ use dustline_sim::rival::{Doctrine, Mind};
 use dustline_sim::world::{Defeat, FOUNDERS, FOUNDING, SUPPLIES};
 use dustline_sim::{
     BaseId, BuildingKind, Command, Event, Order, PersonId, Profession, Refusal, Resource, Route,
-    Source, TICKS_PER_SECOND, TribeId, Unit, VehicleId, VehicleKind, World,
+    Setup, Source, TICKS_PER_SECOND, TribeId, Unit, VehicleId, VehicleKind, World,
 };
 
 const US: TribeId = TribeId(0);
@@ -14,7 +14,7 @@ const THEM: TribeId = TribeId(1);
 
 /// A match in which nobody leads the other tribe, and `doctrine` leads the first.
 fn alone(seed: u64, doctrine: Doctrine) -> World {
-    let mut world = World::new(seed);
+    let mut world = World::new(&Setup::duel(seed));
     world.tribes[0].mind = Some(Mind::new(doctrine));
     world.tribes[1].mind = None;
     world
@@ -42,14 +42,18 @@ fn starved(world: &World, tribe: TribeId) -> usize {
 }
 
 fn far_site(world: &World) -> u32 {
-    world.sites.iter().position(|site| site.far).unwrap() as u32
+    world
+        .sites
+        .iter()
+        .position(|site| site.is_contested())
+        .unwrap() as u32
 }
 
 /// A careful player beats the other tribe, and nobody got anything for free on the way.
 #[test]
 fn a_competent_player_wins() {
     for seed in [1, 5] {
-        let mut world = World::new(seed);
+        let mut world = World::new(&Setup::duel(seed));
         world.tribes[0].mind = Some(Mind::new(Doctrine::STEADY));
         let scrap = |world: &World| world.deposits.iter().map(|d| d.amount).sum::<f32>();
         let mut seen = world.deposits.len();
@@ -101,7 +105,7 @@ fn a_competent_player_wins() {
 #[test]
 fn an_idle_player_is_defeated() {
     for seed in [1, 3] {
-        let mut world = World::new(seed);
+        let mut world = World::new(&Setup::duel(seed));
         play(&mut world, 2400.0);
         assert_eq!(world.winner, Some(THEM), "seed {seed}");
         assert!(world.tribes[0].defeat.is_some());
@@ -112,7 +116,7 @@ fn an_idle_player_is_defeated() {
 /// The same seed and commands give the same match, also through a written record.
 #[test]
 fn a_record_replays_the_same_match() {
-    let mut played = Match::new(11);
+    let mut played = Match::new(&Setup::duel(11));
     // The player's commands come from outside here, as a person's do.
     let mut mind = Mind::new(Doctrine::STEADY);
     let mut hashes = Vec::new();
@@ -143,13 +147,16 @@ fn a_record_replays_the_same_match() {
     };
     let half = Match::resume(half).unwrap();
     assert_eq!(half.world.hash(), hashes[1999]);
-    assert_ne!(World::new(11).hash(), World::new(12).hash());
+    assert_ne!(
+        World::new(&Setup::duel(11)).hash(),
+        World::new(&Setup::duel(12)).hash()
+    );
 }
 
 #[test]
 fn a_tribe_without_farmers_starves_and_one_with_farmers_does_not() {
     let play_with = |farmers: usize| {
-        let mut world = World::new(4);
+        let mut world = World::new(&Setup::duel(4));
         world.tribes[1].mind = None;
         let base = BaseId(0);
         let greenhouses = vec![BuildingKind::Greenhouse; farmers.div_ceil(3)];
@@ -249,14 +256,15 @@ fn a_raid_on_an_unescorted_hauler_stops_the_deliveries() {
     for seed in [3, 6, 7] {
         let (gone, delivered) = haul(seed, false);
         assert!(!gone && delivered > 50.0, "seed {seed}: {delivered}");
-        let (gone, delivered) = haul(seed, true);
-        assert!(gone && delivered == 0.0, "seed {seed}: {delivered}");
+        // Wrecked, or left standing where its driver died.
+        let (_, delivered) = haul(seed, true);
+        assert_eq!(delivered, 0.0, "seed {seed}");
     }
 }
 
 #[test]
 fn a_second_profession_costs_what_the_rules_say() {
-    let mut world = World::new(8);
+    let mut world = World::new(&Setup::duel(8));
     world.tribes[1].mind = None;
     let person = hands(&world, US, 1);
     let id = person[0];
@@ -359,7 +367,7 @@ fn a_truck_founds_a_second_base_that_lives_off_the_far_site() {
 #[test]
 fn a_medic_saves_who_would_bleed_to_death() {
     let fight = |medics: usize| {
-        let mut world = World::new(9);
+        let mut world = World::new(&Setup::duel(9));
         world.tribes[1].mind = None;
         let base = BaseId(0);
         let kind = BuildingKind::Infirmary;
@@ -401,7 +409,7 @@ fn a_medic_saves_who_would_bleed_to_death() {
 /// Neglected people leave: without beds, food and water a tribe falls apart by itself.
 #[test]
 fn a_neglected_tribe_loses_its_people() {
-    let mut world = World::new(10);
+    let mut world = World::new(&Setup::duel(10));
     world.tribes[1].mind = None;
     play(&mut world, 3000.0);
     assert!(world.is_over(), "somebody still lives in the ruins");

@@ -179,7 +179,7 @@ impl BuildingKind {
 /// Beds of an infirmary, which only the sick and wounded use.
 pub const SICKBEDS: usize = 6;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Building {
     pub id: BuildingId,
     pub kind: BuildingKind,
@@ -234,7 +234,7 @@ pub fn footprint(kind: BuildingKind, at: Vec2, yaw: f32) -> Footprint {
 }
 
 /// A camp, its store and who lives there.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Base {
     pub id: BaseId,
     pub tribe: TribeId,

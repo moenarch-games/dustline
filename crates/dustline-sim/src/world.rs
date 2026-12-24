@@ -6,12 +6,14 @@
 
 use glam::{Vec2, Vec3};
 
+use serde::{Deserialize, Serialize};
+
 use crate::building::{Base, Building, BuildingKind};
 use crate::command::{Command, Order, Refusal, Source};
 use crate::goods::{Resource, Stock};
 use crate::hash::{Chance, Hasher};
 use crate::ids::{BaseId, BuildingId, DepositId, PersonId, Target, TribeId, Unit, VehicleId};
-use crate::land::{Land, bearing, heading};
+use crate::land::{Land, SiteKind, bearing, heading};
 use crate::nav::{Mover, Nav};
 use crate::people::{
     self, CONTENT, Cause, DAY, DESPAIR, Fate, Person, Place, Profession, TRAINED, Task, Terms,
@@ -19,6 +21,7 @@ use crate::people::{
 };
 use crate::physics::Physics;
 use crate::rival::Mind;
+use crate::setup::Setup;
 use crate::vehicle::{Founding, Leg, METRES_PER_FUEL, TANK, Vehicle, VehicleKind};
 
 /// Ticks in a second, and the seconds of one.
@@ -55,7 +58,7 @@ const THIRST: f32 = 1.2 / DAY;
 const FATIGUE: f32 = 1.0 / (0.9 * DAY);
 
 /// Something to gather until it is used up.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Deposit {
     pub id: DepositId,
     pub good: Resource,
@@ -67,15 +70,35 @@ pub struct Deposit {
 }
 
 /// A place with deposits.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Site {
     pub at: Vec2,
-    /// The rich one between the tribes.
-    pub far: bool,
+    pub kind: SiteKind,
+}
+
+impl Site {
+    /// Whether it lies between the tribes and not beside a first camp.
+    #[must_use]
+    pub fn is_contested(&self) -> bool {
+        self.kind != SiteKind::Home
+    }
+}
+
+/// How a tribe stands, as far as anybody can see.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Standing {
+    pub tribe: TribeId,
+    pub defeat: Option<Defeat>,
+    pub people: usize,
+    pub soldiers: usize,
+    pub bases: usize,
+    pub vehicles: usize,
+    /// The numbers of the sites it holds.
+    pub sites: Vec<u32>,
 }
 
 /// How a tribe was beaten.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Defeat {
     /// No camp and nobody left who fights.
     Destroyed,
@@ -83,10 +106,9 @@ pub enum Defeat {
     Deserted,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Tribe {
     pub id: TribeId,
-    pub name: &'static str,
     /// Who leads it, if the simulation does.
     pub mind: Option<Mind>,
     /// What its dead take off everybody's morale; time heals it.
@@ -95,6 +117,8 @@ pub struct Tribe {
     pub dead: u32,
     pub left: u32,
     pub kills: u32,
+    /// Who hurt it last.
+    pub struck_by: Option<TribeId>,
     /// Seconds until the next newcomer.
     pub newcomer: f32,
 }
@@ -107,6 +131,8 @@ pub enum Event {
         to: Vec3,
         hit: bool,
         heavy: bool,
+        by: TribeId,
+        against: TribeId,
     },
     Down(PersonId),
     Died(PersonId),
@@ -121,11 +147,15 @@ pub enum Event {
     Founded(BaseId),
     Delivered(VehicleId),
     RouteEnded(VehicleId),
-    Defeated(TribeId),
+    Defeated {
+        tribe: TribeId,
+        /// Who struck it last.
+        by: Option<TribeId>,
+    },
 }
 
 pub struct World {
-    pub seed: u64,
+    pub setup: Setup,
     pub tick: u64,
     pub land: Land,
     pub tribes: Vec<Tribe>,
@@ -154,17 +184,18 @@ macro_rules! each {
 }
 
 impl World {
-    /// The match of `seed`: the first tribe is the player's, the second is led by a [`Mind`].
+    /// The match of `setup`: the first tribe is the player's, each other is led by a [`Mind`].
     #[must_use]
-    pub fn new(seed: u64) -> Self {
-        Self::on(seed, Land::generate(seed))
+    pub fn new(setup: &Setup) -> Self {
+        let setup = setup.clone().fitted();
+        let land = Land::generate(setup.seed, setup.land, setup.tribes());
+        Self::on(setup, land)
     }
 
     /// The same on another land.
     #[must_use]
-    pub fn on(seed: u64, land: Land) -> Self {
+    pub fn on(setup: Setup, land: Land) -> Self {
         let mut world = Self {
-            seed,
             tick: 0,
             tribes: Vec::new(),
             people: Vec::new(),
@@ -177,36 +208,37 @@ impl World {
             nav: Nav::new(&land),
             searches: SEARCHES,
             physics: Physics::new(&land),
-            chance: Chance::new(seed, 2),
+            chance: Chance::new(setup.seed, 2),
             events: Vec::new(),
             land,
+            setup,
         };
         let places = world.land.places.clone();
-        for (i, (start, site)) in places.starts.iter().enumerate() {
-            world.add_tribe(["Lanternfolk", "Rustmarch"][i % 2], *start);
-            world.add_site(*site, false, Stock::new(230.0, 0.0, 60.0, 240.0));
+        for (start, site) in &places.starts {
+            world.add_tribe(*start);
+            world.add_site(*site, SiteKind::Home);
         }
-        world.add_site(
-            places.far_site,
-            true,
-            Stock::new(500.0, 160.0, 480.0, 1360.0),
-        );
-        world.tribes[1].mind = Some(Mind::rival());
+        for (at, kind) in &places.contested {
+            world.add_site(*at, *kind);
+        }
+        for (i, skill) in world.setup.rivals.clone().into_iter().enumerate() {
+            world.tribes[i + 1].mind = Some(Mind::rival(skill));
+        }
         world.events.clear();
         world
     }
 
-    fn add_tribe(&mut self, name: &'static str, at: Vec2) {
+    fn add_tribe(&mut self, at: Vec2) {
         let id = TribeId(self.tribes.len() as u32);
         self.tribes.push(Tribe {
             id,
-            name,
             mind: None,
             grief: 0.0,
             defeat: None,
             dead: 0,
             left: 0,
             kills: 0,
+            struck_by: None,
             newcomer: NEWCOMERS,
         });
         let base = self.add_base(id, at, SUPPLIES);
@@ -228,9 +260,10 @@ impl World {
         }
     }
 
-    fn add_site(&mut self, at: Vec2, far: bool, stock: Stock) {
+    fn add_site(&mut self, at: Vec2, kind: SiteKind) {
         let site = self.sites.len() as u32;
-        self.sites.push(Site { at, far });
+        self.sites.push(Site { at, kind });
+        let stock = kind.stock();
         // Each good in piles of its own around the middle.
         let mut piles = Vec::new();
         for good in Resource::ALL {
@@ -240,7 +273,7 @@ impl World {
         }
         let count = piles.len() as f32;
         for (i, (good, amount)) in piles.into_iter().enumerate() {
-            let radius = if far { 13.0 } else { 9.0 };
+            let radius = if kind == SiteKind::Home { 9.0 } else { 13.0 };
             let place = at + heading(i as f32 * std::f32::consts::TAU / count) * radius;
             self.add_deposit(good, place, amount, Some(site));
         }
@@ -486,6 +519,92 @@ impl World {
         }
     }
 
+    /// Whether people of `a` and `b` shoot at each other. Every tribe is every other's enemy until
+    /// one of them is defeated; a pact between tribes would be asked for here.
+    #[must_use]
+    pub fn is_hostile(&self, a: TribeId, b: TribeId) -> bool {
+        a != b && self.tribes[a.index()].defeat.is_none() && self.tribes[b.index()].defeat.is_none()
+    }
+
+    /// The tribes that can still win, but for `tribe`.
+    pub fn rivals_of(&self, tribe: TribeId) -> impl Iterator<Item = TribeId> {
+        self.tribes
+            .iter()
+            .filter(move |t| t.id != tribe && t.defeat.is_none())
+            .map(|t| t.id)
+    }
+
+    /// What is left at `site`.
+    #[must_use]
+    pub fn left_at(&self, site: u32) -> Stock {
+        let mut left = Stock::default();
+        for deposit in self.deposits.iter().filter(|d| d.site == Some(site)) {
+            left[deposit.good] += deposit.amount;
+        }
+        left
+    }
+
+    /// Who has `site`: whose camp is the nearest within reach on foot; without one, whose
+    /// soldiers stand there, or whose vehicles haul from it, if it is one tribe alone.
+    #[must_use]
+    pub fn holder(&self, site: u32) -> Option<TribeId> {
+        let at = self.sites.get(site as usize)?.at;
+        let camp = self
+            .bases
+            .iter()
+            .filter(|b| !b.lost && self.tribes[b.tribe.index()].defeat.is_none())
+            .map(|b| (b.at.distance(at), b.tribe))
+            .filter(|(distance, _)| *distance < CARRY_REACH)
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, tribe)) = camp {
+            return Some(tribe);
+        }
+        let alone = |mut tribes: &mut dyn Iterator<Item = TribeId>| {
+            let first = tribes.next()?;
+            Iterator::all(&mut tribes, |other| other == first).then_some(first)
+        };
+        let guards = self
+            .people
+            .iter()
+            .filter(|p| p.is_soldier() && p.is_up() && p.spot().distance_squared(at) < 34.0 * 34.0);
+        let mut guards = guards.map(|p| p.tribe).peekable();
+        if guards.peek().is_some() {
+            return alone(&mut guards);
+        }
+        let hauls = |v: &&Vehicle| {
+            !v.gone && matches!(v.route, Some((route, _)) if route.from == Source::Site(site))
+        };
+        alone(&mut self.vehicles.iter().filter(hauls).map(|v| v.tribe))
+    }
+
+    /// How every tribe stands.
+    #[must_use]
+    pub fn standings(&self) -> Vec<Standing> {
+        let holders: Vec<_> = (0..self.sites.len() as u32)
+            .map(|site| (site, self.holder(site)))
+            .collect();
+        self.tribes
+            .iter()
+            .map(|tribe| {
+                let id = tribe.id;
+                let alive = tribe.defeat.is_none();
+                Standing {
+                    tribe: id,
+                    defeat: tribe.defeat,
+                    people: if alive { self.folk(id).count() } else { 0 },
+                    soldiers: self.folk(id).filter(|p| p.is_soldier()).count(),
+                    bases: self.bases_of(id).count(),
+                    vehicles: self.vehicles_of(id).filter(|_| alive).count(),
+                    sites: holders
+                        .iter()
+                        .filter(|(_, holder)| *holder == Some(id))
+                        .map(|(site, _)| *site)
+                        .collect(),
+                }
+            })
+            .collect()
+    }
+
     /// The good `base` is shortest of among those `offered`: the emptiest against what it uses.
     #[must_use]
     pub fn shortest(&self, base: BaseId, offered: impl Fn(Resource) -> bool) -> Option<Resource> {
@@ -541,7 +660,7 @@ impl World {
         };
         let parked = |v: &Vehicle| !v.gone && v.spot().distance(at) < reach + 2.0;
         let founder = kind == BuildingKind::Camp;
-        let free = Land::contains(at, 22.0)
+        let free = self.land.contains(at, 22.0)
             && (founder || !self.vehicles.iter().any(parked))
             && self
                 .buildings
@@ -597,7 +716,7 @@ impl World {
             return Err(Refusal::Over);
         }
         let finite = |at: Vec2| {
-            (at.is_finite() && Land::contains(at, 0.0))
+            (at.is_finite() && self.land.contains(at, 0.0))
                 .then_some(at)
                 .ok_or(Refusal::Nonsense)
         };
@@ -846,7 +965,7 @@ impl World {
     fn order(&mut self, tribe: TribeId, units: &[Unit], order: Order) -> Result<(), Refusal> {
         let own = self.own_units(tribe, units)?;
         match order {
-            Order::Go { to, .. } if !(to.is_finite() && Land::contains(to, 0.0)) => {
+            Order::Go { to, .. } if !(to.is_finite() && self.land.contains(to, 0.0)) => {
                 return Err(Refusal::Nonsense);
             }
             Order::Attack { target } if self.target_tribe(target) == Some(tribe) => {
@@ -1222,12 +1341,40 @@ impl World {
             };
             if defeat.is_some() {
                 self.tribes[t].defeat = defeat;
-                self.events.push(Event::Defeated(id));
+                self.scatter(id);
+                self.events.push(Event::Defeated {
+                    tribe: id,
+                    by: self.tribes[t].struck_by,
+                });
             }
         }
         let mut standing = self.tribes.iter().filter(|t| t.defeat.is_none());
         if let (Some(last), None) = (standing.next(), standing.next()) {
             self.winner = Some(last.id);
+        }
+    }
+
+    /// A defeated tribe is over: whoever is left walks away, and what it had stands empty.
+    fn scatter(&mut self, tribe: TribeId) {
+        for i in 0..self.people.len() {
+            if self.people[i].tribe != tribe || !self.people[i].is_up() {
+                continue;
+            }
+            self.get_out(i);
+            let person = &mut self.people[i];
+            person.order = None;
+            person.training = None;
+            person.squad = None;
+            person.aim = None;
+            person.way.clear();
+            person.despair = people::PATIENCE;
+            person.task = Task::Leave;
+        }
+        for i in 0..self.vehicles.len() {
+            if self.vehicles[i].tribe == tribe && !self.vehicles[i].gone {
+                self.release(Unit::Vehicle(self.vehicles[i].id));
+                self.vehicles[i].aim = None;
+            }
         }
     }
 

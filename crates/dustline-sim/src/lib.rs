@@ -1,4 +1,4 @@
-//! Dustline's simulation: two tribes of people in a wasteland that cannot feed both. It draws
+//! Dustline's simulation: tribes of people in a wasteland that cannot feed them all. It draws
 //! nothing and reads no input.
 //!
 //! A [`World`] changes through [`World::apply`] and [`World::tick`] alone, the same way for the
@@ -17,6 +17,8 @@ pub mod people;
 mod physics;
 pub mod replay;
 pub mod rival;
+pub mod save;
+pub mod setup;
 pub mod vehicle;
 mod work;
 pub mod world;
@@ -25,7 +27,8 @@ pub use building::{Base, Building, BuildingKind};
 pub use command::{Command, Order, Refusal, Route, Source};
 pub use goods::{Resource, Stock};
 pub use ids::{BaseId, BuildingId, DepositId, PersonId, Target, TribeId, Unit, VehicleId};
-pub use land::Land;
+pub use land::{Land, LandSize, SiteKind};
 pub use people::{Person, Profession, Task};
+pub use setup::{Difficulty, Setup};
 pub use vehicle::{Vehicle, VehicleKind};
 pub use world::{Deposit, Event, TICK, TICKS_PER_SECOND, World};

@@ -11,14 +11,21 @@ tribes want them too, so you fight over them. You win by defeating the enemy tri
   bring distant resources home, or you build a new base where the resources are.
 - **You command the fighting yourself**: squads on foot and armed vehicles.
 
-Play the first milestone, one match against one enemy tribe, in the browser:
+Play a skirmish against one to four enemy tribes in the browser:
 **<https://moenarch-games.github.io/dustline/>** (WebGPU, or WebGL 2 without it).
+
+![Three tribes' skirmish, seen from the strategy camera](docs/skirmish.png)
 
 ## How to play
 
+Choose the land, the enemy tribes, how well each of them plays, and a seed; the same seed gives the
+same land. A match that is left can be continued later.
+
 You start with thirty people without a profession, a camp, a truck, a buggy and a small store.
-The enemy starts with the same and plays by the same rules. Destroy their camp and their fighters
-before they destroy yours, or before your people have had enough and leave.
+Every enemy starts with the same and plays by the same rules; a hard one decides quicker and picks
+its fights better, but gets nothing for free. They want the same few sites as you and as each other,
+so they fight among themselves too. A tribe is out when its camps and its fighters are gone, or when
+its people have had enough and leave. The last one left wins.
 
 - **Teach** people with the + beside a profession. Farmers first, then a mechanic, a driver, a
   medic and soldiers. A second profession costs about four times the time, and scrap.
@@ -27,6 +34,8 @@ before they destroy yours, or before your people have had enough and leave.
 - **Haul or move**: the site beside the camp runs dry after some minutes. Select the truck and let
   it haul from the far site, with an escort, or found a second base there. The truck needs a driver.
 - **Fight**: raiders come after about five minutes. Medics save the badly wounded.
+- **Watch the others**: the panel at the top right lists every tribe, roughly how many people it has
+  and which sites it holds. Let two enemies wear each other down, or take the site they fight over.
 - **Look after them**: the bars on the left show what the tribe lacks, *People* (P) lists
   everybody with their needs, what they do and what troubles them.
 
@@ -50,12 +59,13 @@ On a touch screen a tap selects and orders, one finger moves the camera, two tur
 It is built on the owner's stack: render-engine, physics-engine, rust-kernels, game-audio,
 input-bindings and settings.
 
-- `cargo run --release -p dustline-client -- [--seed N] [--autoplay]` opens the game. Linux needs
+- `cargo run --release -p dustline-client -- [--seed N] [--land small|medium|large] [--rivals easy,normal,hard] [--autoplay]` opens the game. Linux needs
   `libasound2-dev`. With `--autoplay` a script leads your tribe.
 - `cargo run --release -p dustline-client -- --frames 8000 --seed 5 --autoplay --look base --screenshot base.png`
   plays without a window and writes a picture
 - `scripts/build-web.sh` builds the page into `web/dist`; `node scripts/check-web.mjs OUT` plays a
-  little of it in headless Chromium. The page takes `?seed=N`, `?autoplay` and `?renderer=webgl2`.
-- `cargo run --release -p dustline-sim --example play -- steady 1` plays a match without pictures
+  little of it in headless Chromium. The page takes the same as `?seed=N&land=…&rivals=…&autoplay`, which skips the setup, and `?renderer=webgl2`.
+- `cargo run --release -p dustline-sim --example play -- steady medium normal hard 1` plays a match
+  without pictures: a careful scripted player against an ordinary and a hard tribe
 - `cargo run --release -p dustline-sim --example crowd` measures a tick with crowds of people
 - `cargo run -p dustline-sim --example map -- SEED…` draws the generated wasteland as text

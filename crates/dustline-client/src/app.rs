@@ -12,7 +12,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, Touch, TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
-use winit::keyboard::PhysicalKey;
+use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
 
 pub type GpuReady = Result<Gpu, String>;
@@ -234,7 +234,7 @@ impl ApplicationHandler<GpuReady> for App {
     fn user_event(&mut self, event_loop: &ActiveEventLoop, gpu: GpuReady) {
         match gpu {
             Ok(mut gpu) => {
-                let game = Game::new(&mut gpu, Some(Sounds::new()), self.start);
+                let game = Game::new(&mut gpu, Some(Sounds::new()), self.start.clone());
                 gpu.warm_up();
                 self.playing = Some((gpu, game));
                 #[cfg(target_arch = "wasm32")]
@@ -252,7 +252,18 @@ impl ApplicationHandler<GpuReady> for App {
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
-            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::CloseRequested => {
+                if let Some((_, game)) = &mut self.playing {
+                    game.save();
+                }
+                event_loop.exit();
+            }
+            // The page is being left, or another one is looked at.
+            WindowEvent::Occluded(true) => {
+                if let Some((_, game)) = &mut self.playing {
+                    game.save();
+                }
+            }
             WindowEvent::RedrawRequested => self.draw(event_loop),
             WindowEvent::MouseInput { button, state, .. } => self.button(button, state),
             WindowEvent::Touch(touch) => self.touch(touch),
@@ -293,10 +304,15 @@ impl ApplicationHandler<GpuReady> for App {
                     (&mut self.playing, event.physical_key)
                 {
                     let down = event.state.is_pressed();
-                    game.controls().key(code, self.shift, down, event.repeat);
                     if down {
                         game.unlock_sound();
+                        if code == KeyCode::Backspace {
+                            game.typed("\u{8}");
+                        } else if let Some(text) = &event.text {
+                            game.typed(text);
+                        }
                     }
+                    game.controls().key(code, self.shift, down, event.repeat);
                 }
             }
             WindowEvent::Focused(false) => {
@@ -304,6 +320,7 @@ impl ApplicationHandler<GpuReady> for App {
                 self.fingers.clear();
                 (self.shift, self.ctrl) = (false, false);
                 if let Some((_, game)) = &mut self.playing {
+                    game.save();
                     game.controls().release_all();
                     game.point(None);
                 }

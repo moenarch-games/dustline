@@ -29,13 +29,30 @@ What works today is described in the [README](../../README.md).
 - **D7** (owner, 2026-12-24): Dustline is built on the owner's foundations, pinned by git commit,
   without registry tokens, and never forked into the game.
 
+- **D8** (owner, 2026-12-24, restating D1): "The destination is to defeat the enemy tribes", in the
+  plural. Several enemy tribes in one match, who also fight each other, implement it since the second
+  milestone.
+
+### Applied from elsewhere
+
+Not decisions about Dustline: words of the owner about other games, applied here by whoever ordered
+this milestone and open to correction.
+
+- **A1** (2026-12-24): the models are built with Blender. The owner said "start the generated castles
+  for Siege, use Blender of course" and "start the next Railhead milestone, use Blender"; Dustline's
+  kit follows from that.
+- **A2** (2026-12-24): that kit lives in moritzbrantner/asset-tooling (#1366) and Dustline only pins a
+  release of it, like the other games. The home was the requester's reading, not the owner's word.
+
 ## Questions
 
 - **Q1** Is the game called Dustline? *Interim:* yes; it is a working title. *Recommendation:* keep
   it until the owner has a name they like better.
-- **Q2** How large is the land? *Interim:* one 400 m square basin for two tribes, a new one for every
-  seed, with a site of its own beside each start and one rich site as far from one tribe as from the
-  other. *Recommendation:* keep it for the first milestone; larger maps with more tribes next.
+- **Q2** How large is the land, and for how many tribes? *Interim:* the setup offers three: small
+  (400 m square, up to 3 tribes), medium (520 m, up to 4) and large (640 m, up to 5). Every tribe
+  starts beside a small site of its own; the rich ones lie between tribes, as far from one as from
+  the next. *Recommendation:* keep the three. Five tribes on 640 m is what a browser simulates with
+  room to spare; larger land needs longer hauls to be worth it, not only more room.
 - **Q3** What do people need? *Interim:* food, water, sleep in a bed and care when wounded or sick;
   a day of needs lasts 170 seconds. Want lowers morale, dead companions and a change of profession do
   too; low morale slows people down and in the end they leave. Whoever goes hungry or thirsty for long
@@ -54,17 +71,35 @@ What works today is described in the [README](../../README.md).
 - **Q7** How is a second base founded? *Interim:* a truck loads 60 scrap, 30 water and 30 food at the
   camp, drives there and unpacks; people are then told to move. A camp stands at least 80 m from any
   other. *Recommendation:* keep it: it costs a trip that can be raided.
-- **Q8** How does the other tribe behave? *Interim:* it grows by the same rules and commands as the
-  player, raids haulers and the near site from about the fifth minute, and attacks the camp when it
-  has many more soldiers or the player has almost none. *Recommendation:* one opponent for now;
-  difficulty levels as different doctrines (`rival.rs`) next.
-- **Q9** Does the player see the whole map? *Interim:* yes, there is no fog of war. *Recommendation:*
-  add sight with scouts and guard posts in a later milestone.
+- **Q8** How do the other tribes behave, and what makes one difficult? *Interim:* every enemy tribe
+  has its own difficulty, and none gets anything for free: the levels are doctrines (`rival.rs`) that
+  differ in how quickly they decide, how many they arm, whether they look at the odds, whether they
+  guard their haulers and how early they strike. *Easy* loses to a careful player, *hard* beats one
+  who is still learning and is an even match for a careful one. They go for whoever holds what they
+  need, the player or not. *Recommendation:* keep three levels and tune them once the owner has
+  played against each, not before.
+- **Q9** Does the player see the whole map? *Interim:* yes, there is no fog of war; the standing panel
+  tells how many people each tribe has, roughly, and which sites it holds. *Recommendation:* add sight
+  with scouts and guard posts in a later milestone; the panel would then show what was last seen.
 - **Q10** How does a tribe grow? *Interim:* a newcomer joins every 42 seconds while there are free
   beds, supplies and good morale. *Recommendation:* keep it; it rewards looking after people.
 - **Q11** What happens to vehicles without fuel? *Interim:* they limp home at a fifth of their speed.
   *Recommendation:* keep it until there is a way to bring fuel to a stranded vehicle.
-- **Q12** Which look does the game have until there are finished models? *Interim:* plain meshes made
-  in code; a tribe is told by its colour, a profession by hat, tools and silhouette.
-  *Recommendation:* replace them with the kit asked for in
-  moritzbrantner/asset-tooling#1366, people and vehicles first.
+- **Q12** Which look does the game have? *Interim:* the meshes made in code stand in until the
+  wasteland kit of moritzbrantner/asset-tooling#1366 is released: people told by head, hands and
+  silhouette, vehicles and buildings of containers, sheet metal and tarpaulin, clean light only where
+  something still works. A tribe is told by the colour of its roofs, shoulders and bonnets.
+  *Recommendation:* look at the kit's review pictures and say what is wrong with the direction
+  before more of it is made.
+- **Q1.i12** Which tribes are there? *Interim:* five that differ in name and colour only:
+  Lanternfolk (the player), Rustmarch, Saltwalkers, Thornwell and Kestrels. *Recommendation:* keep them equal until the
+  match itself is good; then give each a strength and a weakness.
+- **Q2.i12** What happens to the player's match when the player's tribe is defeated and others are
+  left? *Interim:* it is lost; the player may keep watching while the others go on.
+  *Recommendation:* keep it.
+- **Q3.i12** How are matches kept? *Interim:* one match, saved when the player leaves it, every
+  30 seconds, and when the page is hidden: in the browser's storage or a file. A save from another version
+  of the rules is refused with a message, not converted. *Recommendation:* keep one; add named saves
+  when somebody misses them.
+- **Q4.i12** What may stop a match that nobody wins? *Interim:* nothing; the longer it lasts, the more
+  the tribes dare. *Recommendation:* let sites run dry for good before adding a time limit.

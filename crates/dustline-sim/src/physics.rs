@@ -7,14 +7,15 @@
 
 use glam::{Quat, Vec2, Vec3};
 use physics_engine::approximate::{
-    Autostep, Body, CharacterMove, CharacterMoveResult, CharacterSettings, Config, HeightfieldDesc,
-    Material, Quaternion, QueryFilter, RayCast, Shape, Vector, World,
+    Autostep, Body, CharacterMove, CharacterMoveResult, CharacterSettings, Checkpoint,
+    CheckpointContext, CheckpointLimits, Config, HeightfieldDesc, Material, Quaternion,
+    QueryFilter, RayCast, Shape, Vector, World,
 };
 use physics_engine::{BodyId, CollisionLayers3d};
 use std::collections::BTreeMap;
 
 use crate::ids::Unit;
-use crate::land::{CELL, Land, MAP_SIZE, SIDE};
+use crate::land::{CELL, Land};
 
 const SCENERY: u32 = 1;
 const MOVERS: u32 = 2;
@@ -55,7 +56,70 @@ fn size(unit: Unit) -> (f32, f32) {
     }
 }
 
+fn ground(land: &Land) -> HeightfieldDesc {
+    HeightfieldDesc {
+        origin: Vector(-land.size() / 2.0, 0.0, -land.size() / 2.0),
+        cell_size: (CELL, CELL),
+        columns: land.side(),
+        rows: land.side(),
+        heights: land.samples().to_vec(),
+        removed_cells: None,
+        material: Material::default(),
+    }
+}
+
+/// The key of `unit`'s body.
+fn key(unit: Unit) -> u64 {
+    match unit {
+        Unit::Person(id) => PERSON_KEY + u64::from(id.0),
+        Unit::Vehicle(id) => VEHICLE_KEY + u64::from(id.0),
+    }
+}
+
+/// What a saved world has to agree with: the game's version. The engine checks its own.
+fn context() -> CheckpointContext {
+    let mut build = [0; 32];
+    build[..4].copy_from_slice(&crate::replay::VERSION.to_le_bytes());
+    CheckpointContext {
+        build,
+        content: [0; 32],
+    }
+}
+
 impl Physics {
+    /// Every body as it is, to go on from exactly here.
+    pub fn save(&self) -> Result<Vec<u8>, String> {
+        let saved = self.world.checkpoint(context());
+        Ok(saved.map_err(|error| error.to_string())?.to_bytes())
+    }
+
+    /// The world [`Self::save`] wrote, on the same `land` with the same `units` outside and
+    /// `buildings` standing.
+    pub fn restore(
+        bytes: &[u8],
+        land: &Land,
+        units: impl Iterator<Item = Unit>,
+        buildings: impl Iterator<Item = u32>,
+    ) -> Result<Self, String> {
+        let world = Checkpoint::from_bytes(bytes, context(), CheckpointLimits::default())
+            .and_then(|saved| saved.restore(&[ground(land)]))
+            .map_err(|error| error.to_string())?;
+        let body = |key| world.body_id(key).ok_or("a body is missing");
+        let movers = units
+            .map(|unit| Ok((unit, body(key(unit))?)))
+            .collect::<Result<_, &str>>()?;
+        let buildings = buildings
+            .map(|id| Ok((id, body(BUILDING_KEY + u64::from(id))?)))
+            .collect::<Result<_, &str>>()?;
+        Ok(Self {
+            movers,
+            buildings,
+            world,
+            batch: Vec::new(),
+            results: Vec::new(),
+        })
+    }
+
     #[must_use]
     pub fn new(land: &Land) -> Self {
         let mut world = World::new(Config {
@@ -64,18 +128,7 @@ impl Physics {
         })
         .expect("the configuration is valid");
         world
-            .add_heightfield(
-                HeightfieldDesc {
-                    origin: Vector(-MAP_SIZE / 2.0, 0.0, -MAP_SIZE / 2.0),
-                    cell_size: (CELL, CELL),
-                    columns: SIDE,
-                    rows: SIDE,
-                    heights: land.samples().to_vec(),
-                    removed_cells: None,
-                    material: Material::default(),
-                },
-                Some(LAND_KEY),
-            )
+            .add_heightfield(ground(land), Some(LAND_KEY))
             .expect("the land is a valid heightfield");
         let mut this = Self {
             world,
@@ -117,10 +170,6 @@ impl Physics {
     pub fn add(&mut self, unit: Unit, feet: Vec3) {
         self.remove(unit);
         let (up, radius) = size(unit);
-        let key = match unit {
-            Unit::Person(id) => PERSON_KEY + u64::from(id.0),
-            Unit::Vehicle(id) => VEHICLE_KEY + u64::from(id.0),
-        };
         let shape = Shape::Capsule {
             half_segment: up - radius,
             radius,
@@ -132,7 +181,7 @@ impl Physics {
             ..self.world.character_settings()
         };
         let mut body = Body::keyed(
-            key,
+            key(unit),
             shape,
             vector(feet + Vec3::Y * (up + settings.offset)),
             1.0,

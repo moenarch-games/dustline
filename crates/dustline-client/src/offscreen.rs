@@ -4,7 +4,7 @@
 use crate::Start;
 use crate::game::{Game, US};
 use crate::gpu::Gpu;
-use dustline_sim::{TICK, World};
+use dustline_sim::{Setup, TICK, World};
 use render_engine::glam::Vec2;
 use std::path::{Path, PathBuf};
 
@@ -19,32 +19,42 @@ pub struct Args {
     every: Option<u32>,
     /// Stop earlier, when shots are fired.
     until_fight: bool,
+    /// Or only when two enemy tribes fire at each other.
+    until_clash: bool,
     look: Option<String>,
     distance: Option<f32>,
     /// Degrees the camera is turned, and how steeply it looks down.
     turn: f32,
     pitch: Option<f32>,
-    /// Panels to open: `people`, `help`, `soldier`, `soldiers`, `truck`, `workshop`, `camp`.
+    /// Panels to open: `menu`, `people`, `help`, `soldier`, `soldiers`, `truck`, `workshop`, `camp`.
     open: Vec<String>,
     size: Option<(u32, u32)>,
 }
 
-const USAGE: &str = "usage: dustline-client [--seed N] [--autoplay] \
-    [--frames TICKS [--until-fight] [--screenshot FILE [--every N]] [--look base|far|fight|enemy|X,Y] \
+const USAGE: &str = "usage: dustline-client [--seed N] [--land small|medium|large] \
+    [--rivals easy|normal|hard,...] [--autoplay] \
+    [--frames TICKS [--until-fight|--until-clash] [--screenshot FILE [--every N]] \
+    [--look base|middle|fight|clash|enemy|X,Y] \
     [--distance M] [--turn DEGREES] [--pitch DEGREES] \
-    [--open people|help|soldier|soldiers|truck|workshop|camp]... [--size WxH]]";
+    [--open menu|people|help|soldier|soldiers|truck|workshop|camp]... [--size WxH]]";
 
 impl Args {
     pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Self, String> {
         let mut parsed = Self::default();
+        let mut setup: Vec<(String, String)> = Vec::new();
+        let mut autoplay = false;
         while let Some(name) = args.next() {
             match name.as_str() {
                 "--autoplay" => {
-                    parsed.start.autoplay = true;
+                    autoplay = true;
                     continue;
                 }
                 "--until-fight" => {
                     parsed.until_fight = true;
+                    continue;
+                }
+                "--until-clash" => {
+                    parsed.until_clash = true;
                     continue;
                 }
                 _ => {}
@@ -54,7 +64,7 @@ impl Args {
             let number = || value.parse::<u32>().map_err(|_| USAGE.to_owned());
             match name.as_str() {
                 "--frames" => parsed.frames = Some(number()?),
-                "--seed" => parsed.start.seed = Some(value.parse().map_err(|_| USAGE)?),
+                "--seed" | "--land" | "--rivals" => setup.push((name[2..].to_owned(), value)),
                 "--every" => parsed.every = Some(number()?.max(1)),
                 "--screenshot" => parsed.screenshot = Some(value.into()),
                 "--look" => parsed.look = Some(value),
@@ -70,6 +80,11 @@ impl Args {
                 _ => return Err(USAGE.to_owned()),
             }
         }
+        let option = |name: &str| {
+            let found = setup.iter().find(|(known, _)| known == name);
+            found.map(|(_, value)| value.clone())
+        };
+        parsed.start = Start::read(option, autoplay).map_err(|why| format!("{why}\n{USAGE}"))?;
         Ok(parsed)
     }
 }
@@ -77,12 +92,16 @@ impl Args {
 fn place(world: &World, look: &str) -> Option<Vec2> {
     match look {
         "base" => world.bases_of(US).next().map(|b| b.at),
-        "far" => world.sites.iter().find(|s| s.far).map(|s| s.at),
+        "middle" => Some(Vec2::ZERO),
         "enemy" => world.bases.iter().find(|b| b.tribe != US).map(|b| b.at),
-        "fight" => {
+        "fight" | "clash" => {
+            let ours_too = look == "fight";
             let mut people = world.people.iter();
             people
-                .find(|p| p.is_soldier() && p.aim.is_some())
+                .find(|p| {
+                    let foe = p.aim.and_then(|aim| world.target_tribe(aim));
+                    p.is_soldier() && foe.is_some_and(|foe| ours_too || p.tribe != US && foe != US)
+                })
                 .map(|p| p.spot())
         }
         at => {
@@ -95,10 +114,8 @@ fn place(world: &World, look: &str) -> Option<Vec2> {
 pub fn run(args: &Args) -> Result<(), String> {
     let (width, height) = args.size.unwrap_or((1280, 720));
     let mut gpu = Gpu::offscreen(width, height)?;
-    let start = Start {
-        seed: args.start.seed.or(Some(1)),
-        ..args.start
-    };
+    let mut start = args.start.clone();
+    start.setup.get_or_insert_with(|| Setup::duel(1));
     let mut game = Game::new(&mut gpu, None, start);
     gpu.warm_up();
     let frames = args.frames.unwrap_or(1).max(1);
@@ -108,7 +125,9 @@ pub fn run(args: &Args) -> Result<(), String> {
         // a software GPU takes seconds for a frame.
         let seconds = TICK * 1.000_01;
         game.play(&mut gpu, seconds);
-        let last = frame == frames || args.until_fight && game.is_fight_on();
+        let last = frame == frames
+            || args.until_fight && game.is_fight_on()
+            || args.until_clash && game.is_clash_on();
         if !last && args.every.is_none_or(|every| frame % every != 0) {
             continue;
         }

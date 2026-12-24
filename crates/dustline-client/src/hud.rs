@@ -3,16 +3,19 @@
 //! match; a click on it is a [`Button`] for [`crate::game`].
 
 mod parts;
+mod setup;
+mod standing;
 mod tables;
 
+use crate::menu::Menu;
 use crate::settings::{Setting, Settings};
 use crate::stage::{banner, good_color};
 use crate::ui::{Item, advance};
-use dustline_sim::land::MAP_SIZE;
+use dustline_sim::land::LandSize;
 use dustline_sim::people::Place;
 use dustline_sim::{
-    BaseId, BuildingId, BuildingKind, DepositId, Person, PersonId, Profession, Refusal, Resource,
-    TribeId, Unit, VehicleId, VehicleKind, World,
+    BaseId, BuildingId, BuildingKind, DepositId, Difficulty, Person, PersonId, Profession, Refusal,
+    Resource, TribeId, Unit, VehicleId, VehicleKind, World,
 };
 use render_engine::glam::{Vec2, Vec3, Vec4};
 
@@ -45,7 +48,8 @@ pub enum Button {
     Hold,
     Release,
     Escort,
-    Haul,
+    /// Let the trucks fetch from the site.
+    Haul(u32),
     Found,
     Unload(VehicleId),
     Pause,
@@ -55,7 +59,17 @@ pub enum Button {
     Help,
     Step(Setting, i8),
     Restart,
-    NewLand,
+    /// Leave the match and set another up.
+    ToMenu,
+    /// Go on watching when the player's tribe is no more.
+    Watch,
+    Land(LandSize),
+    MoreRivals,
+    FewerRivals,
+    Skill(u8, Difficulty),
+    NewSeed,
+    Begin,
+    Continue,
     Visit(Vec2),
     /// The map, from its corner and with its side.
     Map(Vec2, f32),
@@ -142,6 +156,10 @@ pub struct Shown<'a> {
     /// The rectangle being drawn around units.
     pub frame: Option<(Vec2, Vec2)>,
     pub refusal: Option<Refusal>,
+    /// The screen before a match, which is then all there is.
+    pub menu: Option<&'a Menu>,
+    /// Whether the player saw that the tribe is no more and goes on watching.
+    pub watching: bool,
 }
 
 #[derive(Default)]
@@ -229,6 +247,11 @@ impl Hud {
         // Whatever the player asks for, the panels stay beside each other.
         let most = (size.x / 1190.0).min(size.y / 660.0);
         self.scale = (wanted * shown.settings.share(Setting::HudSize)).min(most.max(0.4));
+        if let Some(menu) = shown.menu {
+            self.setup(shown, menu, size);
+            self.show_tip(size);
+            return;
+        }
         for bar in shown.bars {
             let wide = Vec2::new(bar.wide, 4.0) * self.scale;
             let at = (bar.at - wide / 2.0).round();
@@ -251,12 +274,14 @@ impl Hud {
         self.builder(shown, size);
         self.selected(shown, size);
         self.map(shown, size);
-        self.news(shown, size);
+        let below = self.standings(shown, size);
+        self.news(shown, size, below);
         self.advice(shown, size);
         if shown.people_open {
             self.everybody(shown, size);
         }
-        if shown.world.is_over() {
+        let lost = shown.world.tribes[shown.us.index()].defeat.is_some();
+        if shown.world.is_over() || lost && !shown.watching {
             self.ending(shown, size);
         }
         if shown.help_open {
@@ -378,9 +403,8 @@ impl Hud {
         let left = at.x + 12.0 * s;
         let right = at.x + wide - 10.0 * s;
         let mut y = at.y + 17.0 * s;
-        let tribe = &world.tribes[shown.us.index()];
         let color = banner(shown.us);
-        let name = tribe.name.to_uppercase();
+        let name = shown.us.name().to_uppercase();
         self.text(&name, Vec2::new(left, y), 16.0, color, Side::Left);
         let button = Vec2::new(86.0, 24.0) * s;
         let place = Vec2::new(right - button.x, y - button.y / 2.0);
@@ -595,16 +619,23 @@ impl Hud {
         let s = self.scale;
         let side = (MAP * s).round();
         let at = size - Vec2::splat(side + EDGE * s);
-        let world = shown.world;
         self.panel(at - Vec2::splat(4.0 * s), Vec2::splat(side + 8.0 * s));
         self.click(at, Vec2::splat(side), Button::Map(at, side));
-        const CELLS: u32 = 32;
-        let cell = side / CELLS as f32;
-        for row in 0..CELLS {
-            for column in 0..CELLS {
-                let share = (Vec2::new(column as f32, row as f32) + 0.5) / CELLS as f32;
-                let spot = (share - 0.5) * MAP_SIZE;
-                let steep = world.land.slope(spot, 8.0).min(1.0);
+        self.chart(shown, at, side, 48);
+    }
+
+    /// The land from above with everybody on it, `side` frame pixels wide and drawn in `cells` by
+    /// `cells` patches.
+    fn chart(&mut self, shown: &Shown, at: Vec2, side: f32, cells: u32) {
+        let s = self.scale;
+        let world = shown.world;
+        let metres = world.land.size();
+        let cell = side / cells as f32;
+        for row in 0..cells {
+            for column in 0..cells {
+                let share = (Vec2::new(column as f32, row as f32) + 0.5) / cells as f32;
+                let spot = (share - 0.5) * metres;
+                let steep = world.land.slope(spot, 5.0).min(1.0);
                 let lit = (0.8 + world.land.gradient(spot, 6.0).x * 0.7).clamp(0.45, 1.3);
                 let tone =
                     Vec3::new(0.23, 0.145, 0.075).lerp(Vec3::new(0.10, 0.06, 0.04), steep * 0.6);
@@ -613,7 +644,16 @@ impl Hud {
                 self.rect(from, to - from, 0.0, (tone * lit).extend(1.0));
             }
         }
-        let place = |spot: Vec2| at + (spot / MAP_SIZE + 0.5) * side;
+        let place = |spot: Vec2| at + (spot / metres + 0.5) * side;
+        // A frame in the colour of whoever holds the site.
+        for (i, site) in world.sites.iter().enumerate() {
+            if site.is_contested() {
+                let holder = world.holder(i as u32);
+                let color = holder.map_or(FADED, banner);
+                let wide = Vec2::splat(18.0 * s);
+                self.outline((place(site.at) - wide / 2.0).round(), wide, color);
+            }
+        }
         for deposit in world.deposits.iter().filter(|d| d.amount > 0.0) {
             let color = (good_color(deposit.good) * 1.2).min(Vec3::ONE).extend(1.0);
             self.dot(place(deposit.at), 4.0, color);
@@ -646,7 +686,7 @@ impl Hud {
             if let (Some(a), Some(b)) = (shown.sight[i], shown.sight[(i + 1) % 4]) {
                 for step in 0..14 {
                     let spot = a.lerp(b, step as f32 / 14.0);
-                    if spot.abs().max_element() < MAP_SIZE / 2.0 {
+                    if spot.abs().max_element() < metres / 2.0 {
                         self.dot(place(spot), 1.6, INK);
                     }
                 }
@@ -660,9 +700,9 @@ impl Hud {
         }
     }
 
-    fn news(&mut self, shown: &Shown, size: Vec2) {
+    fn news(&mut self, shown: &Shown, size: Vec2, below: f32) {
         let s = self.scale;
-        let mut y = 62.0 * s;
+        let mut y = below;
         for news in shown.news.iter().rev().take(7) {
             let shine = (1.0 - (news.age - 14.0) / 4.0).clamp(0.0, 1.0);
             if shine <= 0.0 {
@@ -711,15 +751,21 @@ impl Hud {
         let s = self.scale;
         let world = shown.world;
         let won = world.winner == Some(shown.us);
-        let them = &world.tribes[1 - shown.us.index()];
         let us = &world.tribes[shown.us.index()];
         let minutes = (world.seconds() / 60.0).round();
         let (title, line, color) = if won {
-            let how = match them.defeat {
-                Some(dustline_sim::world::Defeat::Deserted) => "have nobody left",
-                _ => "are beaten",
+            let beaten: Vec<&str> = world
+                .tribes
+                .iter()
+                .filter(|t| t.id != shown.us)
+                .map(|t| t.id.name())
+                .collect();
+            let (are, names) = match beaten.as_slice() {
+                [one] => ("is", (*one).to_owned()),
+                [first @ .., last] => ("are", format!("{} and {last}", first.join(", "))),
+                [] => ("is", "Nobody".to_owned()),
             };
-            let line = format!("The {} {how} after {minutes:.0} minutes.", them.name);
+            let line = format!("{names} {are} beaten after {minutes:.0} minutes.");
             ("THE WASTELAND IS YOURS", line, GOLD)
         } else {
             let how = match us.defeat {
@@ -759,9 +805,13 @@ impl Hud {
         );
         let key = Vec2::new(190.0, 40.0) * s;
         let left = Vec2::new(middle - key.x - 8.0 * s, at.y + 132.0 * s);
-        self.push("Play another land", left, key, true, true, Button::NewLand);
+        self.push("Another skirmish", left, key, true, true, Button::ToMenu);
         let right = Vec2::new(middle + 8.0 * s, left.y);
-        self.push("This land again", right, key, false, true, Button::Restart);
+        if world.is_over() {
+            self.push("This land again", right, key, false, true, Button::Restart);
+        } else {
+            self.push("Watch the others", right, key, false, true, Button::Watch);
+        }
     }
 }
 
@@ -786,6 +836,8 @@ pub fn worst(world: &World, person: &Person) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::menu::Left;
+    use dustline_sim::Setup;
 
     fn shown<'a>(world: &'a World, selection: &'a Selection, settings: &'a Settings) -> Shown<'a> {
         Shown {
@@ -808,12 +860,14 @@ mod tests {
             sight: [None; 4],
             frame: None,
             refusal: None,
+            menu: None,
+            watching: false,
         }
     }
 
     #[test]
     fn what_the_player_needs_is_on_the_screen_at_every_size() {
-        let world = World::new(1);
+        let world = World::new(&Setup::against(1, LandSize::Large, 4, Difficulty::Easy));
         let settings = Settings::open(false);
         let selection = Selection {
             units: vec![Unit::Vehicle(VehicleId(0))],
@@ -827,9 +881,15 @@ mod tests {
         ] {
             let mut hud = Hud::default();
             hud.lay_out(&shown(&world, &selection, &settings), size, density);
+            let haul = tables::nearest_site(&world, world.bases[0].at).unwrap();
             let trades = Profession::TRADES.map(Button::TrainOne);
             let buildings = BuildingKind::BUILDABLE.map(Button::Build);
-            let orders = [Button::Haul, Button::Found, Button::Hold, Button::Pause];
+            let orders = [
+                Button::Haul(haul),
+                Button::Found,
+                Button::Hold,
+                Button::Pause,
+            ];
             for button in trades.into_iter().chain(buildings).chain(orders) {
                 let region = hud
                     .regions
@@ -844,9 +904,47 @@ mod tests {
         }
     }
 
+    /// Every button of the screen before a match can be reached, whatever the window's shape.
+    #[test]
+    fn a_skirmish_can_be_set_up_at_every_size() {
+        let setup = Setup::against(1, LandSize::Large, 4, Difficulty::Hard);
+        let world = World::new(&setup);
+        let settings = Settings::open(false);
+        let selection = Selection::default();
+        let mut menu = Menu::new(setup, Left::Refused("the match is too old".into()));
+        for size in [
+            Vec2::new(1280.0, 720.0),
+            Vec2::new(1920.0, 1080.0),
+            Vec2::new(844.0, 390.0),
+            Vec2::new(800.0, 1100.0),
+        ] {
+            let mut hud = Hud::default();
+            let mut look = |menu: &Menu| {
+                let shown = Shown {
+                    menu: Some(menu),
+                    ..shown(&world, &selection, &settings)
+                };
+                hud.lay_out(&shown, size, 1.0);
+                for region in hud.regions.iter().filter(|r| r.button != Button::Panel) {
+                    assert!(region.from.cmpge(Vec2::ZERO).all() && region.to.cmple(size).all());
+                    let middle = (region.from + region.to) / 2.0;
+                    assert_eq!(hud.button(middle), Some(region.button), "{size}");
+                }
+                hud.regions.iter().map(|r| r.button).collect::<Vec<_>>()
+            };
+            let full = look(&menu);
+            assert!(full.contains(&Button::Begin) && full.contains(&Button::NewSeed));
+            assert!(full.contains(&Button::Skill(3, Difficulty::Easy)));
+            assert!(!full.contains(&Button::Continue) && !full.contains(&Button::MoreRivals));
+            menu.drop_rival();
+            assert!(look(&menu).contains(&Button::MoreRivals));
+            menu.add_rival();
+        }
+    }
+
     #[test]
     fn everybody_is_listed_with_their_name() {
-        let world = World::new(2);
+        let world = World::new(&Setup::duel(2));
         let settings = Settings::open(false);
         let selection = Selection::default();
         let mut hud = Hud::default();

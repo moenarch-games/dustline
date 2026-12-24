@@ -122,7 +122,7 @@ pub enum Cause {
 }
 
 /// Whether somebody is still with their tribe.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Fate {
     Here,
     Dead(Cause),
@@ -130,7 +130,7 @@ pub enum Fate {
     Left,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Place {
     Outside,
     Inside(BuildingId),
@@ -138,7 +138,7 @@ pub enum Place {
 }
 
 /// Why somebody has nothing to do, or not what they learned.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Lack {
     NoGreenhouse,
     NoWater,
@@ -170,7 +170,7 @@ impl fmt::Display for Lack {
 }
 
 /// What somebody is doing.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Task {
     Idle,
     /// To the camp's kitchen to eat and drink.
@@ -212,7 +212,7 @@ pub enum Task {
 }
 
 /// A way being walked.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Way {
     pub goal: Vec2,
     pub corners: Vec<Vec2>,
@@ -260,14 +260,14 @@ impl fmt::Display for Grievance {
 }
 
 /// Learning a profession.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Training {
     pub to: Profession,
     pub seconds: f32,
     pub left: f32,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Person {
     pub id: PersonId,
     pub tribe: TribeId,

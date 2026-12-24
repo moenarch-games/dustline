@@ -426,7 +426,7 @@ impl World {
                 if along < -1.0 || along > 3.0 + speed || aside.abs() > 2.6 {
                     continue;
                 }
-                if person.tribe == tribe {
+                if !self.is_hostile(person.tribe, tribe) {
                     let side = if aside < 0.0 { -1.0 } else { 1.0 };
                     let step = ahead.perp() * side * 3.2;
                     let person = &mut self.people[p];

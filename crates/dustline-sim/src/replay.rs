@@ -1,19 +1,22 @@
-//! A match as its seed and the player's commands, which is what a save or a shared match is.
+//! A match as its setup and the player's commands: small enough to send to somebody, and played
+//! again from the beginning. [`crate::save`] goes on from where a match was instead.
 
 use serde::{Deserialize, Serialize};
 
 use crate::command::{Command, Refusal};
 use crate::ids::TribeId;
+use crate::setup::Setup;
 use crate::world::World;
 
-/// Raised whenever the same commands no longer give the same match.
-pub const VERSION: u32 = 1;
+/// Raised whenever the same commands no longer give the same match, or a save is written
+/// differently. An older record or save is refused. `tests/skirmishes.rs` notices a forgotten raise.
+pub const VERSION: u32 = 2;
 
 /// Everything needed to play a match again.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Record {
     pub version: u32,
-    pub seed: u64,
+    pub setup: Setup,
     pub ticks: u64,
     /// Every accepted command from outside, whose it was and the tick it was given at.
     pub commands: Vec<(u64, TribeId, Command)>,
@@ -23,14 +26,14 @@ pub struct Record {
 /// [`World::tick`] and need no record.
 pub struct Match {
     pub world: World,
-    commands: Vec<(u64, TribeId, Command)>,
+    pub(crate) commands: Vec<(u64, TribeId, Command)>,
 }
 
 impl Match {
     #[must_use]
-    pub fn new(seed: u64) -> Self {
+    pub fn new(setup: &Setup) -> Self {
         Self {
-            world: World::new(seed),
+            world: World::new(setup),
             commands: Vec::new(),
         }
     }
@@ -50,7 +53,7 @@ impl Match {
     pub fn record(&self) -> Record {
         Record {
             version: VERSION,
-            seed: self.world.seed,
+            setup: self.world.setup.clone(),
             ticks: self.world.tick,
             commands: self.commands.clone(),
         }
@@ -65,7 +68,7 @@ impl Match {
         if record.version != VERSION {
             return Err("the match is from another version of the game".into());
         }
-        let mut this = Self::new(record.seed);
+        let mut this = Self::new(&record.setup);
         let mut commands = record.commands.into_iter().peekable();
         loop {
             while let Some((_, tribe, command)) =

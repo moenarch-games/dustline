@@ -4,7 +4,8 @@ use super::US;
 use crate::hud::News;
 use crate::words;
 use dustline_sim::people::Fate;
-use dustline_sim::{BaseId, Event, Resource, TICKS_PER_SECOND, Target, World};
+use dustline_sim::world::Defeat;
+use dustline_sim::{BaseId, Event, Resource, TICKS_PER_SECOND, Target, TribeId, World};
 use render_engine::glam::Vec2;
 
 /// Ticks between two looks at the store, and how many are kept.
@@ -12,6 +13,9 @@ const LOOK_EVERY: u64 = 2 * TICKS_PER_SECOND as u64;
 const LOOKS: usize = 16;
 /// A store that loses more than this between two looks paid for something.
 const PAID: f32 = 9.0;
+/// So many shots make a fight worth telling of, once in so many seconds.
+const CLASH: f32 = 14.0;
+const CLASH_EVERY: f32 = 70.0;
 /// How near the enemy's soldiers are when it is worth an alarm, and seconds between alarms.
 const CLOSE: f32 = 58.0;
 const ALARM_EVERY: f32 = 25.0;
@@ -23,6 +27,16 @@ pub struct Reports {
     looks: Vec<[f32; 4]>,
     base: Option<BaseId>,
     alarmed: Option<f32>,
+    /// Fights between two other tribes.
+    clashes: Vec<Clash>,
+}
+
+/// Two tribes shooting at each other, neither of them the player's.
+struct Clash {
+    between: (TribeId, TribeId),
+    /// Shots that count, fewer with every second.
+    heat: f32,
+    told: Option<f32>,
 }
 
 impl Reports {
@@ -81,7 +95,13 @@ impl Reports {
         for event in events {
             self.hear(world, *event);
         }
-        world.tick.is_multiple_of(u64::from(TICKS_PER_SECOND)) && self.watch(world)
+        if !world.tick.is_multiple_of(u64::from(TICKS_PER_SECOND)) {
+            return false;
+        }
+        for clash in &mut self.clashes {
+            clash.heat *= 0.9;
+        }
+        self.watch(world)
     }
 
     fn hear(&mut self, world: &World, event: Event) {
@@ -173,20 +193,74 @@ impl Reports {
                     }
                     Target::Person(_) => return,
                 };
-                let whose = if tribe == US { "Our" } else { "Their" };
-                let text = format!("{whose} {} is destroyed", what.to_lowercase());
+                let what = what.to_lowercase();
+                let text = if tribe == US {
+                    format!("Our {what} is destroyed")
+                } else {
+                    format!("{} loses a {what}", tribe.name())
+                };
                 self.say(text, tribe == US, Some(at));
             }
             Event::Founded(id) => {
                 let base = &world.bases[id.index()];
                 let text = if base.tribe == US {
-                    "A new base: send people to live there"
+                    "A new base: send people to live there".to_owned()
                 } else {
-                    "The enemy has founded another base"
+                    let place = words::beside(world, base.at);
+                    format!("{} has another base {place}", base.tribe.name())
                 };
-                self.say(text.to_owned(), base.tribe != US, Some(base.at));
+                self.say(text, base.tribe != US, Some(base.at));
             }
-            Event::Shot { .. } | Event::Placed(_) | Event::Delivered(_) | Event::Defeated(_) => {}
+            Event::Shot {
+                to, by, against, ..
+            } => self.shot(world, by, against, Vec2::new(to.x, to.z)),
+            Event::Defeated { tribe, by } => {
+                let how = match world.tribes[tribe.index()].defeat {
+                    Some(Defeat::Deserted) => "has nobody left",
+                    _ => "is beaten",
+                };
+                let by = by.filter(|by| *by != tribe);
+                let by = by.map_or(String::new(), |by| {
+                    format!(", by the hand of {}", by.name())
+                });
+                let left = world.tribes.iter().filter(|t| t.defeat.is_none()).count();
+                let left = if left > 1 {
+                    format!(": {left} tribes are left")
+                } else {
+                    String::new()
+                };
+                let at = world.bases.iter().find(|b| b.tribe == tribe).map(|b| b.at);
+                let text = format!("{} {how}{by}{left}", tribe.name());
+                self.say(text, tribe == US, at);
+            }
+            Event::Placed(_) | Event::Delivered(_) => {}
+        }
+    }
+
+    fn shot(&mut self, world: &World, by: TribeId, against: TribeId, at: Vec2) {
+        if by == US || against == US || by == against {
+            return;
+        }
+        let between = (by.min(against), by.max(against));
+        let known = self.clashes.iter().position(|c| c.between == between);
+        let known = known.unwrap_or_else(|| {
+            self.clashes.push(Clash {
+                between,
+                heat: 0.0,
+                told: None,
+            });
+            self.clashes.len() - 1
+        });
+        let now = world.seconds();
+        let clash = &mut self.clashes[known];
+        clash.heat += 1.0;
+        let silent = clash.told.is_none_or(|last| now - last > CLASH_EVERY);
+        if clash.heat > CLASH && silent {
+            clash.told = Some(now);
+            let (a, b) = between;
+            let place = words::whereabouts(world, at);
+            let text = format!("{} and {} fight {place}", a.name(), b.name());
+            self.say(text, false, Some(at));
         }
     }
 
@@ -197,23 +271,32 @@ impl Reports {
             return false;
         }
         let armed = |at: Vec2, reach: f32| {
-            let mut foes = world.people.iter().filter(|p| p.tribe != US);
-            foes.any(|p| p.is_soldier() && p.is_up() && p.spot().distance(at) < reach)
+            let mut foes = world
+                .people
+                .iter()
+                .filter(|p| world.is_hostile(US, p.tribe));
+            foes.find(|p| p.is_soldier() && p.is_up() && p.spot().distance(at) < reach)
+                .map(|p| p.tribe)
         };
-        let camp = world.bases_of(US).find(|base| armed(base.at, CLOSE));
-        let truck = world
-            .vehicles_of(US)
-            .find(|v| v.driver.is_some() && armed(v.spot(), 40.0));
-        let (text, at) = match (camp, truck) {
-            (Some(base), _) => ("Raiders near the base", base.at),
-            (None, Some(vehicle)) => match vehicle.kind {
-                dustline_sim::VehicleKind::Truck => ("Raiders near the truck", vehicle.spot()),
-                dustline_sim::VehicleKind::Buggy => ("Raiders near the buggy", vehicle.spot()),
-            },
-            _ => return false,
+        let camp = world
+            .bases_of(US)
+            .find_map(|base| Some((armed(base.at, CLOSE)?, "base", base.at)));
+        let vehicle = || {
+            let mut driven = world.vehicles_of(US).filter(|v| v.driver.is_some());
+            driven.find_map(|v| {
+                let what = match v.kind {
+                    dustline_sim::VehicleKind::Truck => "truck",
+                    dustline_sim::VehicleKind::Buggy => "buggy",
+                };
+                Some((armed(v.spot(), 40.0)?, what, v.spot()))
+            })
+        };
+        let Some((tribe, what, at)) = camp.or_else(vehicle) else {
+            return false;
         };
         self.alarmed = Some(now);
-        self.say(text.to_owned(), true, Some(at));
+        let text = format!("Raiders of {} near the {what}", tribe.name());
+        self.say(text, true, Some(at));
         true
     }
 }

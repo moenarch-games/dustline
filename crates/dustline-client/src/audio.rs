@@ -123,11 +123,13 @@ impl Sounds {
                 Event::Founded(id) if world.bases[id.index()].tribe == us => {
                     self.cue("news.good", None, now_ms);
                 }
-                Event::Defeated(tribe) => {
+                Event::Defeated { tribe, .. } => {
                     let kind = if tribe == us {
                         "match.lost"
-                    } else {
+                    } else if world.winner == Some(us) {
                         "match.won"
+                    } else {
+                        "news.good"
                     };
                     self.cue(kind, None, now_ms);
                 }

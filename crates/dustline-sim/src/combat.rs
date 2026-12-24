@@ -110,7 +110,7 @@ impl World {
         let people = self
             .people
             .iter()
-            .filter(move |p| p.tribe != tribe && p.is_up() && p.is_outside())
+            .filter(move |p| p.is_up() && p.is_outside() && self.is_hostile(tribe, p.tribe))
             .map(|p| {
                 let weight = if p.is_soldier() { 1.0 } else { 1.5 };
                 (Target::Person(p.id), p.spot(), weight)
@@ -118,7 +118,7 @@ impl World {
         let vehicles = self
             .vehicles
             .iter()
-            .filter(move |v| v.tribe != tribe && !v.gone)
+            .filter(move |v| !v.gone && self.is_hostile(tribe, v.tribe))
             .map(|v| {
                 let weight = if v.driver.is_none() { 2.5 } else { 1.0 };
                 (Target::Vehicle(v.id), v.spot(), weight)
@@ -167,7 +167,7 @@ impl World {
                     .then(|| {
                         self.buildings
                             .iter()
-                            .filter(|b| b.tribe != tribe && !b.gone)
+                            .filter(|b| !b.gone && self.is_hostile(tribe, b.tribe))
                             .map(|b| (b.footprint().gap(at), b))
                             .filter(|(gap, _)| *gap < reach)
                             .min_by(|a, b| {
@@ -377,13 +377,17 @@ impl World {
             end += Vec3::new(off(&mut self.chance), -0.6, off(&mut self.chance));
         }
         let from = self.land.above(at, if heavy { 2.1 } else { 1.35 });
+        let against = self.target_tribe(aim).unwrap_or(tribe);
         self.events.push(Event::Shot {
             from,
             to: end,
             hit,
             heavy,
+            by: tribe,
+            against,
         });
         if hit {
+            self.tribes[against.index()].struck_by = Some(tribe);
             let damage = weapon.damage * self.chance.between(0.7, 1.3);
             match aim {
                 Target::Person(id) => self.hurt(Unit::Person(id), damage, tribe),

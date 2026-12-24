@@ -9,7 +9,15 @@ use render_engine::glam::{Mat4, Quat, Vec3};
 use render_engine::mesh::MeshData;
 
 /// The colour of each tribe's cloth and lights.
-pub const TRIBES: [Vec3; 2] = [Vec3::new(0.02, 0.42, 0.50), Vec3::new(0.62, 0.065, 0.025)];
+/// Far apart in hue and in lightness, so that they differ on sand, on the map and for most who
+/// see colours differently: teal, red, violet, lime and yellow.
+pub const TRIBES: [Vec3; 5] = [
+    Vec3::new(0.02, 0.42, 0.50),
+    Vec3::new(0.62, 0.065, 0.025),
+    Vec3::new(0.26, 0.09, 0.60),
+    Vec3::new(0.30, 0.55, 0.05),
+    Vec3::new(0.80, 0.50, 0.03),
+];
 
 pub fn good_color(good: Resource) -> Vec3 {
     match good {

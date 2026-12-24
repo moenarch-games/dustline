@@ -14,6 +14,14 @@ use dustline_sim::{
 };
 use render_engine::glam::{Vec2, Vec4};
 
+/// The site worth hauling from: the nearest to `home` that nobody's camp stands at.
+pub fn nearest_site(world: &World, home: Vec2) -> Option<u32> {
+    let sites = (0..world.sites.len() as u32)
+        .filter(|i| world.sites[*i as usize].is_contested() && world.left_at(*i).total() > 20.0);
+    let far = |i: &u32| world.sites[*i as usize].at.distance(home);
+    sites.min_by(|a, b| far(a).total_cmp(&far(b)))
+}
+
 /// What the tribe should do next, while something obvious is missing.
 pub fn advice(world: &World, us: TribeId, base: BaseId) -> Option<&'static str> {
     if world.is_over() {
@@ -29,7 +37,7 @@ pub fn advice(world: &World, us: TribeId, base: BaseId) -> Option<&'static str> 
     let people = world.residents(base).count();
     let stock = world.bases.get(base.index())?.stock;
     let near = world.sites.iter().enumerate().find(|(_, site)| {
-        !site.far
+        !site.is_contested()
             && site.at.distance(world.bases[base.index()].at) < dustline_sim::world::CARRY_REACH
     });
     let left: f32 = near.map_or(1.0, |(i, _)| {
@@ -57,11 +65,11 @@ pub fn advice(world: &World, us: TribeId, base: BaseId) -> Option<&'static str> 
         } else if count(Profession::Soldier) < 4 {
             "Teach soldiers before the first raid, in about five minutes"
         } else if count(Profession::Driver) == 0 {
-            "Teach a driver: the truck can haul from the far site"
+            "Teach a driver: the truck can haul from the sites farther away"
         } else if left < 60.0 && !hauls && !trucks {
             "The near site runs dry and there is no truck: make one in a workshop"
         } else if left < 60.0 && !hauls && world.bases_of(us).count() < 2 {
-            "The near site runs dry: let the truck haul from the far site, or found a base there"
+            "The near site runs dry: let the truck haul from another, or found a base there"
         } else if people / 6 > count(Profession::Farmer) {
             "More mouths than farmers: teach another"
         } else {
@@ -139,7 +147,7 @@ impl Hud {
                     }
                 };
                 let tribe = world.unit_tribe(*unit).unwrap_or(TribeId(1));
-                let name = world.tribes[tribe.index()].name;
+                let name = tribe.name();
                 self.heading(at, title, name, banner(tribe));
                 let bar = Vec2::new(220.0, 9.0) * s;
                 self.bar(at + Vec2::new(14.0, 48.0) * s, bar, health, mood(health));
@@ -392,14 +400,20 @@ impl Hud {
             true,
             ["It waits where it is.", ""],
         )];
+        let home = world.bases[shown.base.index()].at;
+        let site = nearest_site(world, home);
+        let from = site.map_or("Nothing left to haul".to_owned(), |site| {
+            let name = words::site(world, site);
+            format!("Haul: {}", name.trim_start_matches("the "))
+        });
         if truck {
             keys.push((
-                "Haul from the far site",
-                Button::Haul,
-                vehicle.route.is_none(),
+                &from,
+                Button::Haul(site.unwrap_or(0)),
+                vehicle.route.is_none() && site.is_some(),
                 [
-                    "It fetches what the base is shortest of, again and again.",
-                    "Raiders wait for haulers: send an escort.",
+                    "It fetches what the base is shortest of, again and again. Right-click any other",
+                    "site to haul from there. Raiders wait for haulers: send an escort.",
                 ],
             ));
             keys.push((
@@ -439,7 +453,8 @@ impl Hud {
                     14.0 * s + (i % 3) as f32 * (key.x + gap),
                     84.0 * s + (i / 3) as f32 * (key.y + gap),
                 );
-            self.push(label, place, key, false, able, button);
+            let label = self.fitted(label, 14.0, key.x - 8.0 * s);
+            self.push(&label, place, key, false, able, button);
             let lines = if tip[1].is_empty() {
                 &tip[..1]
             } else {
@@ -461,7 +476,7 @@ impl Hud {
         let spec = building.kind.spec();
         let ours = building.tribe == shown.us;
         let beside = if !ours {
-            world.tribes[building.tribe.index()].name.to_owned()
+            building.tribe.name().to_owned()
         } else if building.built < 1.0 {
             format!("being built, {:.0}%", building.built * 100.0)
         } else {
@@ -707,8 +722,8 @@ impl Hud {
             Side::Left,
         );
         let intro = [
-            "Lead your tribe through a wasteland that cannot feed two. Destroy the camp and the fighters of the",
-            "Rustmarch before they destroy yours. Your people are all you have: keep them fed, rested and alive.",
+            "Lead your tribe through a wasteland that cannot feed them all. Destroy the camps and the fighters of the",
+            "other tribes before they destroy yours, or each other. Your people are all you have: keep them alive.",
         ];
         for (i, line) in intro.iter().enumerate() {
             let place = at + Vec2::new(24.0, 64.0 + 20.0 * i as f32) * s;
@@ -726,10 +741,10 @@ impl Hud {
                     ("Build", "greenhouses, shelters, then a barracks"),
                     ("Gather", "people without a profession do it themselves"),
                     ("Haul", "the near site runs dry after some minutes:"),
-                    ("", "a truck hauls from the far one, or founds"),
+                    ("", "a truck hauls from others, or founds"),
                     ("", "a second base there"),
                     ("Fight", "raiders come after about five minutes"),
-                    ("Medics", "save the badly wounded"),
+                    ("Watch", "the others fight each other too"),
                 ],
             ),
             (
@@ -788,7 +803,7 @@ impl Hud {
             Button::Help,
         );
         let place = Vec2::new(at.x + 240.0 * s, y);
-        self.push("Another land", place, key, false, true, Button::NewLand);
+        self.push("Save and leave", place, key, false, true, Button::ToMenu);
         if begun {
             let place = Vec2::new(at.x + 456.0 * s, y);
             self.push(
@@ -800,7 +815,7 @@ impl Hud {
                 Button::Restart,
             );
         }
-        let seed = format!("Land {}", shown.world.seed);
+        let seed = format!("Land {}", shown.world.setup.seed);
         let place = Vec2::new(at.x + panel.x - 24.0 * s, y + key.y / 2.0);
         self.text(&seed, place, 13.0, FADED, Side::Right);
     }

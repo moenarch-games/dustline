@@ -16,6 +16,53 @@ fn unit_name(world: &World, unit: Unit) -> String {
     }
 }
 
+/// Where `at` lies from the middle of the land; north is up on the map.
+fn quarter(at: Vec2) -> &'static str {
+    const QUARTERS: [&str; 8] = [
+        "eastern",
+        "south-eastern",
+        "southern",
+        "south-western",
+        "western",
+        "north-western",
+        "northern",
+        "north-eastern",
+    ];
+    let eighth = (at.y.atan2(at.x) / std::f32::consts::FRAC_PI_4).round() as i32;
+    QUARTERS[eighth.rem_euclid(8) as usize]
+}
+
+/// What `site` is called: with the quarter it lies in where there are several of its kind.
+pub fn site(world: &World, site: u32) -> String {
+    let this = &world.sites[site as usize];
+    let alike = world.sites.iter().filter(|s| s.kind == this.kind).count();
+    if alike > 1 {
+        format!("the {} {}", quarter(this.at), this.kind.name())
+    } else {
+        format!("the {}", this.kind.name())
+    }
+}
+
+/// Where `at` is, by the camp or the site beside it.
+pub fn whereabouts(world: &World, at: Vec2) -> String {
+    let camps = world.bases.iter().filter(|b| !b.lost);
+    let camp = camps.min_by(|a, b| a.at.distance(at).total_cmp(&b.at.distance(at)));
+    if let Some(camp) = camp.filter(|camp| camp.at.distance(at) < 55.0) {
+        return format!("at the camp of {}", camp.tribe.name());
+    }
+    beside(world, at)
+}
+
+/// Where `at` is, by the site beside it.
+pub fn beside(world: &World, at: Vec2) -> String {
+    let near = |i: &u32| world.sites[*i as usize].at.distance(at);
+    let nearest = (0..world.sites.len() as u32).min_by(|a, b| near(a).total_cmp(&near(b)));
+    match nearest.filter(|site| near(site) < 60.0) {
+        Some(nearest) => format!("at {}", site(world, nearest)),
+        None => "in the open".into(),
+    }
+}
+
 /// What somebody does now, as a few words.
 pub fn doing(world: &World, person: &Person) -> String {
     if person.down.is_some() {
@@ -136,9 +183,8 @@ pub fn driving(world: &World, vehicle: &Vehicle) -> String {
     }
     if let Some((route, leg)) = vehicle.route {
         let from = match route.from {
-            Source::Site(site) if world.sites[site as usize].far => "the far site",
-            Source::Site(_) => "the near site",
-            Source::Base(_) => "the other base",
+            Source::Site(site) => self::site(world, site),
+            Source::Base(_) => "the other base".into(),
         };
         return match leg {
             Leg::Fetch if vehicle.speed.abs() > 0.5 => format!("Driving to {from}"),
@@ -184,5 +230,40 @@ pub fn names(world: &World, people: impl Iterator<Item = PersonId>) -> String {
         0 => "nobody".into(),
         1..=3 => names.join(", "),
         n => format!("{} and {} more", names[..2].join(", "), n - 2),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dustline_sim::land::LandSize;
+    use dustline_sim::{Difficulty, Setup};
+
+    #[test]
+    fn no_two_sites_are_called_the_same() {
+        for (land, rivals) in [
+            (LandSize::Small, 1),
+            (LandSize::Medium, 2),
+            (LandSize::Large, 2),
+            (LandSize::Large, 4),
+        ] {
+            for seed in 0..12 {
+                let world = World::new(&Setup::against(seed, land, rivals, Difficulty::Easy));
+                let mut names: Vec<_> = (0..world.sites.len() as u32)
+                    .filter(|i| world.sites[*i as usize].is_contested())
+                    .map(|i| site(&world, i))
+                    .collect();
+                let all = names.len();
+                names.sort();
+                names.dedup();
+                assert_eq!(
+                    names.len(),
+                    all,
+                    "{land:?}, {rivals}, seed {seed}: {names:?}"
+                );
+            }
+        }
+        assert_eq!(quarter(Vec2::new(0.0, -9.0)), "northern");
+        assert_eq!(quarter(Vec2::new(9.0, 9.0)), "south-eastern");
     }
 }

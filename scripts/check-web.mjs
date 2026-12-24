@@ -1,5 +1,7 @@
-// Opens the built page (or --url) in headless Chromium, trains farmers, places a
-// shelter, selects people and sends them somewhere with the mouse, then saves pictures.
+// Opens the built page (or --url) in headless Chromium and saves pictures of two visits. In the
+// first it sets a skirmish up, plays, leaves, loads the page again and goes on; a save of an older
+// version is refused. In the second it trains farmers, places a shelter, selects people and sends
+// them somewhere with the mouse.
 //
 //   scripts/build-web.sh && node scripts/check-web.mjs OUT [--url URL] [--renderer webgl2]
 //
@@ -65,16 +67,66 @@ const until = async (what, test, seconds = 120) => {
 const picture = (name) => page.screenshot({ path: path.join(out, `${name}.png`), timeout: 120_000 });
 
 try {
-  const start = Date.now();
-  await page.goto(`${url}&seed=5`);
-  const loaded = await until("the first frame", (s) => s.help === true);
-  console.log(`loaded in ${Date.now() - start} ms on ${loaded.renderer}`);
-  await picture("loaded");
   // Buttons by the name they have in crates/dustline-client/src/hud.rs.
   const press = async (name) => {
     const at = (await until(name, (s) => s.buttons[name])).buttons[name];
     await page.mouse.click(...at, { delay: 30 });
   };
+  const same = (what, a, b) => {
+    if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${what}: ${JSON.stringify([a, b])}`);
+  };
+
+  await page.goto(url);
+  await until("the setup screen", (s) => s.menu === "nothing");
+  await press("Land(Large)");
+  await until("the large land", (s) => s.setup.land === "Large");
+  await press("MoreRivals");
+  await until("a third enemy", (s) => s.setup.rivals.length === 3);
+  await press("Skill(0, Hard)");
+  await until("a hard one", (s) => s.setup.rivals[0] === "Hard");
+  await picture("setup");
+  const { setup } = await state();
+  await press("Begin");
+  await until("the match", (s) => s.menu === null && s.help);
+  await press("Help");
+  await press("Speed(4)");
+  const played = await until("some of the match", (s) => s.ticks > 60);
+  same("the setup", played.setup, setup);
+  same("tribes", played.them.length, 3);
+  await picture("skirmish");
+  await press("Help");
+  await press("ToMenu");
+  await until("the setup screen again", (s) => s.menu === "match");
+  await page.reload();
+  const back = await until("the match that was left", (s) => s.menu === "match");
+  if (back.ticks >= 60) throw new Error("the page did not load again");
+  await picture("continue");
+  await press("Continue");
+  const again = await until("the match goes on", (s) => s.menu === null);
+  same("the setup", again.setup, setup);
+  if (again.ticks < played.ticks) throw new Error(`${again.ticks} ticks after ${played.ticks}`);
+  // It waits for the player to look around.
+  if (!again.paused) throw new Error("it does not wait");
+  await page.keyboard.press("Space");
+  await until("time passes", (s) => s.ticks > again.ticks + 5);
+  console.log(`left after more than ${played.ticks} ticks, went on at ${again.ticks}`);
+  const size = await page.evaluate(() => {
+    const text = localStorage.getItem("dustline.match");
+    const older = text.replace(/"version":\d+/, '"version":1');
+    // The page saves the match when it is left, so the older save is put there after that.
+    addEventListener("pagehide", () => localStorage.setItem("dustline.match", older));
+    return text.length;
+  });
+  console.log(`the save has ${size} characters`);
+  await page.reload();
+  await until("the old save is refused", (s) => s.menu === "refused");
+  await picture("refused");
+
+  const start = Date.now();
+  await page.goto(`${url}&seed=5`);
+  const loaded = await until("the first frame", (s) => s.help === true);
+  console.log(`loaded in ${Date.now() - start} ms on ${loaded.renderer}`);
+  await picture("loaded");
   await press("Help");
   await until("the match", (s) => !s.help && s.ticks > 5);
   await press("TrainOne(Farmer)");
@@ -86,7 +138,8 @@ try {
   await page.mouse.click(528, 490, { delay: 30 });
   await until("the truck", (s) => s.selected === 1);
   await picture("truck");
-  await press("Haul");
+  const { buttons } = await until("a site to haul from", (s) => Object.keys(s.buttons).some((b) => b.startsWith("Haul(")));
+  await press(Object.keys(buttons).find((name) => name.startsWith("Haul(")));
   await until("the route", (s) => s.hauling === 1);
   await press("Found");
   await until("the new camp at the pointer", (s) => s.asking);
