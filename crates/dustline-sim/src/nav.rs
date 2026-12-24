@@ -4,11 +4,10 @@ use glam::Vec2;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-use crate::land::{Land, MAP_SIZE, turned};
+use crate::land::{Land, turned};
 
 /// Side of a cell in metres.
 pub const NAV_CELL: f32 = 2.0;
-const N: usize = (MAP_SIZE / NAV_CELL) as usize;
 
 /// Who is looking for a way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,6 +54,7 @@ impl Footprint {
 /// How many things block each cell, for people and for vehicles.
 #[derive(Clone, Debug)]
 pub struct Nav {
+    grid: Grid,
     blocked: [Vec<u8>; 2],
     search: Search,
 }
@@ -79,34 +79,50 @@ const NEIGHBOURS: [(i32, i32, u32); 8] = [
     (-1, -1, 14),
 ];
 
-fn centre(cell: usize) -> Vec2 {
-    (Vec2::new((cell % N) as f32, (cell / N) as f32) + 0.5) * NAV_CELL - Vec2::splat(MAP_SIZE / 2.0)
+/// The cells: `n` along each side of a square around the origin.
+#[derive(Clone, Copy, Debug)]
+struct Grid {
+    n: usize,
+    half: f32,
 }
 
-fn cell_of(at: Vec2) -> usize {
-    let grid = ((at + Vec2::splat(MAP_SIZE / 2.0)) / NAV_CELL)
-        .clamp(Vec2::ZERO, Vec2::splat(N as f32 - 1.0));
-    grid.y as usize * N + grid.x as usize
+impl Grid {
+    fn centre(self, cell: usize) -> Vec2 {
+        let place = Vec2::new((cell % self.n) as f32, (cell / self.n) as f32);
+        (place + 0.5) * NAV_CELL - Vec2::splat(self.half)
+    }
+
+    fn cell_of(self, at: Vec2) -> usize {
+        let grid = ((at + Vec2::splat(self.half)) / NAV_CELL)
+            .clamp(Vec2::ZERO, Vec2::splat(self.n as f32 - 1.0));
+        grid.y as usize * self.n + grid.x as usize
+    }
 }
 
 impl Nav {
     #[must_use]
     pub fn new(land: &Land) -> Self {
+        let n = (land.size() / NAV_CELL) as usize;
+        let grid = Grid {
+            n,
+            half: land.size() / 2.0,
+        };
         let blocked = [Mover::Foot, Mover::Wheels].map(|mover| {
-            (0..N * N)
+            (0..n * n)
                 .map(|cell| {
-                    let at = centre(cell);
-                    let open = Land::contains(at, 3.0) && land.slope(at, 1.5) < mover.slope();
+                    let at = grid.centre(cell);
+                    let open = land.contains(at, 3.0) && land.slope(at, 1.5) < mover.slope();
                     u8::from(!open)
                 })
                 .collect()
         });
         let mut nav = Self {
+            grid,
             blocked,
             search: Search {
-                seen: vec![0; N * N],
-                cost: vec![0; N * N],
-                from: vec![0; N * N],
+                seen: vec![0; n * n],
+                cost: vec![0; n * n],
+                from: vec![0; n * n],
                 run: 0,
             },
         };
@@ -121,18 +137,19 @@ impl Nav {
     }
 
     fn stamp(&mut self, box_: &Footprint, change: impl Fn(&mut u8)) {
+        let (grid, n) = (self.grid, self.grid.n);
         for mover in [Mover::Foot, Mover::Wheels] {
             let reach = box_.half.length() + mover.margin();
             let steps = (reach / NAV_CELL).ceil() as i32;
-            let middle = cell_of(box_.at);
+            let middle = grid.cell_of(box_.at);
             for dy in -steps..=steps {
                 for dx in -steps..=steps {
-                    let (x, y) = ((middle % N) as i32 + dx, (middle / N) as i32 + dy);
-                    if x < 0 || y < 0 || x >= N as i32 || y >= N as i32 {
+                    let (x, y) = ((middle % n) as i32 + dx, (middle / n) as i32 + dy);
+                    if x < 0 || y < 0 || x >= n as i32 || y >= n as i32 {
                         continue;
                     }
-                    let cell = y as usize * N + x as usize;
-                    if box_.gap(centre(cell)) < mover.margin() {
+                    let cell = y as usize * n + x as usize;
+                    if box_.gap(grid.centre(cell)) < mover.margin() {
                         change(&mut self.blocked[mover as usize][cell]);
                     }
                 }
@@ -150,7 +167,7 @@ impl Nav {
 
     #[must_use]
     pub fn is_open(&self, at: Vec2, mover: Mover) -> bool {
-        self.blocked[mover as usize][cell_of(at)] == 0
+        self.blocked[mover as usize][self.grid.cell_of(at)] == 0
     }
 
     /// The open cell nearest to `at` (or `at` itself), within 30 m.
@@ -159,22 +176,23 @@ impl Nav {
         if self.is_open(at, mover) {
             return Some(at);
         }
-        let middle = cell_of(at);
-        let (cx, cy) = ((middle % N) as i32, (middle / N) as i32);
+        let (grid, n) = (self.grid, self.grid.n);
+        let middle = grid.cell_of(at);
+        let (cx, cy) = ((middle % n) as i32, (middle / n) as i32);
         let mut best: Option<(f32, Vec2)> = None;
         for ring in 1..15i32 {
             for (dx, dy) in
                 (-ring..=ring).flat_map(|a| [(a, -ring), (a, ring), (-ring, a), (ring, a)])
             {
                 let (x, y) = (cx + dx, cy + dy);
-                if x < 0 || y < 0 || x >= N as i32 || y >= N as i32 {
+                if x < 0 || y < 0 || x >= n as i32 || y >= n as i32 {
                     continue;
                 }
-                let cell = y as usize * N + x as usize;
+                let cell = y as usize * n + x as usize;
                 if self.blocked[mover as usize][cell] == 0 {
-                    let distance = centre(cell).distance_squared(at);
+                    let distance = grid.centre(cell).distance_squared(at);
                     if best.is_none_or(|(least, _)| distance < least) {
-                        best = Some((distance, centre(cell)));
+                        best = Some((distance, grid.centre(cell)));
                     }
                 }
             }
@@ -200,6 +218,7 @@ impl Nav {
         if self.is_straight(start, goal, mover) {
             return Some(vec![goal]);
         }
+        let (grid, n) = (self.grid, self.grid.n);
         let blocked = &self.blocked[mover as usize];
         let Search {
             seen,
@@ -209,11 +228,11 @@ impl Nav {
         } = &mut self.search;
         *run += 1;
         let run = *run;
-        let (first, last) = (cell_of(start), cell_of(goal));
-        let (gx, gy) = ((last % N) as i32, (last / N) as i32);
+        let (first, last) = (grid.cell_of(start), grid.cell_of(goal));
+        let (gx, gy) = ((last % n) as i32, (last / n) as i32);
         let ahead = |cell: usize| {
-            let dx = ((cell % N) as i32 - gx).unsigned_abs();
-            let dy = ((cell / N) as i32 - gy).unsigned_abs();
+            let dx = ((cell % n) as i32 - gx).unsigned_abs();
+            let dy = ((cell / n) as i32 - gy).unsigned_abs();
             10 * dx.max(dy) + 4 * dx.min(dy)
         };
         let mut open = BinaryHeap::new();
@@ -231,17 +250,17 @@ impl Nav {
             if estimate > cost[cell] + ahead(cell) {
                 continue;
             }
-            let (x, y) = ((cell % N) as i32, (cell / N) as i32);
+            let (x, y) = ((cell % n) as i32, (cell / n) as i32);
             for (dx, dy, step) in NEIGHBOURS {
                 let (nx, ny) = (x + dx, y + dy);
-                if nx < 0 || ny < 0 || nx >= N as i32 || ny >= N as i32 {
+                if nx < 0 || ny < 0 || nx >= n as i32 || ny >= n as i32 {
                     continue;
                 }
-                let next = ny as usize * N + nx as usize;
+                let next = ny as usize * n + nx as usize;
                 // No cutting corners.
                 if blocked[next] != 0
-                    || blocked[y as usize * N + nx as usize] != 0
-                    || blocked[ny as usize * N + x as usize] != 0
+                    || blocked[y as usize * n + nx as usize] != 0
+                    || blocked[ny as usize * n + x as usize] != 0
                 {
                     continue;
                 }
@@ -261,7 +280,7 @@ impl Nav {
         let mut cell = last;
         while came[cell] as usize != cell {
             cell = came[cell] as usize;
-            cells.push(centre(cell));
+            cells.push(grid.centre(cell));
         }
         cells.reverse();
         // Pull the string tight.
@@ -286,7 +305,7 @@ mod tests {
 
     #[test]
     fn a_way_goes_around_what_is_built_and_through_again_when_it_is_gone() {
-        let land = Land::flat(Land::generate(1).places);
+        let land = Land::generate(1, crate::land::LandSize::Small, 2).flattened();
         let mut nav = Nav::new(&land);
         let wall = Footprint {
             at: Vec2::ZERO,
@@ -310,14 +329,18 @@ mod tests {
 
     #[test]
     fn every_seed_connects_the_bases_and_the_sites() {
-        for seed in 0..40 {
-            let land = Land::generate(seed);
-            let mut nav = Nav::new(&land);
-            let far = land.places.far_site;
-            for (base, site) in &land.places.starts {
-                for mover in [Mover::Foot, Mover::Wheels] {
-                    assert!(nav.way(*base, *site, mover).is_some(), "{seed} {mover:?}");
-                    assert!(nav.way(*base, far, mover).is_some(), "{seed} {mover:?}");
+        for (size, tribes) in crate::land::tests::setups() {
+            for seed in 0..16 {
+                let land = Land::generate(seed, size, tribes);
+                let mut nav = Nav::new(&land);
+                for (base, site) in &land.places.starts {
+                    let contested = land.places.contested.iter().map(|(at, _)| at);
+                    for to in contested.chain([site]) {
+                        for mover in [Mover::Foot, Mover::Wheels] {
+                            let way = nav.way(*base, *to, mover);
+                            assert!(way.is_some(), "{size:?} {tribes} {seed} {mover:?}: {to}");
+                        }
+                    }
                 }
             }
         }

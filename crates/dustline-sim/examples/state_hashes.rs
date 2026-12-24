@@ -1,9 +1,9 @@
 //! Prints hashes that a native and a `wasm32` build must agree on (`scripts/cross-build-hashes.sh`):
-//! the lands of some seeds, then a match between two led tribes, twice a second.
+//! lands of every size, then a match between two led tribes and one between five, twice a second.
 use dustline_sim::hash::Hasher;
-use dustline_sim::land::Land;
+use dustline_sim::land::{Land, LandSize};
 use dustline_sim::rival::{Doctrine, Mind};
-use dustline_sim::{TribeId, World};
+use dustline_sim::{Difficulty, Setup, TribeId, World};
 
 fn main() {
     let ticks = std::env::args()
@@ -11,14 +11,31 @@ fn main() {
         .map_or(6000, |ticks| ticks.parse().expect("the number of ticks"));
     for seed in 0..16 {
         let mut hasher = Hasher::default();
-        Land::generate(seed).hash_into(&mut hasher);
+        let size = LandSize::ALL[seed as usize % LandSize::ALL.len()];
+        Land::generate(seed, size, 2 + seed as usize % (size.tribes() - 1)).hash_into(&mut hasher);
         println!("land {seed}: {:016x}", hasher.finish());
     }
-    let mut world = World::new(5);
-    world.tribes[0].mind = Some(Mind::new(Doctrine {
+    let mut duel = World::new(&Setup::duel(5));
+    duel.tribes[0].mind = Some(Mind::new(Doctrine {
         expands: Some(150.0),
         ..Doctrine::STEADY
     }));
+    play(duel, ticks);
+    let mut crowd = World::new(&Setup {
+        seed: 3,
+        land: LandSize::Large,
+        rivals: vec![
+            Difficulty::Hard,
+            Difficulty::Easy,
+            Difficulty::Normal,
+            Difficulty::Hard,
+        ],
+    });
+    crowd.tribes[0].mind = Some(Mind::new(Doctrine::STEADY));
+    play(crowd, ticks);
+}
+
+fn play(mut world: World, ticks: u64) {
     while world.tick < ticks && !world.is_over() {
         world.tick();
         if world.tick.is_multiple_of(10) {

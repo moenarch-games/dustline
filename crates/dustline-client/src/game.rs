@@ -11,14 +11,16 @@ use crate::controls::{self, Controls};
 use crate::effects::Effects;
 use crate::gpu::Gpu;
 use crate::hud::{Button, Hud, News, Selection, Shown, Sort, Thing, is_idle};
+use crate::menu::{Left, Menu};
 use crate::settings::{Setting, Settings};
 use crate::stage::{Ghost, Mark, Motion, Stage};
-use dustline_sim::land::{MAP_SIZE, bearing};
+use crate::store::{self, Kept};
+use dustline_sim::land::bearing;
 use dustline_sim::replay::Match;
 use dustline_sim::rival::{Doctrine, Mind, THINKS_EVERY};
 use dustline_sim::{
-    BaseId, BuildingKind, Command, Event, Order, Profession, Refusal, Route, Source, TICK, TribeId,
-    Unit, VehicleId, VehicleKind,
+    BaseId, BuildingKind, Command, Event, Order, Profession, Refusal, Route, Setup, Source, TICK,
+    TribeId, Unit, VehicleId, VehicleKind,
 };
 use render_engine::glam::{Vec2, Vec3};
 use render_engine::grading::{ColorGrading, ColorGradingGlobal, ColorGradingSection};
@@ -40,6 +42,10 @@ const TURN: f32 = 1.7;
 const ZOOM: f32 = 1.5;
 /// Dragging turns the camera by this many radians per layout pixel.
 const ORBIT: f32 = 0.006;
+/// Seconds between two saves of a match that goes on.
+const SAVES_EVERY: f32 = 30.0;
+/// Before a match the camera goes around the land from here, so many radians a second.
+const OVERLOOK: (f32, f32) = (150.0, 0.03);
 /// Seconds a refusal and an order's mark stay.
 const REFUSED: f32 = 2.6;
 const MARKED: f32 = 0.7;
@@ -104,20 +110,42 @@ pub struct Game {
     /// Ticks the particles have not seen yet.
     particle_steps: u32,
     shots: u32,
+    /// Shots between two enemies.
+    #[cfg(not(target_arch = "wasm32"))]
+    clash: u32,
+    /// The screen before a match; the match behind it stands still and shows the land.
+    menu: Option<Menu>,
+    /// Whether the player goes on watching without a tribe.
+    watching: bool,
+    /// Whether matches are saved, seconds since the last save, and the tick it was at.
+    keeps: bool,
+    unsaved: f32,
+    saved: Option<u64>,
+}
+
+/// Over the whole land, for the screen before a match.
+fn overlook(play: &Match) -> Camera {
+    let mut camera = Camera::new(Vec2::ZERO, Vec2::NEG_Y, play.world.land.size());
+    camera.set(Vec2::ZERO, OVERLOOK.0, 0.0, 0.72);
+    camera.tick(100.0, &play.world.land);
+    camera
 }
 
 fn camera_at(play: &Match) -> Camera {
     let world = &play.world;
     let home = world.bases[0].at;
     let ahead = home - home.normalize_or(Vec2::X) * 30.0;
-    Camera::new(home + (ahead - home) * 0.15, ahead)
+    Camera::new(home + (ahead - home) * 0.15, ahead, world.land.size())
 }
 
 impl Game {
     /// Sets the first match up in `gpu`'s world. Without `sounds` it is a run nobody sees, which
     /// keeps no options and explains nothing.
     pub fn new(gpu: &mut Gpu, mut sounds: Option<Sounds>, start: Start) -> Self {
-        let play = Match::new(start.seed.unwrap_or_else(crate::new_seed));
+        let keeps = sounds.is_some() && !start.autoplay;
+        let menu = start.setup.is_none().then(before);
+        let setup = start.setup.or(menu.as_ref().map(|menu| menu.setup.clone()));
+        let play = Match::new(&setup.unwrap_or_else(|| Menu::first(crate::new_seed())));
         let stage = Stage::new(&mut gpu.world, &play.world);
         let effects = Effects::new(gpu);
         gpu.set_grading(grading());
@@ -128,7 +156,11 @@ impl Game {
         let mut motion = Motion::default();
         motion.read(&play.world);
         Self {
-            camera: camera_at(&play),
+            camera: if menu.is_some() {
+                overlook(&play)
+            } else {
+                camera_at(&play)
+            },
             play,
             mind: start.autoplay.then(|| Mind::new(Doctrine::STEADY)),
             autoplay: start.autoplay,
@@ -140,7 +172,7 @@ impl Game {
             motion,
             stage,
             effects,
-            help_open: !start.autoplay && sounds.is_some(),
+            help_open: keeps && menu.is_none(),
             sounds,
             controls: Controls::new(),
             settings,
@@ -163,6 +195,13 @@ impl Game {
             density: 1.0,
             particle_steps: 0,
             shots: 0,
+            #[cfg(not(target_arch = "wasm32"))]
+            clash: 0,
+            menu,
+            watching: false,
+            keeps,
+            unsaved: 0.0,
+            saved: None,
         }
     }
 
@@ -182,14 +221,16 @@ impl Game {
         }
     }
 
-    fn restart(&mut self, gpu: &mut Gpu, seed: u64) {
-        self.play = Match::new(seed);
+    /// Shows `play` from now on, as if nothing had been before.
+    fn adopt(&mut self, gpu: &mut Gpu, play: Match) {
+        self.play = play;
         self.mind = self.autoplay.then(|| Mind::new(Doctrine::STEADY));
         self.motion = Motion::default();
         self.motion.read(&self.play.world);
         self.stage.restart(&mut gpu.world, &self.play.world);
         self.camera = camera_at(&self.play);
-        self.base = BaseId(0);
+        let home = self.play.world.bases_of(US).next();
+        self.base = home.map_or(BaseId(0), |base| base.id);
         self.selection = Selection::default();
         self.wheels.clear();
         self.mode = None;
@@ -199,7 +240,85 @@ impl Game {
         self.people_open = false;
         self.help_open = false;
         self.paused = false;
+        self.speed = 1;
         self.owed = 0.0;
+        self.watching = false;
+        self.unsaved = 0.0;
+        self.saved = None;
+    }
+
+    /// Lets the land behind the screen before a match be the one that is chosen there.
+    fn preview(&mut self, gpu: &mut Gpu) {
+        let Some(menu) = &self.menu else { return };
+        let world = &self.play.world;
+        let known = &world.setup;
+        let (chosen, seconds) = (&menu.setup, world.tick);
+        if seconds > 0
+            || (known.seed, known.land, known.tribes())
+                != (chosen.seed, chosen.land, chosen.tribes())
+        {
+            let play = Match::new(chosen);
+            self.adopt(gpu, play);
+            self.camera = overlook(&self.play);
+        }
+    }
+
+    /// Writes the match down, so that it goes on from here another time.
+    pub fn save(&mut self) {
+        if let Err(why) = self.try_save() {
+            crate::log(&format!("the match is not saved: {why}"));
+        }
+    }
+
+    fn try_save(&mut self) -> Result<(), String> {
+        self.unsaved = 0.0;
+        let world = &self.play.world;
+        if !self.keeps || self.menu.is_some() || world.tick == 0 || self.saved == Some(world.tick) {
+            return Ok(());
+        }
+        if world.is_over() {
+            store::clear(Kept::Match);
+            self.saved = None;
+            return Ok(());
+        }
+        let text = self.play.save()?;
+        store::write(Kept::Match, &text)?;
+        self.saved = Some(self.play.world.tick);
+        Ok(())
+    }
+
+    /// Goes on with the match that was left.
+    fn go_on(&mut self, gpu: &mut Gpu) {
+        let text = store::read(Kept::Match).unwrap_or_default();
+        match Match::load(&text) {
+            Ok(play) => {
+                self.menu = None;
+                self.adopt(gpu, play);
+                self.saved = Some(self.play.world.tick);
+                // Whoever comes back looks around first.
+                self.paused = true;
+            }
+            Err(why) => {
+                if let Some(menu) = &mut self.menu {
+                    menu.left = Left::Refused(why.to_string());
+                }
+            }
+        }
+    }
+
+    /// Types a character on the screen before a match.
+    pub fn typed(&mut self, text: &str) {
+        let Some(menu) = &mut self.menu else { return };
+        for character in text.chars() {
+            match character {
+                '\u{8}' | '\u{7f}' => menu.type_digit(None),
+                other => {
+                    if let Some(digit) = other.to_digit(10) {
+                        menu.type_digit(Some(digit));
+                    }
+                }
+            }
+        }
     }
 
     fn cue(&mut self, kind: &str) {
@@ -332,7 +451,7 @@ impl Game {
                 self.command(Command::Release { units });
             }
             Button::Escort => self.mode = Some(Mode::Escort),
-            Button::Haul => self.haul_from_far(),
+            Button::Haul(site) => self.haul(Source::Site(site)),
             Button::Found => {
                 let world = &self.play.world;
                 let truck = self
@@ -363,10 +482,45 @@ impl Game {
                 }
             }
             Button::Restart => {
-                let seed = self.play.world.seed;
-                self.restart(gpu, seed);
+                let play = Match::new(&self.play.world.setup);
+                self.adopt(gpu, play);
             }
-            Button::NewLand => self.restart(gpu, crate::new_seed()),
+            Button::ToMenu => {
+                let kept = self.try_save();
+                let mut menu = before();
+                if let Err(why) = kept {
+                    menu.left = Left::Refused(format!("the match could not be saved: {why}"));
+                }
+                self.menu = Some(menu);
+                self.preview(gpu);
+            }
+            Button::Watch => self.watching = true,
+            Button::Begin => {
+                if let Some(menu) = self.menu.take() {
+                    let play = Match::new(&menu.setup);
+                    self.adopt(gpu, play);
+                    self.help_open = self.keeps;
+                }
+            }
+            Button::Continue => self.go_on(gpu),
+            Button::Land(_)
+            | Button::MoreRivals
+            | Button::FewerRivals
+            | Button::Skill(..)
+            | Button::NewSeed => {
+                if let Some(menu) = &mut self.menu {
+                    match button {
+                        Button::Land(land) => menu.choose_land(land),
+                        Button::MoreRivals => menu.add_rival(),
+                        Button::FewerRivals => menu.drop_rival(),
+                        Button::Skill(rival, skill) => menu.set_skill(rival.into(), skill),
+                        _ => {
+                            menu.setup.seed = crate::new_seed();
+                            menu.fresh = true;
+                        }
+                    }
+                }
+            }
             Button::Visit(at) => self.camera.look_at(at),
             Button::Map(at, side) => {
                 self.on_map = Some((at, side));
@@ -378,7 +532,8 @@ impl Game {
     fn look_on_map(&mut self) {
         if let (Some((at, side)), Some(pointer)) = (self.on_map, self.pointer) {
             let share = ((pointer - at) / side).clamp(Vec2::ZERO, Vec2::ONE);
-            self.camera.look_at((share - 0.5) * MAP_SIZE);
+            self.camera
+                .look_at((share - 0.5) * self.play.world.land.size());
         }
     }
 
@@ -407,13 +562,6 @@ impl Game {
         let units = self.selection.units.clone();
         if !units.is_empty() {
             self.command(Command::Order { units, order });
-        }
-    }
-
-    fn haul_from_far(&mut self) {
-        let site = self.play.world.sites.iter().position(|site| site.far);
-        if let Some(site) = site {
-            self.haul(Source::Site(site as u32));
         }
     }
 
@@ -581,12 +729,27 @@ impl Game {
         let events = self.play.world.take_events();
         self.motion.read(&self.play.world);
         self.shots = self.shots * 9 / 10;
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.clash = self.clash * 9 / 10;
+        }
         for event in &events {
             match *event {
                 Event::Shot {
-                    from, to, heavy, ..
+                    from,
+                    to,
+                    heavy,
+                    by,
+                    against,
+                    ..
                 } => {
                     self.shots += 10;
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if by != US && against != US {
+                        self.clash += 10;
+                    }
+                    #[cfg(target_arch = "wasm32")]
+                    let _ = (by, against);
                     self.stage.shot(from, to, heavy);
                 }
                 Event::Founded(id) if self.play.world.bases[id.index()].tribe == US => {
@@ -636,8 +799,19 @@ impl Game {
 
     /// Plays `seconds`: the ticks that fit into them.
     pub fn play(&mut self, gpu: &mut Gpu, seconds: f32) {
-        self.take_input(gpu, seconds);
         self.seconds += seconds;
+        if self.menu.is_some() {
+            self.controls.take_pressed();
+            self.preview(gpu);
+            self.camera.orbit(OVERLOOK.1 * seconds, 0.0);
+            self.camera.tick(seconds, &self.play.world.land);
+            return;
+        }
+        self.take_input(gpu, seconds);
+        self.unsaved += seconds;
+        if self.unsaved > SAVES_EVERY {
+            self.save();
+        }
         let mut ticks = 0;
         if !self.paused && !self.help_open {
             self.owed += seconds * f32::from(self.speed);
@@ -745,9 +919,15 @@ impl Game {
                 mode: mode.as_deref(),
                 settings: &self.settings,
                 bars: &bars,
-                sight,
+                sight: if self.menu.is_some() {
+                    [None; 4]
+                } else {
+                    sight
+                },
                 frame: self.frame.zip(self.pointer),
                 refusal: self.refusal.map(|(why, _)| why),
+                menu: self.menu.as_ref(),
+                watching: self.watching,
             },
             self.size,
             self.density,
@@ -767,6 +947,12 @@ impl Game {
         self.shots > 60
     }
 
+    /// Whether two enemies are firing at each other now.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn is_clash_on(&self) -> bool {
+        self.clash > 24
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     pub fn world(&self) -> &dustline_sim::World {
         &self.play.world
@@ -784,6 +970,10 @@ impl Game {
         match panel {
             "people" => self.people_open = true,
             "help" => self.help_open = true,
+            "menu" => {
+                self.menu = Some(Menu::new(self.play.world.setup.clone(), Left::Nothing));
+                self.camera = overlook(&self.play);
+            }
             "soldier" | "truck" | "workshop" | "camp" | "soldiers" => {
                 let world = &self.play.world;
                 let mut soldiers = world.folk(US).filter(|p| p.is_soldier());
@@ -832,11 +1022,19 @@ impl Game {
         let stock = world.bases[self.base.index()].stock;
         serde_json::json!({
             "renderer": renderer,
-            "seed": world.seed,
+            "seed": world.setup.seed,
+            "setup": world.setup,
+            "menu": self.menu.as_ref().map(|menu| match &menu.left {
+                Left::Nothing => "nothing",
+                Left::Match(_) => "match",
+                Left::Refused(_) => "refused",
+            }),
+            "saved": self.saved,
             "ticks": world.tick,
             "hash": format!("{:016x}", world.hash()),
             "us": tribe(US),
-            "them": tribe(TribeId(1)),
+            "them": world.tribes[1..].iter().map(|t| tribe(t.id)).collect::<Vec<_>>(),
+            "news": self.reports.news().iter().map(|news| &news.text).collect::<Vec<_>>(),
             "stock": dustline_sim::Resource::ALL.map(|good| stock[good]),
             "selected": self.selection.units.len(),
             "ordered": world.folk(US).filter(|p| p.order.is_some()).count(),
@@ -851,6 +1049,19 @@ impl Game {
         })
         .to_string()
     }
+}
+
+/// The screen before a match, with what was played last and another land.
+fn before() -> Menu {
+    let left = Left::read();
+    let mut setup = Menu::first(crate::new_seed());
+    if let Left::Match(outline) = &left {
+        setup = Setup {
+            seed: setup.seed,
+            ..outline.setup.clone()
+        };
+    }
+    Menu::new(setup, left)
 }
 
 fn grading() -> ColorGrading {

@@ -26,7 +26,7 @@ impl Resource {
 }
 
 /// An amount of every resource.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Stock([f32; 4]);
 
 impl Stock {

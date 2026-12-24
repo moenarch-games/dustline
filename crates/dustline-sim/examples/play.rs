@@ -1,8 +1,16 @@
 //! Plays whole matches and prints how they go:
-//! `cargo run --release -p dustline-sim --example play -- [idle|steady|expand] SEED…`.
-//! The first tribe does nothing, or is led by a careful scripted player.
+//! `cargo run --release -p dustline-sim --example play -- [PLAYER] [LAND] [SKILL…] SEED…`.
+//!
+//! PLAYER leads the first tribe: `steady` (a careful scripted player, the default), `learning` (one
+//! who is new to it), `expand`, `idle` (nobody), or `led-easy`, `led-normal`, `led-hard` as the
+//! simulation leads tribes. LAND is `small`, `medium` or `large`, and each SKILL (`easy`, `normal`,
+//! `hard`) is one enemy; by default it is one ordinary enemy on the small land. With `QUIET=1` only
+//! a line for each match is printed.
+use dustline_sim::land::LandSize;
 use dustline_sim::rival::{Doctrine, Mind};
-use dustline_sim::{BuildingKind, Profession, Resource, TICKS_PER_SECOND, TribeId, World};
+use dustline_sim::{
+    BuildingKind, Difficulty, Event, Profession, Resource, Setup, TICKS_PER_SECOND, TribeId, World,
+};
 
 fn line(world: &World, tribe: TribeId) -> String {
     let count = |trade| world.folk(tribe).filter(|p| p.profession == trade).count();
@@ -40,39 +48,85 @@ fn line(world: &World, tribe: TribeId) -> String {
 }
 
 fn main() {
-    let mut args = std::env::args().skip(1).peekable();
-    let doctrine = match args.peek().map(String::as_str) {
-        Some("idle") => None,
-        Some("expand") => Some(Doctrine {
-            expands: Some(200.0),
-            ..Doctrine::STEADY
-        }),
-        _ => Some(Doctrine::STEADY),
-    };
+    let mut player = Some(Doctrine::STEADY);
+    let mut land = LandSize::Small;
+    let mut rivals = Vec::new();
+    let mut seeds = Vec::new();
+    for arg in std::env::args().skip(1) {
+        let named = |name: &str| arg.eq_ignore_ascii_case(name);
+        if let Ok(seed) = arg.parse::<u64>() {
+            seeds.push(seed);
+        } else if let Some(size) = LandSize::ALL.into_iter().find(|size| named(size.name())) {
+            land = size;
+        } else if let Some(skill) = Difficulty::ALL.into_iter().find(|s| named(s.name())) {
+            rivals.push(skill);
+        } else {
+            player = match arg.as_str() {
+                "steady" => Some(Doctrine::STEADY),
+                "learning" => Some(Doctrine::LEARNING),
+                "expand" => Some(Doctrine {
+                    expands: Some(200.0),
+                    ..Doctrine::STEADY
+                }),
+                "idle" => None,
+                "led-easy" => Some(Doctrine::of(Difficulty::Easy)),
+                "led-normal" => Some(Doctrine::of(Difficulty::Normal)),
+                "led-hard" => Some(Doctrine::of(Difficulty::Hard)),
+                other => panic!("what is {other}?"),
+            };
+        }
+    }
     let quiet = std::env::var("QUIET").is_ok();
-    for seed in args.filter_map(|seed| seed.parse::<u64>().ok()) {
-        let mut world = World::new(seed);
-        world.tribes[0].mind = doctrine.map(Mind::new);
+    for seed in seeds {
+        let setup = Setup {
+            seed,
+            land,
+            rivals: rivals.clone(),
+        };
+        let mut world = World::new(&setup.fitted());
+        world.tribes[0].mind = player.map(Mind::new);
+        let tribes = || (0..=rivals.len().max(1)).map(|i| TribeId(i as u32));
         let start = std::time::Instant::now();
-        while !world.is_over() && world.tick < u64::from(TICKS_PER_SECOND) * 3600 {
-            if !quiet && world.tick.is_multiple_of(u64::from(TICKS_PER_SECOND) * 60) {
-                println!("{:4.0}s A {}", world.seconds(), line(&world, TribeId(0)));
-                println!("      B {}", line(&world, TribeId(1)));
+        // Who shot at whom, how often.
+        let mut shots = vec![vec![0_u32; world.tribes.len()]; world.tribes.len()];
+        let mut ends = Vec::new();
+        let mut most = 0;
+        while !world.is_over() && world.tick < u64::from(TICKS_PER_SECOND) * 5400 {
+            if world.tick.is_multiple_of(u64::from(TICKS_PER_SECOND) * 60) {
+                most = most.max(world.people.iter().filter(|p| p.is_here()).count());
+                if !quiet {
+                    println!("{:4.0}s", world.seconds());
+                    for tribe in tribes() {
+                        println!("  {:12} {}", tribe.name(), line(&world, tribe));
+                    }
+                }
             }
             world.tick();
+            for event in world.take_events() {
+                match event {
+                    Event::Shot { by, against, .. } => shots[by.index()][against.index()] += 1,
+                    Event::Defeated { tribe, by } => ends.push(format!(
+                        "{} at {:.0} s ({:?}{})",
+                        tribe.name(),
+                        world.seconds(),
+                        world.tribes[tribe.index()].defeat.unwrap(),
+                        by.map_or(String::new(), |by| format!(" by {}", by.name()))
+                    )),
+                    _ => {}
+                }
+            }
         }
         println!(
-            "seed {seed}: {:?} after {:.0} s, {:?} {:?}, {:.3} ms a tick",
-            world.winner.map(|w| w.0),
+            "seed {seed}: {} after {:.0} s, at most {most} people, {:.2} ms a tick; out: {}; shots {shots:?}",
+            world.winner.map_or("nobody won", TribeId::name),
             world.seconds(),
-            world.tribes[0].defeat,
-            world.tribes[1].defeat,
-            start.elapsed().as_secs_f64() * 1000.0 / world.tick as f64
+            start.elapsed().as_secs_f64() * 1000.0 / world.tick as f64,
+            ends.join(", "),
         );
-        println!(
-            "  A {}\n  B {}",
-            line(&world, TribeId(0)),
-            line(&world, TribeId(1))
-        );
+        if !quiet {
+            for tribe in tribes() {
+                println!("  {:12} {}", tribe.name(), line(&world, tribe));
+            }
+        }
     }
 }

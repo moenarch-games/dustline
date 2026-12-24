@@ -43,16 +43,16 @@ impl World {
     pub(crate) fn in_danger(&self, person: &Person, reach: f32) -> bool {
         let at = person.spot();
         self.people.iter().any(|p| {
-            p.tribe != person.tribe
-                && p.is_soldier()
+            p.is_soldier()
                 && p.is_up()
                 && p.is_outside()
                 && p.spot().distance_squared(at) < reach * reach
+                && self.is_hostile(person.tribe, p.tribe)
         }) || self.vehicles.iter().any(|v| {
-            v.tribe != person.tribe
-                && !v.gone
+            !v.gone
                 && v.is_manned()
                 && v.spot().distance_squared(at) < reach * reach
+                && self.is_hostile(person.tribe, v.tribe)
         })
     }
 
@@ -504,7 +504,9 @@ impl World {
                 .any(|v| v.kind == VehicleKind::Truck);
         let within = |good: Resource| {
             self.deposits.iter().filter(move |d| {
-                let far = d.site.is_none_or(|site| self.sites[site as usize].far);
+                let far = d
+                    .site
+                    .is_none_or(|site| self.sites[site as usize].is_contested());
                 d.good == good
                     && d.amount > 0.0
                     && (d.at.distance(base.at) < CARRY_REACH
@@ -680,13 +682,13 @@ impl World {
             Task::Leave => {
                 let away = (person.spot() - home).normalize_or(Vec2::X);
                 self.people[i].despair += TICK;
-                let gone = person_far(&self.people[i], home, 75.0)
+                let gone = person_far(&self.land, &self.people[i], home, 75.0)
                     || self.people[i].despair > PATIENCE + 60.0;
                 if gone {
                     self.leave(i);
                 } else {
                     let to = home + away * 80.0;
-                    let edge = crate::land::MAP_SIZE / 2.0 - 18.0;
+                    let edge = self.land.size() / 2.0 - 18.0;
                     self.walk(
                         i,
                         to.clamp(Vec2::splat(-edge), Vec2::splat(edge)),
@@ -1030,6 +1032,6 @@ fn person_vigour(person: &Person) -> f32 {
     person.vigour().max(0.2)
 }
 
-fn person_far(person: &Person, from: Vec2, distance: f32) -> bool {
-    person.spot().distance(from) > distance || !Land::contains(person.spot(), 20.0)
+fn person_far(land: &Land, person: &Person, from: Vec2, distance: f32) -> bool {
+    person.spot().distance(from) > distance || !land.contains(person.spot(), 20.0)
 }

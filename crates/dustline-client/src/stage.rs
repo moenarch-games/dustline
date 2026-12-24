@@ -255,8 +255,8 @@ pub struct Stage {
     land: MeshId,
     /// Bodies and glows of what is drawn now.
     drawn: HashMap<(Part, bool), (Drawn, u64)>,
-    /// The scenery of this land.
-    fixed: Vec<InstanceId>,
+    /// The scenery of this land, with the meshes that were made for one piece alone.
+    fixed: Vec<(InstanceId, Option<Meshes>)>,
     /// Counts the frames, to find what is no longer there.
     frame: u64,
     fell: HashMap<u32, f32>,
@@ -294,8 +294,11 @@ impl Stage {
         for (_, (drawn, _)) in self.drawn.drain() {
             world.remove_instance(drawn.id);
         }
-        for id in self.fixed.drain(..) {
+        for (id, own) in self.fixed.drain(..) {
             world.remove_instance(id);
+            if let Some(meshes) = own {
+                world.remove_mesh(meshes.body);
+            }
         }
         self.fell.clear();
         self.traces.clear();
@@ -309,6 +312,7 @@ impl Stage {
             let mut dice = Dice::new(seed);
             let turned = Quat::from_rotation_y(-obstacle.yaw);
             let foot = sim.land.above(obstacle.at, 0.0);
+            let mut own = None;
             let (meshes, place) = match obstacle.kind {
                 Scenery::Boulder => {
                     let middle = foot + Vec3::Y * obstacle.half.y * 0.8;
@@ -320,12 +324,14 @@ impl Stage {
                 kind => {
                     let model = models::scenery(kind, obstacle.half, seed);
                     let place = Mat4::from_rotation_translation(turned, foot);
-                    (add(world, &model), place)
+                    let meshes = add(world, &model);
+                    own = Some(meshes);
+                    (meshes, place)
                 }
             };
             let mut stone = instance(meshes.body, self.palette.worn, place);
             stone.appearance.tint = Vec3::splat(dice.between(0.75, 1.2));
-            self.fixed.push(world.add_instance(stone));
+            self.fixed.push((world.add_instance(stone), own));
         }
     }
 

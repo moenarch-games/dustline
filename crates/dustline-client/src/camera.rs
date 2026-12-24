@@ -2,7 +2,6 @@
 //! closer and moves over it.
 
 use dustline_sim::Land;
-use dustline_sim::land::MAP_SIZE;
 use render_engine::glam::{Vec2, Vec3};
 
 /// Vertical field of view (radians).
@@ -34,11 +33,13 @@ pub struct Camera {
     aim: Aim,
     /// Where it is, on its way to `aim`.
     shown: Aim,
+    /// How far from the land's middle it goes.
+    edge: f32,
 }
 
 impl Camera {
-    /// Looks at `focus` with `ahead` at the top of the frame.
-    pub fn new(focus: Vec2, ahead: Vec2) -> Self {
+    /// Looks at `focus` with `ahead` at the top of the frame, over a land with sides of `size`.
+    pub fn new(focus: Vec2, ahead: Vec2, size: f32) -> Self {
         let off = ahead - focus;
         let aim = Aim {
             focus,
@@ -47,7 +48,11 @@ impl Camera {
             pitch: 0.92,
             distance: 72.0,
         };
-        Self { aim, shown: aim }
+        Self {
+            aim,
+            shown: aim,
+            edge: size / 2.0 - 8.0,
+        }
     }
 
     pub fn distance(&self) -> f32 {
@@ -55,8 +60,8 @@ impl Camera {
     }
 
     pub fn look_at(&mut self, focus: Vec2) {
-        let edge = MAP_SIZE / 2.0 - 8.0;
-        self.aim.focus = focus.clamp(Vec2::splat(-edge), Vec2::splat(edge));
+        let edge = Vec2::splat(self.edge);
+        self.aim.focus = focus.clamp(-edge, edge);
     }
 
     /// Puts the camera somewhere at once, for pictures.
@@ -143,7 +148,7 @@ mod tests {
 
     #[test]
     fn a_pixel_and_the_point_under_it_belong_together() {
-        let mut camera = Camera::new(Vec2::new(30.0, -20.0), Vec2::ZERO);
+        let mut camera = Camera::new(Vec2::new(30.0, -20.0), Vec2::ZERO, 400.0);
         camera.orbit(0.4, 0.1);
         camera.pan(5.0, 8.0);
         camera.shown = camera.aim;
@@ -157,7 +162,7 @@ mod tests {
 
     #[test]
     fn panning_goes_the_way_the_camera_looks() {
-        let mut camera = Camera::new(Vec2::ZERO, Vec2::new(3.0, 4.0));
+        let mut camera = Camera::new(Vec2::ZERO, Vec2::new(3.0, 4.0), 400.0);
         camera.pan(0.0, 5.0);
         assert!(camera.aim.focus.distance(Vec2::new(3.0, 4.0)) < 1e-3);
     }

@@ -78,14 +78,14 @@ const BRAKES: f32 = 10.0;
 const REVERSE: f32 = 3.5;
 
 /// Where a hauling vehicle is in its round.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Leg {
     Fetch,
     Bring,
 }
 
 /// Why a vehicle stands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Halt {
     NoDriver,
     NoFuel,
@@ -109,7 +109,7 @@ impl std::fmt::Display for Halt {
 }
 
 /// How far the founding of a base has come.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Founding {
     pub at: Vec2,
     pub loaded: bool,
@@ -117,7 +117,7 @@ pub struct Founding {
     pub unpacked: f32,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Vehicle {
     pub id: VehicleId,
     pub tribe: TribeId,

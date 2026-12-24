@@ -1,7 +1,7 @@
 //! Measures a tick with crowds that all walk through each other:
 //! `cargo run --release -p dustline-sim --example crowd -- [PEOPLE…]`.
 use dustline_sim::land::heading;
-use dustline_sim::{BaseId, Command, Order, PersonId, TribeId, Unit, World};
+use dustline_sim::{BaseId, Command, Order, PersonId, Setup, TribeId, Unit, World};
 
 fn main() {
     let sizes: Vec<usize> = std::env::args()
@@ -13,7 +13,7 @@ fn main() {
     } else {
         sizes
     } {
-        let mut world = World::new(1);
+        let mut world = World::new(&Setup::duel(1));
         world.tribes[1].mind = None;
         let here = world.bases[0].at;
         let homes = [here, world.bases[1].at];
@@ -29,7 +29,12 @@ fn main() {
         for tick in 0..600 {
             if tick % 200 == 0 {
                 // Both tribes cross at the far site, again and again.
-                let far = world.sites.iter().find(|site| site.far).unwrap().at;
+                let far = world
+                    .sites
+                    .iter()
+                    .find(|site| site.is_contested())
+                    .unwrap()
+                    .at;
                 let to = if tick % 400 == 0 { far } else { here };
                 for tribe in [TribeId(0), TribeId(1)] {
                     let units = world

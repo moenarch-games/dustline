@@ -1,6 +1,7 @@
-//! The player's options, declared, validated and written with the shared `settings-core`: a file
-//! in the configuration folder, or the browser's local storage.
+//! The player's options, declared, validated and written with the shared `settings-core` and kept
+//! in the [`crate::store`].
 
+use crate::store::{self, Kept};
 use settings_core::{
     ApplyMode, PreservedEntries, SettingDefinition, SettingId, SettingKind, SettingScope,
     SettingValue, SettingsRegistry, SettingsState, export_scope_json, import_scope_json,
@@ -78,7 +79,7 @@ impl Settings {
             preserved: PreservedEntries::new(SettingScope::User).expect("a persistent scope"),
             kept,
         };
-        if let Some(json) = kept.then(store::read).flatten() {
+        if let Some(json) = kept.then(|| store::read(Kept::Options)).flatten() {
             match import_scope_json(&this.registry, SettingScope::User, &json) {
                 Ok(report) => {
                     if let Err(error) = this.state.merge_from(&this.registry, &report.state) {
@@ -123,59 +124,12 @@ impl Settings {
             SettingScope::User,
             &self.preserved,
         ) {
-            Ok(json) => store::write(&json),
+            Ok(json) => {
+                if let Err(error) = store::write(Kept::Options, &json) {
+                    crate::log(&format!("options: {error}"));
+                }
+            }
             Err(error) => crate::log(&format!("options: {error}")),
-        }
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-mod store {
-    use std::path::PathBuf;
-
-    fn path() -> Option<PathBuf> {
-        let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
-        let config =
-            config.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")));
-        Some(config?.join("dustline/options.json"))
-    }
-
-    pub fn read() -> Option<String> {
-        std::fs::read_to_string(path()?).ok()
-    }
-
-    pub fn write(json: &str) {
-        let Some(path) = path() else { return };
-        let written = path
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| {
-                // Never half a file, whatever happens in between.
-                let fresh = path.with_extension("json.new");
-                std::fs::write(&fresh, json)?;
-                std::fs::rename(&fresh, &path)
-            });
-        if let Err(error) = written {
-            crate::log(&format!("{}: {error}", path.display()));
-        }
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-mod store {
-    const KEY: &str = "dustline.options";
-
-    fn storage() -> Option<web_sys::Storage> {
-        web_sys::window()?.local_storage().ok()?
-    }
-
-    pub fn read() -> Option<String> {
-        storage()?.get_item(KEY).ok()?
-    }
-
-    pub fn write(json: &str) {
-        if let Some(storage) = storage() {
-            let _ = storage.set_item(KEY, json);
         }
     }
 }
