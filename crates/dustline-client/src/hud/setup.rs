@@ -15,7 +15,7 @@ const fn meaning(skill: Difficulty) -> &'static str {
     match skill {
         Difficulty::Easy => "Slow to decide, with few soldiers, and rarely raids.",
         Difficulty::Normal => "Raids where few defend and attacks when it is stronger.",
-        Difficulty::Hard => "Arms early, raids in two places, holds sites and strikes the weak.",
+        Difficulty::Hard => "Arms early, holds the sites it uses and strikes once it is stronger.",
     }
 }
 
