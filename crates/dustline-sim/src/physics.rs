@@ -3,7 +3,7 @@
 //!
 //! A vehicle is one upright capsule too: the engine's moves are for upright capsules only, and a
 //! long box would have to be a rigid body that characters neither push nor stop. Its heading and
-//! its length are the simulation's ([`crate::vehicle`]).
+//! its length are the simulation's ([`crate::vehicle`]). See moritzbrantner/physics-engine#662.
 
 use glam::{Quat, Vec2, Vec3};
 use physics_engine::approximate::{

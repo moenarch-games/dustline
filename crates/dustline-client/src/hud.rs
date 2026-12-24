@@ -148,7 +148,8 @@ pub struct Shown<'a> {
 pub struct Hud {
     items: Vec<Item>,
     regions: Vec<Region>,
-    tip: Option<Vec<String>>,
+    /// What the thing under the pointer is for, and the rectangle it takes.
+    tip: Option<(Vec2, Vec2, Vec<String>)>,
     scale: f32,
     pointer: Vec2,
 }

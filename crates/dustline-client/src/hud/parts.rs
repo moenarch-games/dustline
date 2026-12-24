@@ -121,12 +121,16 @@ impl Hud {
     /// Shows `lines` while the pointer is over the rectangle.
     pub(super) fn hint(&mut self, at: Vec2, size: Vec2, lines: &[&str]) {
         if self.is_over(at, size) {
-            self.tip = Some(lines.iter().map(|line| (*line).to_owned()).collect());
+            let lines = lines.iter().map(|line| (*line).to_owned()).collect();
+            self.tip = Some((at, size, lines));
         }
     }
 
+    /// Beside what it explains, so that it covers none of the keys next to it.
     pub(super) fn show_tip(&mut self, size: Vec2) {
-        let Some(lines) = self.tip.take() else { return };
+        let Some((from, of, lines)) = self.tip.take() else {
+            return;
+        };
         let s = self.scale;
         let text = (14.0 * s).round();
         let wide = lines
@@ -134,9 +138,9 @@ impl Hud {
             .map(|line| advance(line, text))
             .fold(0.0, f32::max);
         let panel = Vec2::new(wide + 20.0 * s, lines.len() as f32 * 19.0 * s + 11.0 * s);
-        let mut at = self.pointer + Vec2::new(16.0, 20.0) * s;
-        if at.y + panel.y > size.y {
-            at.y = self.pointer.y - panel.y - 10.0 * s;
+        let mut at = Vec2::new(from.x, from.y + of.y + 5.0 * s);
+        if from.y > size.y / 2.0 {
+            at.y = from.y - panel.y - 5.0 * s;
         }
         at.x = at.x.min(size.x - panel.x - 4.0 * s).max(0.0);
         self.rect(at, panel, 5.0, Vec4::new(0.03, 0.03, 0.032, 0.97));

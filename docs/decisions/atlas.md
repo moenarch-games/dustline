@@ -66,4 +66,5 @@ What works today is described in the [README](../../README.md).
   *Recommendation:* keep it until there is a way to bring fuel to a stranded vehicle.
 - **Q12** Which look does the game have until there are finished models? *Interim:* plain meshes made
   in code; a tribe is told by its colour, a profession by hat, tools and silhouette.
-  *Recommendation:* replace them with a wasteland kit from asset-tooling, buildings and people first.
+  *Recommendation:* replace them with the kit asked for in
+  moritzbrantner/asset-tooling#1366, people and vehicles first.
