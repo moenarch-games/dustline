@@ -1,4 +1,31 @@
-//! Dustline's simulation. It draws nothing and reads no input.
+//! Dustline's simulation: two tribes of people in a wasteland that cannot feed both. It draws
+//! nothing and reads no input.
+//!
+//! A [`World`] changes through [`World::apply`] and [`World::tick`] alone, the same way for the
+//! player and for a tribe led by a [`rival::Mind`]. [`replay::Match`] keeps the commands beside it.
 
+pub mod building;
+pub mod combat;
+pub mod command;
+mod drive;
+pub mod goods;
 pub mod hash;
+pub mod ids;
 pub mod land;
+pub mod nav;
+pub mod people;
+mod physics;
+pub mod replay;
+pub mod rival;
+pub mod vehicle;
+mod work;
+pub mod world;
+
+pub use building::{Base, Building, BuildingKind};
+pub use command::{Command, Order, Refusal, Route, Source};
+pub use goods::{Resource, Stock};
+pub use ids::{BaseId, BuildingId, DepositId, PersonId, Target, TribeId, Unit, VehicleId};
+pub use land::Land;
+pub use people::{Person, Profession, Task};
+pub use vehicle::{Vehicle, VehicleKind};
+pub use world::{Deposit, Event, TICK, TICKS_PER_SECOND, World};

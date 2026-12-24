@@ -1,0 +1,150 @@
+//! What a tribe's leader can do. The player and the other tribes act through these alone.
+
+use glam::Vec2;
+use serde::{Deserialize, Serialize};
+use std::fmt;
+
+use crate::building::BuildingKind;
+use crate::goods::Resource;
+use crate::ids::{BaseId, BuildingId, PersonId, Target, Unit, VehicleId};
+use crate::people::Profession;
+use crate::vehicle::VehicleKind;
+
+/// What a unit in the field is to do until it is told otherwise.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Order {
+    /// Go there; with `engage`, stop and fight whoever is met on the way.
+    Go {
+        to: Vec2,
+        engage: bool,
+    },
+    Attack {
+        target: Target,
+    },
+    /// Stay where it is and shoot what comes in range.
+    Hold,
+    /// Stay beside another unit and fight for it.
+    Escort {
+        unit: Unit,
+    },
+    /// Sit in a vehicle, at its gun where it has one.
+    Man {
+        vehicle: VehicleId,
+    },
+}
+
+/// Where a hauler loads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Source {
+    /// A site by its number in [`crate::World::sites`].
+    Site(u32),
+    Base(BaseId),
+}
+
+/// A vehicle's round: load at `from`, unload at `to`, again and again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Route {
+    pub from: Source,
+    pub to: BaseId,
+    /// What to bring; without it, what `to` is shortest of.
+    pub good: Option<Resource>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Command {
+    /// Teach people a profession. For a second one see [`crate::people::terms`].
+    Train {
+        people: Vec<PersonId>,
+        to: Profession,
+    },
+    Build {
+        base: BaseId,
+        kind: BuildingKind,
+        at: Vec2,
+        yaw: f32,
+    },
+    /// Tear a building down for half its scrap.
+    Demolish {
+        building: BuildingId,
+    },
+    Make {
+        workshop: BuildingId,
+        kind: VehicleKind,
+    },
+    Order {
+        units: Vec<Unit>,
+        order: Order,
+    },
+    /// Back to work: drops orders, routes and foundings.
+    Release {
+        units: Vec<Unit>,
+    },
+    Board {
+        people: Vec<PersonId>,
+        vehicle: VehicleId,
+    },
+    /// Everybody but the driver gets out.
+    Unload {
+        vehicle: VehicleId,
+    },
+    Haul {
+        vehicle: VehicleId,
+        route: Route,
+    },
+    /// Load a truck with a camp's goods and set the camp up at `at`.
+    Found {
+        vehicle: VehicleId,
+        at: Vec2,
+    },
+    /// Make people live at another base.
+    Settle {
+        people: Vec<PersonId>,
+        base: BaseId,
+    },
+    Focus {
+        base: BaseId,
+        good: Option<Resource>,
+    },
+    Squad {
+        people: Vec<PersonId>,
+        squad: Option<u8>,
+    },
+}
+
+/// Why a command was not carried out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    Over,
+    NotYours,
+    NobodyFree,
+    TooExpensive,
+    NoRoom,
+    TooFar,
+    TooNear,
+    Unready,
+    Busy,
+    NoSeat,
+    NotATruck,
+    Nonsense,
+}
+
+impl fmt::Display for Refusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Over => "The match is over",
+            Self::NotYours => "Not yours to command",
+            Self::NobodyFree => "Nobody can do that now",
+            Self::TooExpensive => "Not enough in store",
+            Self::NoRoom => "No level, free ground there",
+            Self::TooFar => "Too far from the base",
+            Self::TooNear => "Too near another camp",
+            Self::Unready => "Not finished yet",
+            Self::Busy => "Already making a vehicle",
+            Self::NoSeat => "No free seat",
+            Self::NotATruck => "Only a truck can carry a camp",
+            Self::Nonsense => "That cannot be done",
+        })
+    }
+}
+
+impl std::error::Error for Refusal {}

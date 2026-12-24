@@ -1,0 +1,1316 @@
+//! The state of a match and how a tick changes it.
+//!
+//! [`World::apply`] is the only way to act on it from outside and [`World::tick`] the only way time
+//! passes. What people decide and do is in [`crate::work`], vehicles' errands in [`crate::drive`],
+//! fighting in [`crate::combat`].
+
+use glam::{Vec2, Vec3};
+
+use crate::building::{Base, Building, BuildingKind};
+use crate::command::{Command, Order, Refusal, Source};
+use crate::goods::{Resource, Stock};
+use crate::hash::{Chance, Hasher};
+use crate::ids::{BaseId, BuildingId, DepositId, PersonId, Target, TribeId, Unit, VehicleId};
+use crate::land::{Land, bearing, heading};
+use crate::nav::{Mover, Nav};
+use crate::people::{
+    self, CONTENT, Cause, DAY, DESPAIR, Fate, Person, Place, Profession, TRAINED, Task, Terms,
+    Training, Way,
+};
+use crate::physics::Physics;
+use crate::rival::Mind;
+use crate::vehicle::{Founding, Leg, METRES_PER_FUEL, TANK, Vehicle, VehicleKind};
+
+/// Ticks in a second, and the seconds of one.
+pub const TICKS_PER_SECOND: u32 = 20;
+pub const TICK: f32 = 1.0 / TICKS_PER_SECOND as f32;
+
+/// Ways on foot searched for in one tick.
+const SEARCHES: u32 = 16;
+/// How many people a tribe starts with.
+pub const FOUNDERS: usize = 30;
+/// Beyond this many a tribe takes nobody in.
+pub const CROWD: usize = 150;
+/// How far from its camp a base's buildings stand.
+pub const BASE_REACH: f32 = 55.0;
+/// How far people carry goods to a camp on foot.
+pub const CARRY_REACH: f32 = 80.0;
+/// How close to another camp a new one may stand.
+pub const CAMPS_APART: f32 = 80.0;
+/// What a truck takes from a camp's store to found another.
+pub const FOUNDING: Stock = Stock::new(30.0, 30.0, 0.0, 60.0);
+/// What a tribe starts with.
+pub const SUPPLIES: Stock = Stock::new(90.0, 90.0, 30.0, 130.0);
+/// Food grown for each unit of water.
+pub const FOOD_PER_WATER: f32 = 2.5;
+/// Food a farmer without skill grows in a second.
+pub const FARMING: f32 = 0.075;
+/// Water a condenser draws in a day.
+pub const CONDENSING: f32 = 15.0;
+/// Seconds between newcomers while a tribe does well.
+const NEWCOMERS: f32 = 42.0;
+
+const HUNGER: f32 = 1.0 / DAY;
+const THIRST: f32 = 1.2 / DAY;
+const FATIGUE: f32 = 1.0 / (0.9 * DAY);
+
+/// Something to gather until it is used up.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Deposit {
+    pub id: DepositId,
+    pub good: Resource,
+    pub at: Vec2,
+    pub amount: f32,
+    pub full: f32,
+    /// The number of its site in [`World::sites`]; `None` for what a wreck left.
+    pub site: Option<u32>,
+}
+
+/// A place with deposits.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Site {
+    pub at: Vec2,
+    /// The rich one between the tribes.
+    pub far: bool,
+}
+
+/// How a tribe was beaten.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Defeat {
+    /// No camp and nobody left who fights.
+    Destroyed,
+    /// Nobody left at all.
+    Deserted,
+}
+
+#[derive(Clone, Debug)]
+pub struct Tribe {
+    pub id: TribeId,
+    pub name: &'static str,
+    /// Who leads it, if the simulation does.
+    pub mind: Option<Mind>,
+    /// What its dead take off everybody's morale; time heals it.
+    pub grief: f32,
+    pub defeat: Option<Defeat>,
+    pub dead: u32,
+    pub left: u32,
+    pub kills: u32,
+    /// Seconds until the next newcomer.
+    pub newcomer: f32,
+}
+
+/// What happened in a tick, for whoever shows it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Event {
+    Shot {
+        from: Vec3,
+        to: Vec3,
+        hit: bool,
+        heavy: bool,
+    },
+    Down(PersonId),
+    Died(PersonId),
+    Left(PersonId),
+    Joined(PersonId),
+    Trained(PersonId),
+    Placed(BuildingId),
+    Finished(BuildingId),
+    Made(VehicleId),
+    Destroyed(Target),
+    Dry(DepositId),
+    Founded(BaseId),
+    Delivered(VehicleId),
+    RouteEnded(VehicleId),
+    Defeated(TribeId),
+}
+
+pub struct World {
+    pub seed: u64,
+    pub tick: u64,
+    pub land: Land,
+    pub tribes: Vec<Tribe>,
+    pub people: Vec<Person>,
+    pub vehicles: Vec<Vehicle>,
+    pub buildings: Vec<Building>,
+    pub bases: Vec<Base>,
+    pub deposits: Vec<Deposit>,
+    pub sites: Vec<Site>,
+    pub winner: Option<TribeId>,
+    pub(crate) nav: Nav,
+    /// How many ways may still be searched for on foot in this tick.
+    pub(crate) searches: u32,
+    pub(crate) physics: Physics,
+    pub(crate) chance: Chance,
+    pub(crate) events: Vec<Event>,
+}
+
+/// Takes `index`es out of the way of the borrow checker: calls `f` for all people or vehicles.
+macro_rules! each {
+    ($world:ident . $what:ident, $f:expr) => {
+        for i in 0..$world.$what.len() {
+            $f($world, i);
+        }
+    };
+}
+
+impl World {
+    /// The match of `seed`: the first tribe is the player's, the second is led by a [`Mind`].
+    #[must_use]
+    pub fn new(seed: u64) -> Self {
+        Self::on(seed, Land::generate(seed))
+    }
+
+    /// The same on another land.
+    #[must_use]
+    pub fn on(seed: u64, land: Land) -> Self {
+        let mut world = Self {
+            seed,
+            tick: 0,
+            tribes: Vec::new(),
+            people: Vec::new(),
+            vehicles: Vec::new(),
+            buildings: Vec::new(),
+            bases: Vec::new(),
+            deposits: Vec::new(),
+            sites: Vec::new(),
+            winner: None,
+            nav: Nav::new(&land),
+            searches: SEARCHES,
+            physics: Physics::new(&land),
+            chance: Chance::new(seed, 2),
+            events: Vec::new(),
+            land,
+        };
+        let places = world.land.places.clone();
+        for (i, (start, site)) in places.starts.iter().enumerate() {
+            world.add_tribe(["Lanternfolk", "Rustmarch"][i % 2], *start);
+            world.add_site(*site, false, Stock::new(230.0, 0.0, 60.0, 240.0));
+        }
+        world.add_site(
+            places.far_site,
+            true,
+            Stock::new(500.0, 160.0, 480.0, 1360.0),
+        );
+        world.tribes[1].mind = Some(Mind::rival());
+        world.events.clear();
+        world
+    }
+
+    fn add_tribe(&mut self, name: &'static str, at: Vec2) {
+        let id = TribeId(self.tribes.len() as u32);
+        self.tribes.push(Tribe {
+            id,
+            name,
+            mind: None,
+            grief: 0.0,
+            defeat: None,
+            dead: 0,
+            left: 0,
+            kills: 0,
+            newcomer: NEWCOMERS,
+        });
+        let base = self.add_base(id, at, SUPPLIES);
+        for i in 0..FOUNDERS {
+            let around = heading(i as f32 * 2.4) * (8.0 + (i as f32 * 0.35));
+            let mut morale = self.chance.between(0.6, 0.8);
+            morale = morale.min(CONTENT);
+            let person = self.add_person(id, base, at + around);
+            self.people[person.index()].morale = morale;
+        }
+        // Behind the camp, seen from the enemy.
+        let out = at.normalize_or(Vec2::X);
+        for (i, kind) in [VehicleKind::Truck, VehicleKind::Buggy]
+            .into_iter()
+            .enumerate()
+        {
+            let aside = out.perp() * (i as f32 * 8.0 - 4.0);
+            self.add_vehicle(id, base, kind, at + out * 16.0 + aside, bearing(-out));
+        }
+    }
+
+    fn add_site(&mut self, at: Vec2, far: bool, stock: Stock) {
+        let site = self.sites.len() as u32;
+        self.sites.push(Site { at, far });
+        // Each good in piles of its own around the middle.
+        let mut piles = Vec::new();
+        for good in Resource::ALL {
+            let amount = stock[good];
+            let count = (amount / 170.0).ceil() as usize;
+            piles.extend((0..count).map(|_| (good, amount / count as f32)));
+        }
+        let count = piles.len() as f32;
+        for (i, (good, amount)) in piles.into_iter().enumerate() {
+            let radius = if far { 13.0 } else { 9.0 };
+            let place = at + heading(i as f32 * std::f32::consts::TAU / count) * radius;
+            self.add_deposit(good, place, amount, Some(site));
+        }
+    }
+
+    pub(crate) fn add_deposit(&mut self, good: Resource, at: Vec2, amount: f32, site: Option<u32>) {
+        self.deposits.push(Deposit {
+            id: DepositId(self.deposits.len() as u32),
+            good,
+            at,
+            amount,
+            full: amount,
+            site,
+        });
+    }
+
+    /// A finished camp at `at` with `stock`.
+    pub(crate) fn add_base(&mut self, tribe: TribeId, at: Vec2, stock: Stock) -> BaseId {
+        let id = BaseId(self.bases.len() as u32);
+        // Its long side towards the middle of the land.
+        let yaw = bearing(at) + std::f32::consts::FRAC_PI_2;
+        let camp = self.add_building(tribe, id, BuildingKind::Camp, at, yaw);
+        self.buildings[camp.index()].built = 1.0;
+        self.buildings[camp.index()].health = BuildingKind::Camp.spec().toughness;
+        self.bases.push(Base {
+            id,
+            tribe,
+            at,
+            camp,
+            stock,
+            focus: None,
+            lost: false,
+        });
+        id
+    }
+
+    fn add_building(
+        &mut self,
+        tribe: TribeId,
+        base: BaseId,
+        kind: BuildingKind,
+        at: Vec2,
+        yaw: f32,
+    ) -> BuildingId {
+        let id = BuildingId(self.buildings.len() as u32);
+        let building = Building {
+            id,
+            kind,
+            tribe,
+            base,
+            at,
+            yaw,
+            health: kind.spec().toughness * 0.1,
+            built: 0.0,
+            making: None,
+            gone: false,
+        };
+        self.nav.block(&building.footprint());
+        self.physics
+            .add_building(id.0, self.land.above(at, 0.0), kind.spec().half, yaw);
+        self.buildings.push(building);
+        id
+    }
+
+    pub(crate) fn add_person(&mut self, tribe: TribeId, base: BaseId, at: Vec2) -> PersonId {
+        let id = PersonId(self.people.len() as u32);
+        let at = self.nav.open_near(at, Mover::Foot).unwrap_or(at);
+        let feet = self.land.above(at, 0.05);
+        self.people.push(Person {
+            id,
+            tribe,
+            base,
+            name: people::name(&mut self.chance),
+            profession: Profession::Hand,
+            skill: 0.0,
+            training: None,
+            hunger: self.chance.between(0.0, 0.35),
+            thirst: self.chance.between(0.0, 0.35),
+            fatigue: self.chance.between(0.0, 0.6),
+            health: 100.0,
+            morale: 0.7,
+            sick: false,
+            bedded: true,
+            regret: 0.0,
+            despair: 0.0,
+            fate: Fate::Here,
+            down: None,
+            at: feet,
+            velocity: Vec2::ZERO,
+            facing: 0.0,
+            place: Place::Outside,
+            task: Task::Idle,
+            lack: None,
+            order: None,
+            squad: None,
+            load: None,
+            rations: 0.0,
+            way: Way::default(),
+            aim: None,
+            reload: 0.0,
+            shaken: 0.0,
+        });
+        self.physics.add(Unit::Person(id), feet);
+        id
+    }
+
+    /// Adds somebody who owes nothing to the rules, for measurements and tests.
+    pub fn recruit(&mut self, tribe: TribeId, base: BaseId, at: Vec2) -> PersonId {
+        self.add_person(tribe, base, at)
+    }
+
+    pub(crate) fn add_vehicle(
+        &mut self,
+        tribe: TribeId,
+        base: BaseId,
+        kind: VehicleKind,
+        at: Vec2,
+        heading: f32,
+    ) -> VehicleId {
+        let id = VehicleId(self.vehicles.len() as u32);
+        let at = self.nav.open_near(at, Mover::Wheels).unwrap_or(at);
+        let feet = self.land.above(at, 0.05);
+        self.vehicles.push(Vehicle {
+            id,
+            tribe,
+            base,
+            kind,
+            health: kind.build().toughness,
+            fuel: TANK * 0.6,
+            cargo: Stock::default(),
+            driver: None,
+            riders: Vec::new(),
+            at: feet,
+            heading,
+            speed: 0.0,
+            order: None,
+            route: None,
+            founding: None,
+            halt: None,
+            delivered: 0.0,
+            way: Way::default(),
+            backing: 0.0,
+            aim: None,
+            reload: 0.0,
+            gone: false,
+        });
+        self.physics.add(Unit::Vehicle(id), feet);
+        id
+    }
+
+    // What the rules and their readers ask.
+
+    /// Seconds played.
+    #[must_use]
+    pub fn seconds(&self) -> f32 {
+        self.tick as f32 * TICK
+    }
+
+    #[must_use]
+    pub fn is_over(&self) -> bool {
+        self.winner.is_some()
+    }
+
+    /// The people of `tribe` who are still with it.
+    pub fn folk(&self, tribe: TribeId) -> impl Iterator<Item = &Person> {
+        self.people
+            .iter()
+            .filter(move |p| p.tribe == tribe && p.is_here())
+    }
+
+    /// The people who live at `base`.
+    pub fn residents(&self, base: BaseId) -> impl Iterator<Item = &Person> {
+        self.people
+            .iter()
+            .filter(move |p| p.base == base && p.is_here())
+    }
+
+    /// The standing buildings of `base`.
+    pub fn buildings_of(&self, base: BaseId) -> impl Iterator<Item = &Building> {
+        self.buildings
+            .iter()
+            .filter(move |b| b.base == base && !b.gone)
+    }
+
+    /// The bases `tribe` still has.
+    pub fn bases_of(&self, tribe: TribeId) -> impl Iterator<Item = &Base> {
+        self.bases
+            .iter()
+            .filter(move |b| b.tribe == tribe && !b.lost)
+    }
+
+    /// The vehicles `tribe` still has.
+    pub fn vehicles_of(&self, tribe: TribeId) -> impl Iterator<Item = &Vehicle> {
+        self.vehicles
+            .iter()
+            .filter(move |v| v.tribe == tribe && !v.gone)
+    }
+
+    /// How much of every resource `base` can keep.
+    #[must_use]
+    pub fn capacity(&self, base: BaseId) -> f32 {
+        self.buildings_of(base)
+            .filter(|b| b.is_ready())
+            .map(|b| b.kind.spec().store)
+            .sum()
+    }
+
+    #[must_use]
+    pub fn beds(&self, base: BaseId) -> usize {
+        self.buildings_of(base)
+            .filter(|b| b.is_ready())
+            .map(|b| b.kind.spec().beds)
+            .sum()
+    }
+
+    /// Who works in or is on the way to a place of `building`.
+    pub fn staff(&self, building: BuildingId) -> impl Iterator<Item = &Person> {
+        self.people.iter().filter(move |p| {
+            p.is_up() && matches!(p.task, Task::Work { building: at, .. } if at == building)
+        })
+    }
+
+    /// What `unit` is on the map, if it is still there.
+    #[must_use]
+    pub fn unit_spot(&self, unit: Unit) -> Option<Vec2> {
+        match unit {
+            Unit::Person(id) => {
+                let person = self.people.get(id.index())?;
+                person.is_here().then(|| person.spot())
+            }
+            Unit::Vehicle(id) => {
+                let vehicle = self.vehicles.get(id.index())?;
+                (!vehicle.gone).then(|| vehicle.spot())
+            }
+        }
+    }
+
+    #[must_use]
+    pub fn unit_tribe(&self, unit: Unit) -> Option<TribeId> {
+        match unit {
+            Unit::Person(id) => self.people.get(id.index()).map(|p| p.tribe),
+            Unit::Vehicle(id) => self.vehicles.get(id.index()).map(|v| v.tribe),
+        }
+    }
+
+    /// The good `base` is shortest of among those `offered`: the emptiest against what it uses.
+    #[must_use]
+    pub fn shortest(&self, base: BaseId, offered: impl Fn(Resource) -> bool) -> Option<Resource> {
+        let base = &self.bases[base.index()];
+        let capacity = self.capacity(base.id);
+        let people = self.residents(base.id).count() as f32;
+        let wanted = |good: Resource| match good {
+            Resource::Water => people * 3.0 + 10.0,
+            Resource::Food => people * 2.5 + 10.0,
+            Resource::Fuel => 45.0,
+            Resource::Scrap => 110.0,
+        };
+        Resource::ALL
+            .into_iter()
+            .filter(|good| offered(*good) && base.stock[*good] < capacity - 1.0)
+            .min_by(|a, b| {
+                let share = |good: Resource| base.stock[good] / wanted(good);
+                share(*a).total_cmp(&share(*b))
+            })
+    }
+
+    /// What training `person` for `to` costs now.
+    #[must_use]
+    pub fn terms(&self, person: PersonId, to: Profession) -> Terms {
+        let person = &self.people[person.index()];
+        people::terms(person.profession, person.skill, to)
+    }
+
+    /// Whether `kind` fits at `at` beside `base`.
+    ///
+    /// # Errors
+    ///
+    /// Why it does not.
+    pub fn check_place(&self, base: BaseId, kind: BuildingKind, at: Vec2) -> Result<(), Refusal> {
+        let base = self.bases.get(base.index()).ok_or(Refusal::Nonsense)?;
+        if at.distance(base.at) > BASE_REACH {
+            return Err(Refusal::TooFar);
+        }
+        self.check_ground(kind, at)
+    }
+
+    fn check_ground(&self, kind: BuildingKind, at: Vec2) -> Result<(), Refusal> {
+        let half = kind.spec().half;
+        let reach = Vec2::new(half.x, half.z).length();
+        let level = self.land.slope(at, reach) < 0.16 && self.land.slope(at, reach * 0.5) < 0.2;
+        // Vehicles pass between buildings, and every camp keeps a yard.
+        let yard = |b: &Building| {
+            if BuildingKind::Camp == b.kind || kind == BuildingKind::Camp {
+                6.5
+            } else {
+                3.4
+            }
+        };
+        let parked = |v: &Vehicle| !v.gone && v.spot().distance(at) < reach + 2.0;
+        let founder = kind == BuildingKind::Camp;
+        let free = Land::contains(at, 22.0)
+            && (founder || !self.vehicles.iter().any(parked))
+            && self
+                .buildings
+                .iter()
+                .filter(|b| !b.gone)
+                .all(|b| b.footprint().gap(at) > reach + yard(b))
+            && self
+                .land
+                .obstacles
+                .iter()
+                .all(|o| o.at.distance(at) > o.reach() + reach + 1.0)
+            && self
+                .deposits
+                .iter()
+                .all(|d| d.amount <= 0.0 || d.at.distance(at) > reach + 4.0);
+        (level && free).then_some(()).ok_or(Refusal::NoRoom)
+    }
+
+    /// Whether `tribe` may set a camp up at `at`.
+    ///
+    /// # Errors
+    ///
+    /// Why not.
+    pub fn check_founding(&self, at: Vec2) -> Result<(), Refusal> {
+        let near = |base: &Base| !base.lost && base.at.distance(at) < CAMPS_APART;
+        if self.bases.iter().any(near) {
+            return Err(Refusal::TooNear);
+        }
+        self.check_ground(BuildingKind::Camp, at)
+    }
+
+    /// The place nearest to `about` where `kind` fits beside `base`.
+    #[must_use]
+    pub fn find_place(&self, base: BaseId, kind: BuildingKind, about: Vec2) -> Option<Vec2> {
+        spiral(about, 2.5, 420).find(|at| self.check_place(base, kind, *at).is_ok())
+    }
+
+    /// The place nearest to `about` for a new camp.
+    #[must_use]
+    pub fn find_founding(&self, about: Vec2) -> Option<Vec2> {
+        spiral(about, 2.5, 260).find(|at| self.check_founding(*at).is_ok())
+    }
+
+    // Commands.
+
+    /// Carries `command` out for `tribe`.
+    ///
+    /// # Errors
+    ///
+    /// Why it is refused; then nothing changed.
+    pub fn apply(&mut self, tribe: TribeId, command: &Command) -> Result<(), Refusal> {
+        if self.is_over() || self.tribes[tribe.index()].defeat.is_some() {
+            return Err(Refusal::Over);
+        }
+        let finite = |at: Vec2| {
+            (at.is_finite() && Land::contains(at, 0.0))
+                .then_some(at)
+                .ok_or(Refusal::Nonsense)
+        };
+        match command {
+            Command::Train { people, to } => self.train(tribe, people, *to),
+            Command::Build {
+                base,
+                kind,
+                at,
+                yaw,
+            } => {
+                self.own_base(tribe, *base)?;
+                if *kind == BuildingKind::Camp || !yaw.is_finite() {
+                    return Err(Refusal::Nonsense);
+                }
+                self.check_place(*base, *kind, finite(*at)?)?;
+                let stock = &mut self.bases[base.index()].stock;
+                if stock[Resource::Scrap] < kind.spec().scrap {
+                    return Err(Refusal::TooExpensive);
+                }
+                stock[Resource::Scrap] -= kind.spec().scrap;
+                let id = self.add_building(tribe, *base, *kind, *at, *yaw);
+                self.events.push(Event::Placed(id));
+                Ok(())
+            }
+            Command::Demolish { building } => {
+                let found = self
+                    .buildings
+                    .get(building.index())
+                    .filter(|b| b.tribe == tribe && !b.gone && b.kind != BuildingKind::Camp)
+                    .ok_or(Refusal::NotYours)?;
+                let (base, scrap) = (found.base, found.kind.spec().scrap / 2.0);
+                self.wreck_building(building.index());
+                self.store(base, Resource::Scrap, scrap);
+                Ok(())
+            }
+            Command::Make { workshop, kind } => {
+                let found = self
+                    .buildings
+                    .get(workshop.index())
+                    .filter(|b| b.tribe == tribe && b.kind == BuildingKind::Workshop)
+                    .ok_or(Refusal::NotYours)?;
+                if !found.is_ready() {
+                    return Err(Refusal::Unready);
+                }
+                if found.making.is_some() {
+                    return Err(Refusal::Busy);
+                }
+                let build = kind.build();
+                let cost = Stock::new(0.0, 0.0, build.fuel, build.scrap);
+                let stock = &mut self.bases[found.base.index()].stock;
+                if !stock.covers(&cost) {
+                    return Err(Refusal::TooExpensive);
+                }
+                stock.subtract(&cost);
+                self.buildings[workshop.index()].making = Some((*kind, 0.0));
+                Ok(())
+            }
+            Command::Order { units, order } => self.order(tribe, units, *order),
+            Command::Release { units } => {
+                for unit in self.own_units(tribe, units)? {
+                    self.release(unit);
+                }
+                Ok(())
+            }
+            Command::Board { people, vehicle } => {
+                let found = self.own_vehicle(tribe, *vehicle)?;
+                let taken = self
+                    .people
+                    .iter()
+                    .filter(|p| {
+                        p.is_up()
+                            && p.order == Some(Order::Man { vehicle: *vehicle })
+                            && !people.contains(&p.id)
+                    })
+                    .count();
+                let mut free = found.kind.build().seats.saturating_sub(taken);
+                let units: Vec<Unit> = people.iter().map(|id| Unit::Person(*id)).collect();
+                let units = self.own_units(tribe, &units)?;
+                if free == 0 {
+                    return Err(Refusal::NoSeat);
+                }
+                for unit in units {
+                    let Unit::Person(id) = unit else { continue };
+                    let is_driver = self.vehicles[vehicle.index()].driver == Some(id);
+                    if free > 0 && !is_driver {
+                        self.people[id.index()].order = Some(Order::Man { vehicle: *vehicle });
+                        free -= 1;
+                    }
+                }
+                Ok(())
+            }
+            Command::Unload { vehicle } => {
+                self.own_vehicle(tribe, *vehicle)?;
+                let aboard = Order::Man { vehicle: *vehicle };
+                for i in 0..self.people.len() {
+                    if self.people[i].order == Some(aboard) {
+                        self.people[i].order = Some(Order::Hold);
+                        self.get_out(i);
+                    }
+                }
+                Ok(())
+            }
+            Command::Haul { vehicle, route } => {
+                self.own_vehicle(tribe, *vehicle)?;
+                self.own_base(tribe, route.to)?;
+                match route.from {
+                    Source::Site(site) if (site as usize) < self.sites.len() => {}
+                    Source::Base(from) if from != route.to => {
+                        self.own_base(tribe, from)?;
+                    }
+                    _ => return Err(Refusal::Nonsense),
+                }
+                self.release(Unit::Vehicle(*vehicle));
+                let vehicle = &mut self.vehicles[vehicle.index()];
+                vehicle.route = Some((*route, Leg::Fetch));
+                Ok(())
+            }
+            Command::Found { vehicle, at } => {
+                let found = self.own_vehicle(tribe, *vehicle)?;
+                if found.kind != VehicleKind::Truck {
+                    return Err(Refusal::NotATruck);
+                }
+                self.check_founding(finite(*at)?)?;
+                self.release(Unit::Vehicle(*vehicle));
+                self.vehicles[vehicle.index()].founding = Some(Founding {
+                    at: *at,
+                    loaded: false,
+                    unpacked: 0.0,
+                });
+                Ok(())
+            }
+            Command::Settle { people, base } => {
+                self.own_base(tribe, *base)?;
+                let units: Vec<Unit> = people.iter().map(|id| Unit::Person(*id)).collect();
+                for unit in self.own_units(tribe, &units)? {
+                    let Unit::Person(id) = unit else { continue };
+                    self.get_out(id.index());
+                    let person = &mut self.people[id.index()];
+                    person.base = *base;
+                    person.order = None;
+                    person.task = Task::Idle;
+                    person.way.clear();
+                }
+                Ok(())
+            }
+            Command::Focus { base, good } => {
+                self.own_base(tribe, *base)?;
+                self.bases[base.index()].focus = *good;
+                Ok(())
+            }
+            Command::Squad { people, squad } => {
+                let units: Vec<Unit> = people.iter().map(|id| Unit::Person(*id)).collect();
+                for unit in self.own_units(tribe, &units)? {
+                    if let Unit::Person(id) = unit {
+                        self.people[id.index()].squad = *squad;
+                    }
+                }
+                Ok(())
+            }
+        }
+    }
+
+    fn own_base(&self, tribe: TribeId, base: BaseId) -> Result<(), Refusal> {
+        self.bases
+            .get(base.index())
+            .filter(|b| b.tribe == tribe && !b.lost)
+            .map(|_| ())
+            .ok_or(Refusal::NotYours)
+    }
+
+    fn own_vehicle(&self, tribe: TribeId, vehicle: VehicleId) -> Result<&Vehicle, Refusal> {
+        self.vehicles
+            .get(vehicle.index())
+            .filter(|v| v.tribe == tribe && !v.gone)
+            .ok_or(Refusal::NotYours)
+    }
+
+    /// Those of `units` that belong to `tribe` and can act, each once.
+    fn own_units(&self, tribe: TribeId, units: &[Unit]) -> Result<Vec<Unit>, Refusal> {
+        let mut own: Vec<Unit> = units
+            .iter()
+            .copied()
+            .filter(|unit| match unit {
+                Unit::Person(id) => self
+                    .people
+                    .get(id.index())
+                    .is_some_and(|p| p.tribe == tribe && p.is_up() && p.task != Task::Leave),
+                Unit::Vehicle(id) => self.own_vehicle(tribe, *id).is_ok(),
+            })
+            .collect();
+        own.sort_unstable();
+        own.dedup();
+        (!own.is_empty()).then_some(own).ok_or(Refusal::NobodyFree)
+    }
+
+    fn train(
+        &mut self,
+        tribe: TribeId,
+        people: &[PersonId],
+        to: Profession,
+    ) -> Result<(), Refusal> {
+        if to == Profession::Hand {
+            return Err(Refusal::Nonsense);
+        }
+        let units: Vec<Unit> = people.iter().map(|id| Unit::Person(*id)).collect();
+        let mut trained = 0;
+        let mut poor = false;
+        for unit in self.own_units(tribe, &units)? {
+            let Unit::Person(id) = unit else { continue };
+            let person = &self.people[id.index()];
+            if person.training.is_some() || person.profession == to {
+                continue;
+            }
+            let terms = self.terms(id, to);
+            let stock = &mut self.bases[person.base.index()].stock;
+            if stock[Resource::Scrap] < terms.scrap {
+                poor = true;
+                continue;
+            }
+            stock[Resource::Scrap] -= terms.scrap;
+            self.get_out(id.index());
+            let person = &mut self.people[id.index()];
+            if person.profession != Profession::Hand {
+                // The old trade is over the day the new one begins.
+                person.regret = 0.18;
+                person.profession = Profession::Hand;
+                person.skill = 0.0;
+            }
+            person.training = Some(Training {
+                to,
+                seconds: terms.seconds,
+                left: terms.seconds,
+            });
+            person.order = None;
+            person.task = Task::Idle;
+            trained += 1;
+        }
+        match (trained, poor) {
+            (0, true) => Err(Refusal::TooExpensive),
+            (0, false) => Err(Refusal::NobodyFree),
+            _ => Ok(()),
+        }
+    }
+
+    fn order(&mut self, tribe: TribeId, units: &[Unit], order: Order) -> Result<(), Refusal> {
+        let own = self.own_units(tribe, units)?;
+        match order {
+            Order::Go { to, .. } if !(to.is_finite() && Land::contains(to, 0.0)) => {
+                return Err(Refusal::Nonsense);
+            }
+            Order::Attack { target } if self.target_tribe(target) == Some(tribe) => {
+                return Err(Refusal::Nonsense);
+            }
+            Order::Man { .. } => return Err(Refusal::Nonsense),
+            _ => {}
+        }
+        // A group keeps apart where it goes: rings of people, wider ones of vehicles outside.
+        let (mut placed, mut wide) = (0, 0);
+        for unit in own {
+            // Who rides goes where the vehicle does.
+            if let Unit::Person(id) = unit
+                && matches!(self.people[id.index()].place, Place::Aboard(_))
+            {
+                continue;
+            }
+            let mut given = order;
+            match (&mut given, unit) {
+                (Order::Go { to, .. }, Unit::Person(_)) => {
+                    *to = self.formation(*to, placed, 1.9, Mover::Foot);
+                    placed += 1;
+                }
+                (Order::Go { to, .. }, Unit::Vehicle(_)) => {
+                    *to = self.formation(*to, wide, 6.5, Mover::Wheels);
+                    wide += 1;
+                }
+                (Order::Escort { unit: other }, _) if *other == unit => continue,
+                _ => {}
+            }
+            match unit {
+                Unit::Person(id) => {
+                    self.get_out(id.index());
+                    let person = &mut self.people[id.index()];
+                    person.order = Some(given);
+                    person.task = Task::March;
+                    person.aim = None;
+                    person.way.clear();
+                }
+                Unit::Vehicle(id) => {
+                    self.unpack(id.index());
+                    let vehicle = &mut self.vehicles[id.index()];
+                    vehicle.order = Some(given);
+                    vehicle.route = None;
+                    vehicle.aim = None;
+                    vehicle.way.clear();
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn formation(&self, to: Vec2, index: usize, apart: f32, mover: Mover) -> Vec2 {
+        let at = spiral(to, apart, index + 1).last().unwrap_or(to);
+        self.nav.open_near(at, mover).unwrap_or(to)
+    }
+
+    fn release(&mut self, unit: Unit) {
+        match unit {
+            Unit::Person(id) => {
+                self.get_out(id.index());
+                let person = &mut self.people[id.index()];
+                person.order = None;
+                person.aim = None;
+                person.task = Task::Idle;
+                person.way.clear();
+            }
+            Unit::Vehicle(id) => {
+                self.unpack(id.index());
+                let vehicle = &mut self.vehicles[id.index()];
+                vehicle.order = None;
+                vehicle.route = None;
+                vehicle.way.clear();
+            }
+        }
+    }
+
+    /// Puts `amount` of `good` into `base`'s store; what does not fit is lost.
+    pub(crate) fn store(&mut self, base: BaseId, good: Resource, amount: f32) {
+        let capacity = self.capacity(base);
+        let stock = &mut self.bases[base.index()].stock;
+        stock[good] = (stock[good] + amount).min(capacity.max(stock[good]));
+    }
+
+    // Time.
+
+    /// Takes what happened since the last call.
+    pub fn take_events(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.events)
+    }
+
+    /// Plays one tick.
+    pub fn tick(&mut self) {
+        if self.is_over() {
+            return;
+        }
+        self.tick += 1;
+        self.searches = SEARCHES;
+        self.lead();
+        each!(self.people, Self::live);
+        each!(self.people, |world: &mut Self, i: usize| {
+            if (world.tick + i as u64).is_multiple_of(8) {
+                world.decide(i);
+            }
+            world.act(i);
+        });
+        each!(self.vehicles, Self::run_vehicle);
+        self.fight();
+        self.shift();
+        self.run_buildings();
+        self.settle_tribes();
+    }
+
+    /// Lets the minds of the tribes give their commands.
+    fn lead(&mut self) {
+        for i in 0..self.tribes.len() {
+            if !(self.tick + 13 * i as u64).is_multiple_of(crate::rival::THINKS_EVERY)
+                || self.tribes[i].defeat.is_some()
+            {
+                continue;
+            }
+            if let Some(mut mind) = self.tribes[i].mind.take() {
+                let tribe = self.tribes[i].id;
+                for command in mind.think(self, tribe) {
+                    // A refusal is an answer like any other: it thinks again later.
+                    let _ = self.apply(tribe, &command);
+                }
+                self.tribes[i].mind = Some(mind);
+            }
+        }
+    }
+
+    /// What a tick does to a body and its mood.
+    fn live(&mut self, i: usize) {
+        let person = &self.people[i];
+        if !person.is_here() {
+            return;
+        }
+        if let Some(left) = person.down {
+            if left <= TICK {
+                self.die(i, Cause::Wounds);
+            } else {
+                self.people[i].down = Some(left - TICK);
+            }
+            return;
+        }
+        let grief = self.tribes[person.tribe.index()].grief;
+        let resting = person.is_resting();
+        let treated = match person.place {
+            Place::Inside(building) => {
+                self.buildings[building.index()].kind == BuildingKind::Infirmary
+                    && self.staff(building).any(|p| p.velocity == Vec2::ZERO)
+            }
+            _ => false,
+        };
+        // Falling ill comes from want and dirt; asked twice a second.
+        let falls_ill = (self.tick + i as u64).is_multiple_of(10) && {
+            let person = &self.people[i];
+            let risk = [
+                (person.hunger > 0.95, 0.35),
+                (person.thirst > 0.95, 0.35),
+                (person.is_wounded(), 0.25),
+                (!person.bedded, 0.12),
+            ]
+            .iter()
+            .filter_map(|(bad, risk)| bad.then_some(risk))
+            .sum::<f32>();
+            risk > 0.0 && !person.sick && self.chance.unit() < risk * 10.0 * TICK / DAY
+        };
+        let person = &mut self.people[i];
+        person.sick |= falls_ill;
+        person.reload = (person.reload - TICK).max(0.0);
+        person.shaken = (person.shaken - TICK).max(0.0);
+        person.hunger = (person.hunger + HUNGER * TICK).min(1.4);
+        person.thirst = (person.thirst + THIRST * TICK).min(1.4);
+        // On the road they live on what they carry.
+        if person.rations > 0.0 && person.hunger.max(person.thirst) > 0.75 {
+            let share = person.rations.min(0.7);
+            person.rations -= share;
+            person.hunger = (person.hunger - share).max(0.0);
+            person.thirst = (person.thirst - share).max(0.0);
+        }
+        let aboard = matches!(person.place, Place::Aboard(_));
+        if !resting {
+            person.fatigue =
+                (person.fatigue + FATIGUE * TICK * if aboard { 0.6 } else { 1.0 }).min(1.3);
+        }
+        person.regret = (person.regret - 0.18 * TICK / (4.0 * DAY)).max(0.0);
+        let mut change = 0.0;
+        if person.hunger >= 1.0 {
+            change -= 34.0;
+        }
+        if person.thirst >= 1.0 {
+            change -= 60.0;
+        }
+        if person.sick {
+            change -= if treated { 0.0 } else { 14.0 };
+        }
+        if change == 0.0 {
+            // Wounds do not close on the march.
+            change = match (treated, resting, person.is_wounded()) {
+                (true, ..) => 260.0,
+                (false, true, _) => 60.0,
+                (false, false, false) => 25.0,
+                (false, false, true) => 0.0,
+            };
+        }
+        if treated && person.sick && person.health > 60.0 {
+            person.sick = false;
+        }
+        person.health = (person.health + change * TICK / DAY).min(100.0);
+        // Most illness passes with rest.
+        if person.sick && resting && person.health > 90.0 {
+            person.sick = false;
+        }
+        let outlook = person.outlook(grief);
+        let pace = 0.9 * TICK / DAY;
+        person.morale += (outlook - person.morale).clamp(-pace, pace);
+        if person.morale < DESPAIR {
+            person.despair += TICK;
+        } else {
+            person.despair = (person.despair - TICK).max(0.0);
+        }
+        if person.health <= 0.0 {
+            let cause = if person.thirst >= 1.0 {
+                Cause::Thirst
+            } else if person.hunger >= 1.0 {
+                Cause::Hunger
+            } else {
+                Cause::Sickness
+            };
+            self.die(i, cause);
+        } else if self.people[i].sick && self.people[i].health < 25.0 && change < 0.0 {
+            // An illness alone rarely kills who is looked after.
+            let person = &mut self.people[i];
+            if person.hunger < 1.0 && person.thirst < 1.0 && resting {
+                person.sick = false;
+            }
+        }
+    }
+
+    pub(crate) fn die(&mut self, i: usize, cause: Cause) {
+        self.get_out(i);
+        let person = &mut self.people[i];
+        person.fate = Fate::Dead(cause);
+        person.velocity = Vec2::ZERO;
+        person.order = None;
+        let (id, tribe) = (person.id, person.tribe);
+        self.physics.remove(Unit::Person(id));
+        let tribe = &mut self.tribes[tribe.index()];
+        tribe.dead += 1;
+        tribe.grief = (tribe.grief + 0.025).min(0.2);
+        self.events.push(Event::Died(id));
+    }
+
+    pub(crate) fn leave(&mut self, i: usize) {
+        self.get_out(i);
+        let person = &mut self.people[i];
+        person.fate = Fate::Left;
+        person.velocity = Vec2::ZERO;
+        let (id, tribe) = (person.id, person.tribe);
+        self.physics.remove(Unit::Person(id));
+        self.tribes[tribe.index()].left += 1;
+        self.events.push(Event::Left(id));
+    }
+
+    /// Moves everybody outside and every vehicle through the physics world.
+    fn shift(&mut self) {
+        self.make_way();
+        let mut wants: Vec<(Unit, Vec2)> = Vec::with_capacity(self.people.len());
+        for person in &self.people {
+            if person.is_here() && person.is_outside() {
+                wants.push((Unit::Person(person.id), person.velocity * TICK));
+            }
+        }
+        for vehicle in self.vehicles.iter().filter(|v| !v.gone) {
+            wants.push((Unit::Vehicle(vehicle.id), vehicle.stride(TICK)));
+        }
+        let (people, vehicles) = (&mut self.people, &mut self.vehicles);
+        self.physics.shift(&wants, |unit, feet| match unit {
+            Unit::Person(id) => {
+                let person = &mut people[id.index()];
+                let wanted = person.velocity;
+                let got = (Vec2::new(feet.x, feet.z) - person.spot()) / TICK;
+                person.at = feet;
+                if wanted != Vec2::ZERO {
+                    person.facing = bearing(wanted);
+                    let ahead = got.dot(wanted) / wanted.length_squared();
+                    if ahead < 0.25 {
+                        person.way.stuck += TICK;
+                    } else {
+                        person.way.stuck = (person.way.stuck - TICK).max(0.0);
+                    }
+                }
+            }
+            Unit::Vehicle(id) => {
+                let vehicle = &mut vehicles[id.index()];
+                let got = Vec2::new(feet.x, feet.z) - vehicle.spot();
+                vehicle.at = feet;
+                vehicle.fuel = (vehicle.fuel - got.length() / METRES_PER_FUEL).max(0.0);
+                let along = got.dot(heading(vehicle.heading)) / TICK;
+                if vehicle.speed.abs() > 1.0 && along * vehicle.speed.signum() < 0.3 {
+                    vehicle.way.stuck += TICK;
+                    vehicle.speed *= 0.8;
+                } else {
+                    vehicle.way.stuck = (vehicle.way.stuck - TICK).max(0.0);
+                }
+            }
+        });
+    }
+
+    fn run_buildings(&mut self) {
+        for i in 0..self.buildings.len() {
+            let building = &self.buildings[i];
+            if building.is_ready() && building.kind == BuildingKind::Condenser {
+                let base = building.base;
+                if !self.bases[base.index()].lost {
+                    self.store(base, Resource::Water, CONDENSING * TICK / DAY);
+                }
+            }
+            if let Some((kind, done)) = self.buildings[i].making
+                && done >= 1.0
+            {
+                let building = &mut self.buildings[i];
+                building.making = None;
+                let (tribe, base, at, yaw) = (
+                    building.tribe,
+                    building.base,
+                    building.spot(1),
+                    building.yaw,
+                );
+                let out = at + (at - building.at).normalize_or(Vec2::Y) * 3.0;
+                let id = self.add_vehicle(tribe, base, kind, out, yaw);
+                self.events.push(Event::Made(id));
+            }
+        }
+    }
+
+    /// Newcomers, grief and defeat.
+    fn settle_tribes(&mut self) {
+        for t in 0..self.tribes.len() {
+            let tribe = &mut self.tribes[t];
+            tribe.grief = (tribe.grief - 0.12 * TICK / DAY).max(0.0);
+            if tribe.defeat.is_some() {
+                continue;
+            }
+            let id = tribe.id;
+            if !(self.tick + t as u64).is_multiple_of(u64::from(TICKS_PER_SECOND)) {
+                continue;
+            }
+            if let Some(base) = self.welcoming(id) {
+                self.tribes[t].newcomer -= 1.0;
+                if self.tribes[t].newcomer <= 0.0 {
+                    self.tribes[t].newcomer = NEWCOMERS;
+                    let at = self.bases[base.index()].at;
+                    let from = at + at.normalize_or(Vec2::X) * 34.0;
+                    let id = self.add_person(id, base, from);
+                    self.events.push(Event::Joined(id));
+                }
+            }
+            let camps = self.bases_of(id).count();
+            let people = self.folk(id).count();
+            let fighters = self
+                .folk(id)
+                .filter(|p| p.is_soldier() && p.down.is_none())
+                .count();
+            let defeat = if people == 0 {
+                Some(Defeat::Deserted)
+            } else if camps == 0 && fighters == 0 {
+                Some(Defeat::Destroyed)
+            } else {
+                None
+            };
+            if defeat.is_some() {
+                self.tribes[t].defeat = defeat;
+                self.events.push(Event::Defeated(id));
+            }
+        }
+        let mut standing = self.tribes.iter().filter(|t| t.defeat.is_none());
+        if let (Some(last), None) = (standing.next(), standing.next()) {
+            self.winner = Some(last.id);
+        }
+    }
+
+    /// The base of `tribe` that newcomers would join now: one with supplies, free beds and people
+    /// who speak well of it.
+    #[must_use]
+    pub fn welcoming(&self, tribe: TribeId) -> Option<BaseId> {
+        let people = self.folk(tribe).count();
+        if people == 0 || people >= CROWD {
+            return None;
+        }
+        let morale = self.folk(tribe).map(|p| p.morale).sum::<f32>() / people as f32;
+        if morale < 0.55 {
+            return None;
+        }
+        self.bases_of(tribe)
+            .find(|base| {
+                let here = self.residents(base.id).count();
+                here < self.beds(base.id)
+                    && base.stock[Resource::Food] > here as f32 * 0.8
+                    && base.stock[Resource::Water] > here as f32 * 0.8
+            })
+            .map(|base| base.id)
+    }
+
+    /// Hashes everything that decides what happens next.
+    #[must_use]
+    pub fn hash(&self) -> u64 {
+        let mut h = Hasher::default();
+        h.word(self.tick);
+        h.word(self.chance.drawn());
+        for p in &self.people {
+            h.word(p.profession as u64 | (u64::from(p.is_here()) << 8) | (u64::from(p.sick) << 9));
+            h.word(u64::from(p.base.0));
+            for value in [
+                p.skill, p.hunger, p.thirst, p.fatigue, p.health, p.morale, p.at.x, p.at.y, p.at.z,
+            ] {
+                h.real(value);
+            }
+            h.real(p.load.map_or(0.0, |(_, amount)| amount));
+            h.real(p.rations);
+        }
+        for v in &self.vehicles {
+            h.point(v.spot());
+            for value in [v.heading, v.speed, v.health, v.fuel, v.cargo.total()] {
+                h.real(value);
+            }
+        }
+        for b in &self.buildings {
+            h.real(b.health);
+            h.real(b.built);
+        }
+        for base in &self.bases {
+            for good in Resource::ALL {
+                h.real(base.stock[good]);
+            }
+        }
+        for deposit in &self.deposits {
+            h.real(deposit.amount);
+        }
+        h.finish()
+    }
+}
+
+/// Places on a sunflower spiral around `about`, each about `apart` from the next.
+fn spiral(about: Vec2, apart: f32, count: usize) -> impl Iterator<Item = Vec2> {
+    (0..count)
+        .map(move |i| about + heading(i as f32 * 2.399_963) * (apart * 0.62 * (i as f32).sqrt()))
+}
+
+/// What somebody learns by doing for a second.
+pub(crate) const PRACTICE: f32 = 0.5 / (6.0 * DAY);
+
+impl Person {
+    pub(crate) fn practise(&mut self, share: f32) {
+        self.skill = (self.skill + PRACTICE * share * TICK).min(1.0);
+    }
+
+    /// Ends the training.
+    pub(crate) fn graduate(&mut self, to: Profession) {
+        self.training = None;
+        self.profession = to;
+        self.skill = TRAINED;
+        self.task = Task::Idle;
+    }
+}

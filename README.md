@@ -12,6 +12,9 @@ tribes want them too, so you fight over them. You win by defeating the enemy tri
 - **You command the fighting yourself**: squads on foot and armed vehicles.
 
 It is built on the owner's stack: render-engine, physics-engine, rust-kernels, game-audio,
-input-bindings and settings. Nothing is playable yet; the first milestone is in progress.
+input-bindings and settings. There is nothing to look at yet: the simulation plays whole matches between two tribes, and the
+client that shows them is in progress.
 
-`cargo run -p dustline-sim --example map -- SEED…` draws the generated wasteland as text.
+- `cargo run --release -p dustline-sim --example play -- steady 1` plays a match and prints how it goes
+- `cargo run --release -p dustline-sim --example crowd` measures a tick with crowds of people
+- `cargo run -p dustline-sim --example map -- SEED…` draws the generated wasteland as text

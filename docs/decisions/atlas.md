@@ -36,3 +36,31 @@ What works today is described in the [README](../../README.md).
 - **Q2** How large is the land? *Interim:* one 400 m square basin for two tribes, a new one for every
   seed, with a site of its own beside each start and one rich site as far from one tribe as from the
   other. *Recommendation:* keep it for the first milestone; larger maps with more tribes next.
+- **Q3** What do people need? *Interim:* food, water, sleep in a bed and care when wounded or sick;
+  a day of needs lasts 170 seconds. Want lowers morale, dead companions and a change of profession do
+  too; low morale slows people down and in the end they leave. Whoever goes hungry or thirsty for long
+  dies. *Recommendation:* keep these; add warmth or storms only once this is fun to look after.
+- **Q4** Which professions are there? *Interim:* soldier, farmer, driver, mechanic (who also builds)
+  and medic; people without one gather, carry and help to build. *Recommendation:* keep the five; a
+  scout is the next candidate, once there is something to discover.
+- **Q5** What does a change of profession cost? *Interim:* a first training takes 24 to 44 seconds and
+  no scrap. A second one takes four times as long, costs 10 scrap, the whole skill is lost and the
+  person's morale suffers for days. *Recommendation:* keep it. It hurts but can save a tribe that lost
+  its last farmer.
+- **Q6** Which buildings are there, and at what price? *Interim:* camp, shelter, greenhouse,
+  condenser, workshop, storehouse, barracks, infirmary and guard post; the numbers are in
+  `building.rs` and are tuned by scripted matches, not by people playing. *Recommendation:* let the
+  owner play a few matches and tune what feels slow or pointless.
+- **Q7** How is a second base founded? *Interim:* a truck loads 60 scrap, 30 water and 30 food at the
+  camp, drives there and unpacks; people are then told to move. A camp stands at least 80 m from any
+  other. *Recommendation:* keep it: it costs a trip that can be raided.
+- **Q8** How does the other tribe behave? *Interim:* it grows by the same rules and commands as the
+  player, raids haulers and the near site from about the fifth minute, and attacks the camp when it
+  has many more soldiers or the player has almost none. *Recommendation:* one opponent for now;
+  difficulty levels as different doctrines (`rival.rs`) next.
+- **Q9** Does the player see the whole map? *Interim:* yes, there is no fog of war. *Recommendation:*
+  add sight with scouts and guard posts in a later milestone.
+- **Q10** How does a tribe grow? *Interim:* a newcomer joins every 42 seconds while there are free
+  beds, supplies and good morale. *Recommendation:* keep it; it rewards looking after people.
+- **Q11** What happens to vehicles without fuel? *Interim:* they limp home at a fifth of their speed.
+  *Recommendation:* keep it until there is a way to bring fuel to a stranded vehicle.

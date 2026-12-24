@@ -10,6 +10,8 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+# Units against the land and the buildings, and lines of fire (`dustline_sim::physics`).
+physics-engine = { git = "https://github.com/moritzbrantner/physics-engine", rev = "aa0510adcf41d6734be386795e2c451deb66b801" }
 # On their branch, as the other foundations name them: Cargo.lock pins the commit, one copy serves all.
 hash-kernels = { git = "https://github.com/moritzbrantner/rust-kernels", branch = "main" }
 noise-kernels = { git = "https://github.com/moritzbrantner/rust-kernels", branch = "main" }
@@ -17,6 +19,8 @@ noise-kernels = { git = "https://github.com/moritzbrantner/rust-kernels", branch
 libm = "0.2.16"
 glam = { version = "0.34.1", features = ["libm"] }
 serde = { version = "1.0.228", features = ["derive"] }
+# `float_roundtrip`: a recorded match replays the exact positions the player clicked.
+serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
