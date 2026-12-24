@@ -15,8 +15,8 @@ use crate::ui::{Item, advance};
 use dustline_sim::land::LandSize;
 use dustline_sim::people::Place;
 use dustline_sim::{
-    BaseId, BuildingId, BuildingKind, DepositId, Difficulty, Person, PersonId, Profession, Refusal,
-    Resource, Sex, TribeId, Unit, VehicleId, VehicleKind, World,
+    BaseId, BuildingId, BuildingKind, DepositId, Difficulty, FogOfWar, Known, Person, PersonId,
+    Profession, Refusal, Resource, Sex, Target, TribeId, Unit, VehicleId, VehicleKind, World,
 };
 use render_engine::glam::{Vec2, Vec3, Vec4};
 
@@ -71,6 +71,7 @@ pub enum Button {
     MoreRivals,
     FewerRivals,
     Skill(u8, Difficulty),
+    Fog(FogOfWar),
     NewSeed,
     Begin,
     Continue,
@@ -362,7 +363,15 @@ impl Hud {
                 Resource::Fuel => "Vehicles burn it. It is not made, only found.",
                 Resource::Scrap => "Buildings, vehicles and retraining cost it.",
             };
-            self.hint(at, cell, &[tip]);
+            let dry = format!(
+                "The air has dried out: condensers draw {:.0} % of what they did.",
+                100.0 * world.humidity()
+            );
+            if good == Resource::Water && world.humidity() < 1.0 {
+                self.hint(at, cell, &[tip, &dry]);
+            } else {
+                self.hint(at, cell, &[tip]);
+            }
         }
         if bases.len() > 1 {
             let tab = Vec2::new(104.0, 24.0) * s;
@@ -421,7 +430,7 @@ impl Hud {
         let at = Vec2::splat(EDGE * s);
         let people: Vec<&Person> = world.residents(shown.base).collect();
         let count = people.len();
-        self.panel(at, Vec2::new(wide, 420.0 * s));
+        self.panel(at, Vec2::new(wide, 447.0 * s));
         let left = at.x + 12.0 * s;
         let right = at.x + wide - 10.0 * s;
         let mut y = at.y + 17.0 * s;
@@ -718,6 +727,7 @@ impl Hud {
         let world = shown.world;
         let metres = world.land.size();
         let cell = side / cells as f32;
+        let view = world.view(shown.us);
         for row in 0..cells {
             for column in 0..cells {
                 let share = (Vec2::new(column as f32, row as f32) + 0.5) / cells as f32;
@@ -728,24 +738,39 @@ impl Hud {
                     Vec3::new(0.23, 0.145, 0.075).lerp(Vec3::new(0.10, 0.06, 0.04), steep * 0.6);
                 let from = (at + Vec2::new(column as f32, row as f32) * cell).floor();
                 let to = (at + Vec2::new(column as f32 + 1.0, row as f32 + 1.0) * cell).floor();
-                self.rect(from, to - from, 0.0, (tone * lit).extend(1.0));
+                let light = match world.known(shown.us, spot) {
+                    Known::Now => 1.0,
+                    Known::Before => 0.45,
+                    Known::No => 0.0,
+                };
+                let color = Vec3::splat(0.012).lerp(tone * lit, light);
+                self.rect(from, to - from, 0.0, color.extend(1.0));
             }
         }
         let place = |spot: Vec2| at + (spot / metres + 0.5) * side;
         // A frame in the colour of whoever holds the site.
         for (i, site) in world.sites.iter().enumerate() {
             if site.is_contested() {
-                let holder = world.holder(i as u32);
+                if !view.has_found(i as u32) {
+                    continue;
+                }
+                let holder = world.holder(shown.us, i as u32);
                 let color = holder.map_or(FADED, banner);
                 let wide = Vec2::splat(18.0 * s);
                 self.outline((place(site.at) - wide / 2.0).round(), wide, color);
             }
         }
-        for deposit in world.deposits.iter().filter(|d| d.amount > 0.0) {
+        for deposit in world.deposits.iter().filter(|d| view.left_of(d.id) > 0.0) {
             let color = (good_color(deposit.good) * 1.2).min(Vec3::ONE).extend(1.0);
             self.dot(place(deposit.at), 4.0, color);
         }
-        for building in world.buildings.iter().filter(|b| !b.gone) {
+        let known = world.knowledge(shown.us);
+        for building in &world.buildings {
+            let seen = world.sees(shown.us, Target::Building(building.id));
+            if seen && building.gone || !seen && !known.remembers(building.id) {
+                continue;
+            }
+            let shade = if seen { 0.8 } else { 0.4 };
             let big = if building.kind == BuildingKind::Camp {
                 8.0
             } else {
@@ -755,16 +780,25 @@ impl Hud {
             self.dot(
                 place(building.at),
                 big,
-                banner(building.tribe) * Vec4::new(0.8, 0.8, 0.8, 1.0),
+                banner(building.tribe) * Vec3::splat(shade).extend(1.0),
             );
         }
+        // Where somebody was seen a short while ago.
+        for sighting in &known.units {
+            let color = banner(sighting.tribe) * Vec3::splat(0.35).extend(1.0);
+            self.dot(place(sighting.at), 3.0, color);
+        }
         for person in world.people.iter().filter(|p| p.is_here()) {
-            if matches!(person.place, Place::Outside) {
+            let seen = world.sees(shown.us, Target::Person(person.id));
+            if seen && matches!(person.place, Place::Outside) {
                 let big = if person.is_soldier() { 3.4 } else { 2.0 };
                 self.dot(place(person.spot()), big, banner(person.tribe));
             }
         }
         for vehicle in world.vehicles.iter().filter(|v| !v.gone) {
+            if !world.sees(shown.us, Target::Vehicle(vehicle.id)) {
+                continue;
+            }
             self.dot(place(vehicle.spot()), 4.4, INK);
             self.dot(place(vehicle.spot()), 3.2, banner(vehicle.tribe));
         }
@@ -958,7 +992,8 @@ mod tests {
 
     #[test]
     fn what_the_player_needs_is_on_the_screen_at_every_size() {
-        let world = World::new(&Setup::against(1, LandSize::Large, 4, Difficulty::Easy));
+        let setup = Setup::against(1, LandSize::Large, 4, Difficulty::Easy);
+        let world = World::new(&setup.under(FogOfWar::Mapped));
         let settings = Settings::open(false);
         let selection = Selection {
             units: vec![Unit::Vehicle(VehicleId(0))],
@@ -972,7 +1007,7 @@ mod tests {
         ] {
             let mut hud = Hud::default();
             hud.lay_out(&shown(&world, &selection, &settings), size, density);
-            let haul = tables::nearest_site(&world, world.bases[0].at).unwrap();
+            let haul = tables::nearest_site(&world, TribeId(0), world.bases[0].at).unwrap();
             let trades = Profession::TRADES.map(Button::Choose);
             let buildings = BuildingKind::BUILDABLE.map(Button::Build);
             let orders = [
@@ -1026,6 +1061,7 @@ mod tests {
             let full = look(&menu);
             assert!(full.contains(&Button::Begin) && full.contains(&Button::NewSeed));
             assert!(full.contains(&Button::Skill(3, Difficulty::Easy)));
+            assert!(full.contains(&Button::Fog(FogOfWar::Off)));
             assert!(!full.contains(&Button::Continue) && !full.contains(&Button::MoreRivals));
             menu.drop_rival();
             assert!(look(&menu).contains(&Button::MoreRivals));

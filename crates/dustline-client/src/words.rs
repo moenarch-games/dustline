@@ -3,7 +3,9 @@
 use dustline_sim::command::Order;
 use dustline_sim::people::Cause;
 use dustline_sim::vehicle::Leg;
-use dustline_sim::{Person, PersonId, Resource, Sex, Source, Target, Task, Unit, Vehicle, World};
+use dustline_sim::{
+    Person, PersonId, Resource, Sex, Source, Target, Task, TribeId, Unit, Vehicle, World,
+};
 use render_engine::glam::Vec2;
 
 fn unit_name(world: &World, unit: Unit) -> String {
@@ -13,6 +15,15 @@ fn unit_name(world: &World, unit: Unit) -> String {
             let kind = world.vehicles[id.index()].kind;
             format!("the {}", kind.build().name.to_lowercase())
         }
+    }
+}
+
+/// A length of time as somebody would say it.
+pub fn while_ago(seconds: f32) -> String {
+    if seconds < 90.0 {
+        format!("{seconds:.0} s")
+    } else {
+        format!("{:.0} min", seconds / 60.0)
     }
 }
 
@@ -44,11 +55,13 @@ pub fn site(world: &World, site: u32) -> String {
 }
 
 /// Where `at` is, by the camp or the site beside it.
-pub fn whereabouts(world: &World, at: Vec2) -> String {
-    let camps = world.bases.iter().filter(|b| !b.lost);
-    let camp = camps.min_by(|a, b| a.at.distance(at).total_cmp(&b.at.distance(at)));
-    if let Some(camp) = camp.filter(|camp| camp.at.distance(at) < 55.0) {
-        return format!("at the camp of {}", camp.tribe.name());
+pub fn whereabouts(world: &World, us: TribeId, at: Vec2) -> String {
+    let ours = world.bases_of(us).map(|base| (base.at, us));
+    let theirs = world.view(us).camps().map(|camp| (camp.at, camp.tribe));
+    let camps = ours.chain(theirs);
+    let camp = camps.min_by(|a, b| a.0.distance(at).total_cmp(&b.0.distance(at)));
+    if let Some((_, tribe)) = camp.filter(|camp| camp.0.distance(at) < 55.0) {
+        return format!("at the camp of {}", tribe.name());
     }
     beside(world, at)
 }
@@ -128,6 +141,11 @@ pub fn doing(world: &World, person: &Person) -> String {
         Task::Flee => "Running from the enemy".into(),
         Task::Hide { .. } if person.is_infant() => "In the arms of the tribe".into(),
         Task::Hide { .. } => "Hiding indoors".into(),
+        Task::Scout { unknown: true, .. } => "Exploring unknown land".into(),
+        Task::Scout { to, .. } => {
+            let place = whereabouts(world, person.tribe, to);
+            format!("Having a look {place}")
+        }
         Task::Leave => "Leaving the tribe".into(),
     }
 }

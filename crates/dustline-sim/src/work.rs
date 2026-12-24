@@ -10,10 +10,11 @@ use crate::body::Attribute;
 use crate::building::{BuildingKind, SICKBEDS};
 use crate::command::Order;
 use crate::goods::Resource;
-use crate::ids::{BaseId, BuildingId, DepositId, PersonId, Unit, VehicleId};
+use crate::ids::{BaseId, BuildingId, DepositId, PersonId, Target, Unit, VehicleId};
 use crate::land::{Land, bearing, heading};
 use crate::nav::Mover;
 use crate::people::{Lack, PATIENCE, Person, Place, Profession, Task};
+use crate::sight::Known;
 use crate::vehicle::VehicleKind;
 use crate::world::{CARRY_REACH, Event, FARMING, FOOD_PER_WATER, TICK, World};
 
@@ -48,11 +49,13 @@ impl World {
                 && p.is_outside()
                 && p.spot().distance_squared(at) < reach * reach
                 && self.is_hostile(person.tribe, p.tribe)
+                && self.sees(person.tribe, Target::Person(p.id))
         }) || self.vehicles.iter().any(|v| {
             !v.gone
                 && v.is_manned()
                 && v.spot().distance_squared(at) < reach * reach
                 && self.is_hostile(person.tribe, v.tribe)
+                && self.sees(person.tribe, Target::Vehicle(v.id))
         })
     }
 
@@ -121,8 +124,10 @@ impl World {
         let person = &self.people[i];
         let base = &self.bases[person.base.index()];
         let home = base.at.distance(person.spot()) < NEAR_HOME && !base.lost;
-        let served = self.served(person);
-        let tired = person.fatigue > SLEEPY
+        // A scout lives on the pack until it is empty, and sleeps when there is no more going on.
+        let away = matches!(person.task, Task::Scout { .. }) && !home;
+        let served = self.served(person) && !(away && person.rations > 0.3);
+        let tired = person.fatigue > if away { 1.1 } else { SLEEPY }
             || matches!(person.task, Task::Rest { .. }) && person.fatigue > 0.06;
         let ill = person.is_wounded()
             || person.sick
@@ -293,6 +298,10 @@ impl World {
                 .ok_or(Lack::NothingToBuild),
             Profession::Driver => self.find_wheel(i),
             Profession::Medic => self.nurse(i),
+            Profession::Scout => {
+                self.people[i].lack = None;
+                return self.explore(i);
+            }
             Profession::Soldier => {
                 self.people[i].lack = None;
                 return self.watch(i);
@@ -532,6 +541,23 @@ impl World {
         }
     }
 
+    /// On to the next place to look at, or a round about the camp when all is known.
+    fn explore(&mut self, i: usize) -> Task {
+        let person = &self.people[i];
+        let (id, tribe, at) = (person.id, person.tribe, person.spot());
+        if let Task::Scout { to, unknown } = person.task {
+            if person.way.lost {
+                self.give_up(tribe, to);
+            } else if at.distance(to) > 6.0 && !(unknown && self.known(tribe, to) != Known::No) {
+                return person.task;
+            }
+        }
+        match self.next_look(id) {
+            Some((to, unknown)) => Task::Scout { to, unknown },
+            None => Task::Guard,
+        }
+    }
+
     /// A guard post, the drill ground, or a round about the camp.
     fn watch(&self, i: usize) -> Task {
         self.free_place(i, BuildingKind::GuardPost)
@@ -553,13 +579,14 @@ impl World {
             && !self
                 .vehicles_of(person.tribe)
                 .any(|v| v.kind == VehicleKind::Truck);
+        let view = self.view(person.tribe);
         let within = |good: Resource| {
             self.deposits.iter().filter(move |d| {
                 let far = d
                     .site
                     .is_none_or(|site| self.sites[site as usize].is_contested());
                 d.good == good
-                    && d.amount > 0.0
+                    && view.left_of(d.id) > 0.0
                     && (d.at.distance(base.at) < CARRY_REACH
                         || stranded && far && good == Resource::Scrap)
             })
@@ -735,6 +762,9 @@ impl World {
                     self.physics.remove(Unit::Person(id));
                 }
             }
+            Task::Scout { to, .. } => {
+                self.walk(i, to, RUN, 5.0);
+            }
             Task::Flee => {
                 self.reach_building(i, camp, RUN);
             }
@@ -767,12 +797,12 @@ impl World {
         person.thirst -= stock.take(Resource::Water, person.thirst.min(bite));
         let done = |need: f32, good| need < 0.02 || stock[good] <= 0.0;
         if done(person.hunger, Resource::Food) && done(person.thirst, Resource::Water) {
-            let day = (1.0 - person.rations).max(0.0);
+            let day = (person.pack() - person.rations).max(0.0);
             // The last of the store is for those who are hungry now.
             if person.takes_rations() && stock[Resource::Food].min(stock[Resource::Water]) > 15.0 {
                 stock.take(Resource::Food, day);
                 stock.take(Resource::Water, day);
-                person.rations = 1.0;
+                person.rations = person.pack();
             }
             person.task = Task::Idle;
         }
@@ -892,11 +922,14 @@ impl World {
                 }
             }
             Order::Attack { target } => {
-                if self.target_spot(target).is_some() {
+                let tribe = person.tribe;
+                let last = self.believed(tribe, target);
+                if self.sighted(tribe, target).is_some() {
                     self.people[i].aim = Some(target);
                     self.close_in(i, RUN);
                 } else {
-                    let to = person.spot();
+                    // Out of sight: to where it was, and whoever is there.
+                    let to = last.unwrap_or(person.spot());
                     self.people[i].order = Some(Order::Go { to, engage: true });
                 }
             }
@@ -1083,7 +1116,8 @@ impl World {
         }
         let slow = if person.is_wounded() { 0.55 } else { 1.0 }
             * if person.is_spared() { 0.75 } else { 1.0 }
-            * if person.is_grown() { 1.0 } else { 0.9 };
+            * if person.is_grown() { 1.0 } else { 0.9 }
+            * if person.is_scout() { 1.2 } else { 1.0 };
         let legs = person.attributes.share(Attribute::Stamina, 0.4);
         let pace = speed * slow * legs * (0.7 + 0.3 * person.vigour());
         let climb = self.land.gradient(at, 1.0).dot(off.normalize_or_zero());

@@ -4,7 +4,7 @@ use dustline_sim::land::LandSize;
 use dustline_sim::replay::{Match, VERSION};
 use dustline_sim::rival::{Doctrine, Mind};
 use dustline_sim::save::SaveError;
-use dustline_sim::{Difficulty, Event, Setup, TICKS_PER_SECOND, TribeId, World};
+use dustline_sim::{Difficulty, Event, FogOfWar, Setup, TICKS_PER_SECOND, TribeId, World};
 
 const US: TribeId = TribeId(0);
 const THEM: TribeId = TribeId(1);
@@ -51,7 +51,7 @@ fn three_tribes_fight_until_one_is_left() {
                 assert_eq!(defeated.len(), 2, "seed {seed}");
                 assert!(!defeated.contains(&winner), "seed {seed}");
                 assert!(between_enemies > 50, "seed {seed}: {between_enemies} shots");
-                let alive = world.standings();
+                let alive = world.standings(US);
                 assert_eq!(alive.iter().filter(|s| s.defeat.is_none()).count(), 1);
             });
         }
@@ -129,6 +129,7 @@ fn a_saved_match_goes_on_the_same() {
         seed: 5,
         land: LandSize::Medium,
         rivals: vec![Difficulty::Hard, Difficulty::Normal],
+        fog: FogOfWar::Unknown,
     };
     let mut kept = Match::new(&setup);
     kept.world.tribes[0].mind = Some(Mind::new(Doctrine::STEADY));
@@ -182,9 +183,10 @@ fn the_version_goes_up_with_the_rules() {
         seed: 7,
         land: LandSize::Medium,
         rivals: vec![Difficulty::Hard, Difficulty::Easy],
+        fog: FogOfWar::Unknown,
     };
     let mut world = led(&setup, Doctrine::STEADY);
     play(&mut world, 420.0);
-    let known = (4, 0xaf47_8026_3a16_22cf);
+    let known = (5, 0xf042_c8be_20b6_0361);
     assert_eq!((VERSION, world.hash()), known, "{:#018x}", world.hash());
 }

@@ -2,7 +2,7 @@
 
 use glam::Vec2;
 
-use super::{Mind, is_frail, is_fresh, war};
+use super::{DESPERATE, Doctrine, Mind, is_frail, is_fresh};
 use crate::body::Sex;
 use crate::building::{Base, BuildingKind};
 use crate::command::{Command, Order, Route, Source};
@@ -17,6 +17,14 @@ use crate::world::{CARRY_REACH, World};
 const DREGS: f32 = 20.0;
 /// People a second base starts with.
 const SETTLERS: usize = 9;
+
+/// How far the match has come to its last days, 1 when they are there. Peaceful tribes have none.
+fn share_of_war(world: &World, doctrine: &Doctrine) -> f32 {
+    if doctrine.soldiers <= 0.0 {
+        return 0.0;
+    }
+    (world.seconds() / DESPERATE).max((1.0 - world.humidity()) / 0.75)
+}
 
 impl Mind {
     /// Whether the tribe lost its last truck: nothing else is bought until there is a new one,
@@ -68,7 +76,9 @@ impl Mind {
                 });
             }
         }
-        if learning >= 5 || hands.len() <= 5 {
+        // Late, or when the land dries up, nothing is left to wait for: whoever can, bears arms.
+        let last_days = share_of_war(world, &self.doctrine) >= 1.0;
+        if learning >= 5 || hands.len() <= if last_days { 1 } else { 5 } {
             return;
         }
         let farmers = people.div_ceil(self.doctrine.mouths) + 1;
@@ -77,22 +87,32 @@ impl Mind {
             // What a rich tribe has too much of, and a war that does not end, become rifles.
             let rich = world.bases[home.index()].stock[Resource::Scrap] > 150.0;
             let late = ((world.seconds() - 1200.0) / 300.0).clamp(0.0, 4.0);
-            share = (share + if rich { 0.08 } else { 0.0 } + 0.04 * late).min(0.58);
+            share = (share * (1.0 + if rich { 0.25 } else { 0.0 } + 0.14 * late)).min(0.58);
         }
         let mut soldiers = (grown as f32 * share) as usize;
         if self.is_stranded(world, tribe) {
             soldiers = 0;
         }
         let drivers = self.doctrine.trucks + self.doctrine.buggies;
+        let scouts = if world.is_clear_day() {
+            0
+        } else {
+            self.doctrine.scouts
+        };
+        let first = if last_days { soldiers.max(6) } else { 0 };
         let goals = [
+            (Profession::Farmer, 2),
+            (Profession::Soldier, first),
             (Profession::Mechanic, 1),
             (Profession::Farmer, 4),
+            (Profession::Scout, scouts.min(1)),
             (Profession::Driver, 1),
             (Profession::Soldier, 4.min(soldiers)),
             (Profession::Medic, 1),
             (Profession::Farmer, farmers),
             (Profession::Mechanic, 2),
             (Profession::Driver, 2),
+            (Profession::Scout, scouts),
             (Profession::Soldier, soldiers.div_ceil(2)),
             (Profession::Driver, drivers),
             (Profession::Soldier, soldiers),
@@ -110,7 +130,10 @@ impl Mind {
             };
             let armed = women()
                 .filter(|p| p.training.map_or(p.profession, |t| t.to) == Profession::Soldier);
-            let most = self.doctrine.armed_women * women().count() as f32;
+            // Where men are few, women who would find no husband bear arms.
+            let (women_here, men_here) = (women().count(), grown - women().count());
+            let spare = women_here.saturating_sub(2 * men_here) as f32;
+            let most = (self.doctrine.armed_women * women_here as f32).max(spare);
             let men_only = to == Profession::Soldier
                 && (armed.count() as f32 + 1.0 > most || is_frail(world, tribe));
             let suit = |p: &Person| p.attributes.suit(to);
@@ -151,7 +174,7 @@ impl Mind {
             .deposits
             .iter()
             .filter(|d| d.good == Resource::Water && d.at.distance(base.at) < CARRY_REACH)
-            .map(|d| d.amount)
+            .map(|d| world.view(base.tribe).left_of(d.id))
             .sum();
         let condensers = if well < 130.0 {
             people.div_ceil(13) + 1
@@ -192,7 +215,9 @@ impl Mind {
         if base.stock[Resource::Scrap] < kind.spec().scrap + 10.0 {
             return;
         }
-        let foe = war::nearest_camp(world, base.tribe, base.at).map_or(Vec2::ZERO, |b| b.at);
+        // Where the enemy is known to be, else towards the middle of the land.
+        let foe = world.view(base.tribe).nearest_camp(base.at);
+        let foe = foe.map_or(Vec2::ZERO, |camp| camp.at);
         let ahead = (foe - base.at).normalize_or(Vec2::X);
         let about = match kind {
             B::GuardPost => {
@@ -308,24 +333,25 @@ impl Mind {
         }
     }
 
-    /// Whether other tribes' soldiers stand at `site` and ours do not outweigh them.
+    /// Whether other tribes' soldiers were seen at `site` and ours do not outweigh them.
     fn is_risky(&self, world: &World, tribe: TribeId, site: u32) -> bool {
         let at = world.sites[site as usize].at;
-        let ours = war::power_near(world, at, 60.0, |other| other == tribe);
-        let theirs = war::power_near(world, at, 60.0, |other| world.is_hostile(tribe, other));
-        theirs > 1.0 + ours
+        let view = world.view(tribe);
+        view.threat(at, 60.0) > 1.0 + view.strength(at, 60.0)
     }
 
     /// The contested sites worth going to from `home`, the best first.
     fn sites_for(&self, world: &World, tribe: TribeId, home: BaseId) -> Vec<u32> {
         let home = world.bases[home.index()].at;
+        let view = world.view(tribe);
         let mut sites: Vec<(f32, u32)> = (0..world.sites.len() as u32)
             .filter(|i| world.sites[*i as usize].is_contested())
-            .filter(|i| world.left_at(*i).total() > DREGS)
+            .filter(|i| view.has_found(*i) && view.left_at(*i).total() > DREGS)
             .filter(|i| !(self.doctrine.weighs && self.is_risky(world, tribe, *i)))
             .map(|i| {
                 let at = world.sites[i as usize].at;
-                let taken = war::nearest_camp(world, tribe, at)
+                let taken = view
+                    .nearest_camp(at)
                     .is_some_and(|camp| camp.at.distance(at) < CARRY_REACH);
                 // What lies at another tribe's door is as good as farther away.
                 (at.distance(home) + if taken { 250.0 } else { 0.0 }, i)
@@ -400,7 +426,7 @@ impl Mind {
             && let Some(truck) = truck
             && let Some(at) = sites
                 .into_iter()
-                .find_map(|site| world.find_founding(world.sites[site as usize].at))
+                .find_map(|site| world.find_founding(tribe, world.sites[site as usize].at))
         {
             orders.push(Command::Found {
                 vehicle: truck.id,

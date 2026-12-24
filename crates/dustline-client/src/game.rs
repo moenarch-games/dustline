@@ -13,14 +13,14 @@ use crate::gpu::Gpu;
 use crate::hud::{Button, Hud, News, Selection, Shown, Sort, Thing, is_idle};
 use crate::menu::{Left, Menu};
 use crate::settings::{Setting, Settings};
-use crate::stage::{Ghost, Kit, Mark, Motion, Stage};
+use crate::stage::{Eyes, Ghost, Kit, Mark, Motion, Stage};
 use crate::store::{self, Kept};
 use dustline_sim::land::bearing;
 use dustline_sim::replay::Match;
 use dustline_sim::rival::{Doctrine, Mind, THINKS_EVERY};
 use dustline_sim::{
-    BaseId, BuildingKind, Command, Event, Order, PersonId, Profession, Refusal, Route, Setup,
-    Source, TICK, TribeId, Unit, VehicleId, VehicleKind,
+    BaseId, BuildingKind, Command, Event, Known, Order, PersonId, Profession, Refusal, Route,
+    Setup, Source, TICK, TribeId, Unit, VehicleId, VehicleKind,
 };
 use render_engine::glam::{Vec2, Vec3};
 use render_engine::grading::{ColorGrading, ColorGradingGlobal, ColorGradingSection};
@@ -262,8 +262,8 @@ impl Game {
         let known = &world.setup;
         let (chosen, seconds) = (&menu.setup, world.tick);
         if seconds > 0
-            || (known.seed, known.land, known.tribes())
-                != (chosen.seed, chosen.land, chosen.tribes())
+            || (known.seed, known.land, known.tribes(), known.fog)
+                != (chosen.seed, chosen.land, chosen.tribes(), chosen.fog)
         {
             let play = Match::new(chosen);
             self.adopt(gpu, play);
@@ -514,10 +514,12 @@ impl Game {
             | Button::MoreRivals
             | Button::FewerRivals
             | Button::Skill(..)
+            | Button::Fog(_)
             | Button::NewSeed => {
                 if let Some(menu) = &mut self.menu {
                     match button {
                         Button::Land(land) => menu.choose_land(land),
+                        Button::Fog(fog) => menu.setup.fog = fog,
                         Button::MoreRivals => menu.add_rival(),
                         Button::FewerRivals => menu.drop_rival(),
                         Button::Skill(rival, skill) => menu.set_skill(rival.into(), skill),
@@ -743,7 +745,8 @@ impl Game {
             }
         }
         self.play.world.tick();
-        let events = self.play.world.take_events();
+        let mut events = self.play.world.take_events();
+        events.retain(|event| reports::is_noticed(&self.play.world, event));
         self.motion.read(&self.play.world);
         self.shots = self.shots * 9 / 10;
         #[cfg(not(target_arch = "wasm32"))]
@@ -794,9 +797,9 @@ impl Game {
             Unit::Vehicle(id) => !world.vehicles[id.index()].gone,
         });
         let stays = match self.selection.thing {
-            Some(Thing::Building(id)) => !world.buildings[id.index()].gone,
-            Some(Thing::Deposit(id)) => world.deposits[id.index()].amount > 0.0,
-            Some(Thing::Enemy(unit)) => world.unit_spot(unit).is_some(),
+            Some(Thing::Building(id)) => self.knows(&world.buildings[id.index()]),
+            Some(Thing::Deposit(id)) => world.view(US).left_of(id) > 0.0,
+            Some(Thing::Enemy(unit)) => world.unit_spot(unit).is_some() && self.sees(unit),
             None => true,
         };
         if !stays {
@@ -868,7 +871,7 @@ impl Game {
         let world = &self.play.world;
         let fits = match self.mode? {
             Mode::Place(kind) => world.check_place(self.base, kind, at).is_ok(),
-            _ => world.check_founding(at).is_ok(),
+            _ => world.check_founding(US, at).is_ok(),
         };
         Some(Ghost {
             kind,
@@ -893,7 +896,9 @@ impl Game {
         let share = (self.owed / TICK).clamp(0.0, 1.0);
         let marks = self.marks(share);
         let ghost = self.ghost();
-        self.stage.look_from(self.camera.eye().0);
+        // Behind the screen before a match the land lies open.
+        let eyes = Eyes(self.menu.is_none().then_some(US));
+        self.stage.look_from(self.camera.eye().0, eyes);
         self.stage.show(
             &mut gpu.world,
             &self.play.world,
@@ -1006,6 +1011,12 @@ impl Game {
                     self.push_pick(id);
                 }
             }
+            "scout" => {
+                let scout = self.play.world.folk(US).find(|p| p.is_scout());
+                if let Some(id) = scout.map(|p| p.id) {
+                    self.push_pick(id);
+                }
+            }
             "soldier" | "truck" | "workshop" | "camp" | "soldiers" => {
                 let world = &self.play.world;
                 let mut soldiers = world.folk(US).filter(|p| p.is_soldier());
@@ -1067,6 +1078,10 @@ impl Game {
                 Left::Match(_) => "match",
                 Left::Refused(_) => "refused",
             }),
+            "fog": world.setup.fog.name(),
+            "explored": explored(world),
+            "found": world.view(US).camps().count(),
+            "scouts": world.folk(US).filter(|p| p.is_scout()).count(),
             "saved": self.saved,
             "ticks": world.tick,
             "hash": format!("{:016x}", world.hash()),
@@ -1087,6 +1102,13 @@ impl Game {
         })
         .to_string()
     }
+}
+
+/// The share of the land the player's tribe has seen.
+fn explored(world: &dustline_sim::World) -> f32 {
+    let (_, chart) = world.chart(US);
+    let seen = chart.iter().filter(|known| **known != Known::No).count();
+    seen as f32 / chart.len().max(1) as f32
 }
 
 /// The screen before a match, with what was played last and another land.

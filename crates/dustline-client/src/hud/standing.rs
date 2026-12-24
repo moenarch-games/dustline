@@ -18,7 +18,7 @@ impl Hud {
     pub(super) fn standings(&mut self, shown: &Shown, size: Vec2) -> f32 {
         let s = self.scale;
         let world = shown.world;
-        let standings = world.standings();
+        let standings = world.standings(shown.us);
         let row = Vec2::new(272.0, 23.0) * s;
         let at = Vec2::new(size.x - row.x - EDGE * s, 56.0 * s);
         let high = row.y * standings.len() as f32 + 24.0 * s;
@@ -51,12 +51,15 @@ impl Hud {
             }
             self.dot(put(17.0), 9.0, color);
             self.text(name, put(28.0), 14.0, INK, Side::Left);
-            let people = if ours {
-                standing.people.to_string()
-            } else {
-                about(standing.people)
+            let old = standing.count.is_some_and(|count| count.age > 60.0);
+            let people = match standing.count {
+                Some(count) if ours => count.people.to_string(),
+                Some(count) if count.exact => about(count.people),
+                Some(count) => format!("{}+", count.people),
+                None => "?".to_owned(),
             };
-            self.text(&people, put(168.0), 14.0, INK, Side::Right);
+            let ink = if old { FADED } else { INK };
+            self.text(&people, put(168.0), 14.0, ink, Side::Right);
             // Their own sites are no news; the contested ones are.
             let held: Vec<u32> = standing
                 .sites
@@ -84,19 +87,35 @@ impl Hud {
                 1 => "one camp".to_owned(),
                 n => format!("{n} camps"),
             };
-            let vehicles = match standing.vehicles {
-                1 => "one vehicle".to_owned(),
-                n => format!("{n} vehicles"),
+            let count = match standing.count {
+                None => "Nobody of ours has seen their camp".to_owned(),
+                Some(count) => {
+                    let when = match count.age {
+                        age if ours || age < 5.0 => String::new(),
+                        age => format!(", {} ago", words::while_ago(age)),
+                    };
+                    let least = if count.exact { "" } else { "at least " };
+                    let (soldiers, vehicles) = (count.soldiers, count.vehicles);
+                    format!("{camps}, {least}{soldiers} soldiers, {vehicles} vehicles{when}")
+                }
             };
             let holds = if held.is_empty() {
-                "Holds no site but its own".to_owned()
+                "Holds no site we know of".to_owned()
             } else {
                 let names: Vec<String> = held.iter().map(|i| words::site(world, *i)).collect();
                 format!("Holds {}", names.join(", "))
             };
-            self.hint(line, row, &[&who, &format!("{camps}, {vehicles}"), &holds]);
-            if let Some(base) = world.bases_of(standing.tribe).next() {
-                self.click(line, row, Button::Visit(base.at));
+            self.hint(line, row, &[&who, &count, &holds]);
+            let camp = if ours {
+                world.bases_of(shown.us).next().map(|base| base.at)
+            } else {
+                let mut camps = world.view(shown.us).camps();
+                camps
+                    .find(|camp| camp.tribe == standing.tribe)
+                    .map(|camp| camp.at)
+            };
+            if let Some(at) = camp {
+                self.click(line, row, Button::Visit(at));
             }
         }
         at.y + high + 7.0 * s

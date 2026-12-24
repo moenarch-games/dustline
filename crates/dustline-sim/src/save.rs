@@ -16,6 +16,7 @@ use crate::people::Person;
 use crate::physics::Physics;
 use crate::replay::{Match, VERSION};
 use crate::setup::Setup;
+use crate::sight::{Knowledge, Vistas};
 use crate::vehicle::Vehicle;
 use crate::world::{Deposit, Site, TICKS_PER_SECOND, Tribe, World};
 
@@ -65,6 +66,8 @@ struct State {
     bases: Vec<Base>,
     deposits: Vec<Deposit>,
     sites: Vec<Site>,
+    moisture: f32,
+    known: Vec<Knowledge>,
     winner: Option<TribeId>,
     chance: Chance,
     /// The bodies, as physics-engine writes them.
@@ -144,6 +147,8 @@ impl Match {
                 bases: world.bases.clone(),
                 deposits: world.deposits.clone(),
                 sites: world.sites.clone(),
+                moisture: world.moisture,
+                known: world.known.clone(),
                 winner: world.winner,
                 chance: world.chance.clone(),
                 bodies: BASE64.encode(world.physics.save()?),
@@ -162,7 +167,10 @@ impl Match {
         let damaged = |why: &dyn fmt::Display| SaveError::Damaged(why.to_string());
         let save: Save = serde_json::from_str(text).map_err(|error| damaged(&error))?;
         let (setup, state) = (save.setup, save.state);
-        if setup != setup.clone().fitted() || state.tribes.len() != setup.tribes() {
+        if setup != setup.clone().fitted()
+            || state.tribes.len() != setup.tribes()
+            || state.known.len() != setup.tribes()
+        {
             return Err(damaged(&"its tribes do not fit its land"));
         }
         let land = Land::generate(setup.seed, setup.land, setup.tribes());
@@ -190,7 +198,6 @@ impl Match {
         let world = World {
             setup,
             tick: state.tick,
-            land,
             tribes: state.tribes,
             people: state.people,
             vehicles: state.vehicles,
@@ -198,6 +205,10 @@ impl Match {
             bases: state.bases,
             deposits: state.deposits,
             sites: state.sites,
+            moisture: state.moisture,
+            vistas: Vistas::new(&land),
+            land,
+            known: state.known,
             winner: state.winner,
             nav,
             searches: 0,

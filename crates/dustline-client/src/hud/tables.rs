@@ -12,15 +12,19 @@ use dustline_sim::family;
 use dustline_sim::people::RETRAINING;
 use dustline_sim::vehicle::TANK;
 use dustline_sim::{
-    BaseId, Building, BuildingId, BuildingKind, Person, PersonId, Profession, Resource, TribeId,
-    Unit, VehicleId, VehicleKind, World,
+    BaseId, Building, BuildingId, BuildingKind, Known, Person, PersonId, Profession, Resource,
+    TribeId, Unit, VehicleId, VehicleKind, World,
 };
 use render_engine::glam::{Vec2, Vec4};
 
 /// The site worth hauling from: the nearest to `home` that nobody's camp stands at.
-pub fn nearest_site(world: &World, home: Vec2) -> Option<u32> {
-    let sites = (0..world.sites.len() as u32)
-        .filter(|i| world.sites[*i as usize].is_contested() && world.left_at(*i).total() > 20.0);
+pub fn nearest_site(world: &World, us: TribeId, home: Vec2) -> Option<u32> {
+    let view = world.view(us);
+    let sites = (0..world.sites.len() as u32).filter(|i| {
+        world.sites[*i as usize].is_contested()
+            && view.has_found(*i)
+            && view.left_at(*i).total() > 20.0
+    });
     let far = |i: &u32| world.sites[*i as usize].at.distance(home);
     sites.min_by(|a, b| far(a).total_cmp(&far(b)))
 }
@@ -80,6 +84,11 @@ pub fn advice(world: &World, us: TribeId, base: BaseId) -> Option<&'static str> 
             "Water runs low: build a condenser"
         } else if world.beds(base) < people && !unbuilt(world, base, BuildingKind::Shelter) {
             "Not everybody has a bed: build a shelter"
+        } else if count(Profession::Scout) == 0
+            && !world.sees_all(us)
+            && world.view(us).camps().next().is_none()
+        {
+            "Nobody knows who else lives here, or where the sites are: teach a scout"
         } else if count(Profession::Soldier) < 4 {
             "Teach soldiers before the first raid, in about five minutes"
         } else if count(Profession::Driver) == 0 {
@@ -143,10 +152,21 @@ impl Hud {
             ([], Some(Thing::Deposit(id))) => {
                 let deposit = &world.deposits[id.index()];
                 self.heading(at, deposit.good.name(), "A deposit", INK);
-                let text = format!("{:.0} of {:.0} left", deposit.amount, deposit.full);
+                let amount = world.view(shown.us).left_of(*id);
+                let stake = world.knowledge(shown.us).stake(*id);
+                let seen = world.known(shown.us, deposit.at) == Known::Now;
+                let exact = world.sees_all(shown.us) || stake.is_some_and(|s| s.exact);
+                let ago = stake.map_or(0.0, |s| world.seconds() - s.when);
+                let when = match (seen, exact) {
+                    (true, true) => String::new(),
+                    (true, false) => ", by the look of it: a scout measures it".to_owned(),
+                    (false, _) => format!(", seen {} ago", words::while_ago(ago)),
+                };
+                let about = if exact { "" } else { "about " };
+                let text = format!("{about}{amount:.0} of {:.0} left{when}", deposit.full);
                 self.text(&text, at + Vec2::new(14.0, 48.0) * s, 15.0, INK, Side::Left);
                 let bar = Vec2::new(220.0, 9.0) * s;
-                let share = deposit.amount / deposit.full;
+                let share = amount / deposit.full;
                 self.bar(at + Vec2::new(14.0, 64.0) * s, bar, share, mood(share));
                 let text = "People gather what is near their camp by themselves.";
                 self.text(
@@ -364,7 +384,8 @@ impl Hud {
             self.bar(bar, Vec2::new(wide - 236.0 * s, 9.0 * s), share, GOLD);
             return;
         }
-        let key = Vec2::new((wide - 28.0 * s - 4.0 * gap) / 5.0, 38.0 * s);
+        let count = Profession::TRADES.len() as f32;
+        let key = Vec2::new((wide - 28.0 * s - (count - 1.0) * gap) / count, 38.0 * s);
         for (i, trade) in Profession::TRADES.into_iter().enumerate() {
             let place = Vec2::new(at.x + 14.0 * s + i as f32 * (key.x + gap), y);
             let learners: Vec<_> = people
@@ -458,8 +479,8 @@ impl Hud {
             ["It waits where it is.", ""],
         )];
         let home = world.bases[shown.base.index()].at;
-        let site = nearest_site(world, home);
-        let from = site.map_or("Nothing left to haul".to_owned(), |site| {
+        let site = nearest_site(world, shown.us, home);
+        let from = site.map_or("No site is known".to_owned(), |site| {
             let name = words::site(world, site);
             format!("Haul: {}", name.trim_start_matches("the "))
         });
@@ -526,6 +547,50 @@ impl Hud {
         }
     }
 
+    /// What is known of the camp `building` stands in, if it is the camp itself.
+    fn report(&mut self, shown: &Shown, building: &Building, at: Vec2) {
+        if building.kind != BuildingKind::Camp {
+            return;
+        }
+        let s = self.scale;
+        let world = shown.world;
+        let Some(report) = world.knowledge(shown.us).report(building.base) else {
+            return;
+        };
+        let ago = world.seconds() - report.when;
+        let when = if ago < 5.0 {
+            "now".to_owned()
+        } else {
+            format!("{} ago", words::while_ago(ago))
+        };
+        let (title, least) = if report.exact {
+            (format!("Counted by a scout, {when}"), "")
+        } else {
+            (
+                format!("Seen from afar, {when}: there are more"),
+                "at least ",
+            )
+        };
+        let lines = [
+            (title, GOLD),
+            (
+                format!(
+                    "{least}{} people, {} of them soldiers and {} children",
+                    report.people, report.soldiers, report.children
+                ),
+                INK,
+            ),
+            (
+                format!("{} guard posts, {} vehicles", report.posts, report.vehicles),
+                INK,
+            ),
+        ];
+        for (i, (line, ink)) in lines.into_iter().enumerate() {
+            let place = at + Vec2::new(14.0, 72.0 + 21.0 * i as f32) * s;
+            self.text(&line, place, 14.0, ink, Side::Left);
+        }
+    }
+
     fn one_building(&mut self, shown: &Shown, id: BuildingId, at: Vec2, wide: f32) {
         let s = self.scale;
         let world = shown.world;
@@ -552,6 +617,7 @@ impl Hud {
         let bar = at + Vec2::new(wide - 138.0 * s, 15.0 * s);
         self.bar(bar, Vec2::new(124.0, 8.0) * s, share, mood(share));
         if !ours {
+            self.report(shown, building, at);
             return;
         }
         if spec.places > 0 {
@@ -683,7 +749,7 @@ impl Hud {
             Button::People,
         );
         // Name, trade, five needs, what they do, what troubles them; then the attributes.
-        let columns = [30.0, 140.0, 384.0, 428.0, 472.0, 516.0, 560.0, 610.0, 790.0];
+        let columns = [30.0, 140.0, 418.0, 460.0, 502.0, 544.0, 586.0, 634.0, 802.0];
         let gift = |i: usize| 278.0 + 32.0 * i as f32;
         for (i, attribute) in Attribute::ALL.into_iter().enumerate() {
             let place = at + Vec2::new(gift(i), 47.0) * s;
@@ -748,11 +814,11 @@ impl Hud {
                 self.bar(place, Vec2::new(38.0, 8.0) * s, share, mood(share));
             }
             let now = words::doing(world, person);
-            let now = self.fitted(&now, 13.0, 172.0 * s);
+            let now = self.fitted(&now, 13.0, 160.0 * s);
             let ink = if person.down.is_some() { BAD } else { INK };
             self.text(&now, put(columns[7]), 13.0, ink, Side::Left);
             let troubles = words::troubles(world, person).join(", ");
-            let troubles = self.fitted(&troubles, 13.0, 170.0 * s);
+            let troubles = self.fitted(&troubles, 13.0, 160.0 * s);
             let ink = if is_idle(person) || person.morale < 0.4 {
                 BAD
             } else {
@@ -825,6 +891,7 @@ impl Hud {
                     ("Haul", "the near site runs dry after some minutes:"),
                     ("", "a truck hauls from others, or founds"),
                     ("", "a second base there"),
+                    ("Look", "a scout finds the sites and the others"),
                     ("Fight", "raiders come after about five minutes"),
                     ("Grow", "couples with food, beds and peace have children"),
                 ],

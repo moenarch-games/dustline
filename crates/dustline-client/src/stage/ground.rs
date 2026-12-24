@@ -20,6 +20,19 @@ fn line(land: &Land, i: u32) -> f32 {
     within + (i - i.clamp(0.0, inner as f32)).signum() * over * (4.0 + 1.5 * over)
 }
 
+/// How high the haze over what nobody sees lies above the ground.
+const HAZE: f32 = 0.12;
+
+/// The ground once more, a little higher, for the haze; its texture covers the map once.
+pub fn haze(land: &Land) -> MeshData {
+    let mut haze = mesh(land);
+    for (at, uv) in haze.positions.iter_mut().zip(&mut haze.uvs) {
+        *uv = Vec2::new(at.x, at.z) / land.size() + 0.5;
+        at.y += HAZE;
+    }
+    haze
+}
+
 pub fn mesh(land: &Land) -> MeshData {
     let lattice = Permutation::from_seed(5);
     let noise = |at: Vec2, size: f32| -> f32 {

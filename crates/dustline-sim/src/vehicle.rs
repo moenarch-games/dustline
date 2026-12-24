@@ -190,6 +190,13 @@ impl Vehicle {
             let off = to - self.spot();
             let angle = half_turn(bearing(off) - self.heading);
             let distance = off.length();
+            // The middle of the circle it drives with the wheels turned towards it: around what
+            // lies there it would drive forever.
+            let middle = heading(self.heading + angle.signum() * std::f32::consts::FRAC_PI_2);
+            let circled = (off - middle * TURNING_RADIUS).length() < 0.6 * TURNING_RADIUS;
+            if circled && self.backing <= 0.0 {
+                self.backing = 1.2;
+            }
             if self.backing > 0.0 {
                 self.backing -= dt;
                 target = -REVERSE;

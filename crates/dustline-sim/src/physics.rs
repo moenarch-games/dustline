@@ -19,6 +19,8 @@ use crate::land::{CELL, Land};
 
 const SCENERY: u32 = 1;
 const MOVERS: u32 = 2;
+const BUILDINGS: u32 = 4;
+const STATIC: u32 = SCENERY | BUILDINGS;
 /// Body keys, which fix the engine's order of ties.
 const LAND_KEY: u64 = 1;
 const OBSTACLE_KEY: u64 = 1_000;
@@ -139,24 +141,25 @@ impl Physics {
         };
         for (i, obstacle) in land.obstacles.iter().enumerate() {
             let foot = land.above(obstacle.at, 0.0);
-            this.add_box(OBSTACLE_KEY + i as u64, foot, obstacle.half, obstacle.yaw);
+            let key = OBSTACLE_KEY + i as u64;
+            this.add_box(key, SCENERY, foot, obstacle.half, obstacle.yaw);
         }
         this
     }
 
-    fn add_box(&mut self, key: u64, foot: Vec3, half: Vec3, yaw: f32) -> BodyId {
+    fn add_box(&mut self, key: u64, layer: u32, foot: Vec3, half: Vec3, yaw: f32) -> BodyId {
         let deep = Vec3::new(half.x, half.y + FOUNDATION / 2.0, half.z);
         let middle = foot + Vec3::Y * (half.y - FOUNDATION / 2.0);
         let mut body = Body::keyed(key, Shape::Box(vector(deep)), vector(middle), 0.0);
         // Turning from x towards y on the map is turning the other way about the up axis.
         let q = Quat::from_rotation_y(-yaw);
         body.orientation = Quaternion(q.x, q.y, q.z, q.w);
-        body.layers = CollisionLayers3d::new(SCENERY, SCENERY | MOVERS);
+        body.layers = CollisionLayers3d::new(layer, STATIC | MOVERS);
         self.world.add_body(body).expect("a valid static box")
     }
 
     pub fn add_building(&mut self, id: u32, foot: Vec3, half: Vec3, yaw: f32) {
-        let body = self.add_box(BUILDING_KEY + u64::from(id), foot, half, yaw);
+        let body = self.add_box(BUILDING_KEY + u64::from(id), BUILDINGS, foot, half, yaw);
         self.buildings.insert(id, body);
     }
 
@@ -187,7 +190,7 @@ impl Physics {
             1.0,
         );
         body.external = true;
-        body.layers = CollisionLayers3d::new(MOVERS, SCENERY | MOVERS);
+        body.layers = CollisionLayers3d::new(MOVERS, STATIC | MOVERS);
         let body = self.world.add_body(body).expect("a valid capsule");
         self.world
             .add_character(body, settings)
@@ -236,8 +239,19 @@ impl Physics {
     /// Whether the ground, scenery or a building other than `spare` lies between `from` and `to`.
     #[must_use]
     pub fn is_blocked(&self, from: Vec3, to: Vec3, spare: Option<u32>) -> bool {
+        self.is_crossed(from, to, STATIC, spare)
+    }
+
+    /// Whether the ground or scenery hides `to` from an eye at `from`. Buildings, which come and
+    /// go, hide nothing.
+    #[must_use]
+    pub fn is_hidden(&self, from: Vec3, to: Vec3) -> bool {
+        self.is_crossed(from, to, SCENERY, None)
+    }
+
+    fn is_crossed(&self, from: Vec3, to: Vec3, layers: u32, spare: Option<u32>) -> bool {
         let filter = QueryFilter {
-            layers: CollisionLayers3d::new(MOVERS, SCENERY),
+            layers: CollisionLayers3d::new(MOVERS, layers),
             exclude: spare.and_then(|id| self.buildings.get(&id).copied()),
             ..QueryFilter::default()
         };

@@ -1,5 +1,6 @@
 //! Dust and smoke, from the simulation's events and from what moves and burns.
 
+use crate::game::US;
 use crate::gpu::Gpu;
 use dustline_sim::land::heading;
 use dustline_sim::{Event, Target, World};
@@ -140,7 +141,12 @@ impl Effects {
                 }
             }
         }
-        for vehicle in world.vehicles.iter().filter(|v| !v.gone) {
+        let seen = |target| world.sees(US, target);
+        for vehicle in world
+            .vehicles
+            .iter()
+            .filter(|v| !v.gone && seen(Target::Vehicle(v.id)))
+        {
             let turn = world.tick + u64::from(vehicle.id.0) * 3;
             if vehicle.speed.abs() > 3.0 && turn.is_multiple_of(5) {
                 let behind = heading(vehicle.heading) * 2.4;
@@ -157,6 +163,9 @@ impl Effects {
             }
         }
         for building in world.buildings.iter().filter(|b| b.is_ready()) {
+            if !seen(Target::Building(building.id)) {
+                continue;
+            }
             let spec = building.kind.spec();
             let turn = world.tick + u64::from(building.id.0) * 7;
             if building.health < 0.5 * spec.toughness && turn.is_multiple_of(9) {

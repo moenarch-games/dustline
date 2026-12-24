@@ -25,7 +25,7 @@ mod web;
 mod words;
 
 use dustline_sim::land::LandSize;
-use dustline_sim::{Difficulty, Setup};
+use dustline_sim::{Difficulty, FogOfWar, Setup};
 use winit::event_loop::EventLoop;
 
 /// How a match is started.
@@ -38,11 +38,13 @@ pub struct Start {
 }
 
 impl Start {
-    /// From what the command line or the page's address says: `seed` a number, `land` a size and
-    /// `rivals` the enemies' skills with commas between them. One of them is enough.
+    /// From what the command line or the page's address says: `seed` a number, `land` a size,
+    /// `rivals` the enemies' skills with commas between them and `fog` how much is hidden. One of them is enough.
     fn read(option: impl Fn(&str) -> Option<String>, autoplay: bool) -> Result<Self, String> {
         let (seed, land, rivals) = (option("seed"), option("land"), option("rivals"));
-        if !autoplay && seed.is_none() && land.is_none() && rivals.is_none() {
+        let fog = option("fog");
+        let chosen = [&seed, &land, &rivals, &fog];
+        if !autoplay && chosen.iter().all(|option| option.is_none()) {
             return Ok(Self::default());
         }
         let mut setup = Setup::duel(new_seed());
@@ -53,6 +55,14 @@ impl Start {
             let mut all = LandSize::ALL.into_iter();
             let known = all.find(|size| size.name().eq_ignore_ascii_case(&name));
             setup.land = known.ok_or_else(|| format!("no size of land: {name}"))?;
+        }
+        if let Some(name) = fog {
+            setup.fog = match name.as_str() {
+                "off" => FogOfWar::Off,
+                "mapped" => FogOfWar::Mapped,
+                "unknown" => FogOfWar::Unknown,
+                _ => return Err(format!("no fog: {name}")),
+            };
         }
         if let Some(names) = rivals {
             let skill = |name: &str| {

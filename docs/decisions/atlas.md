@@ -64,9 +64,8 @@ this milestone and open to correction.
   a day of needs lasts 170 seconds. Want lowers morale, dead companions and a change of profession do
   too; low morale slows people down and in the end they leave. Whoever goes hungry or thirsty for long
   dies. *Recommendation:* keep these; add warmth or storms only once this is fun to look after.
-- **Q4** Which professions are there? *Interim:* soldier, farmer, driver, mechanic (who also builds)
-  and medic; people without one gather, carry and help to build. *Recommendation:* keep the five; a
-  scout is the next candidate, once there is something to discover.
+- **Q4** Which professions are there? *Interim:* soldier, farmer, driver, mechanic (who also builds),
+  medic and scout; people without one gather, carry and help to build. *Recommendation:* keep the six.
 - **Q5** What does a change of profession cost? *Interim:* a first training takes 24 to 44 seconds and
   no scrap. A second one takes four times as long, costs 10 scrap, the whole skill is lost and the
   person's morale suffers for days. *Recommendation:* keep it. It hurts but can save a tribe that lost
@@ -85,9 +84,9 @@ this milestone and open to correction.
   who is still learning and is an even match for a careful one. They go for whoever holds what they
   need, the player or not. *Recommendation:* keep three levels and tune them once the owner has
   played against each, not before.
-- **Q9** Does the player see the whole map? *Interim:* yes, there is no fog of war; the standing panel
-  tells how many people each tribe has, roughly, and which sites it holds. *Recommendation:* add sight
-  with scouts and guard posts in a later milestone; the panel would then show what was last seen.
+- **Q9** Does the player see the whole map? *Interim:* no. A tribe sees what its people, vehicles and
+  buildings see and knows the rest as it last saw it; the setup offers less fog or none, see Q7.m3 and
+  Q8.m3. The enemy tribes are led by the same knowledge as the player's. *Recommendation:* keep it.
 - **Q10** How does a tribe grow? *Interim:* mainly by its own children, see Q3.m3. A wanderer still
   joins now and then, see Q4.m3. *Recommendation:* keep births the way to grow; it is what D2.m3 asks
   for.
@@ -108,8 +107,12 @@ this milestone and open to correction.
   30 seconds, and when the page is hidden: in the browser's storage or a file. A save from another version
   of the rules is refused with a message, not converted. *Recommendation:* keep one; add named saves
   when somebody misses them.
-- **Q4.i12** What may stop a match that nobody wins? *Interim:* nothing; the longer it lasts, the more
-  the tribes dare. *Recommendation:* let sites run dry for good before adding a time limit.
+- **Q4.i12** What may stop a match that nobody wins? *Interim:* the land itself. Every site runs dry for
+  good, and the air does too: condensers draw on a store the whole land shares, 1300 water for each
+  tribe, and give less and less once half of it is gone. The drier it gets, the more tribes arm and
+  dare. In the scripted matches every one now ends, on the largest land after 45 to 80 minutes; before,
+  five tribes on it never settled it in 90. *Recommendation:* keep it instead of a time limit; tune
+  the store of water once the owner has felt how long a match should last.
 - **Q1.m3** Which attributes do people have, and how do men and women differ in them? *Interim:* the
   table below; 100 is usual. Everybody is drawn around the average of their sex, so the sexes overlap
   in all of them, and no profession is closed to anybody. *Recommendation:* keep attributes that each
@@ -121,6 +124,7 @@ this milestone and open to correction.
   | Stamina | how soon they tire, pace, healing | 106 | 97 | 10 |
   | Steadiness | shooting, making vehicles | 103 | 98 | 12 |
   | Care | treating the hurt, growing food | 107 | 95 | 12 |
+  | Eyes | how far somebody sees | 100 | 100 | 10 |
 - **Q2.m3** How does the player put people where they count? *Interim:* the + beside a profession lists
   who could learn it, the most suited first, with the attributes that count; the player picks.
   *Recommendation:* keep it; a button that picks for the player would take the decision away.
@@ -159,3 +163,26 @@ this milestone and open to correction.
   with a chance of one in four, and the news says so. Of a beaten tribe the victor takes in every child
   and about half of the grown people who are no soldiers; the others walk away. *Recommendation:* keep
   it; taking them in is the sober answer and a reward for winning that is people, not goods.
+- **Q7.m3** How does sight work, and what can a scout do? *Interim:*
+  - *Range:* grown people see 42 m, children 26, vehicles 46, a camp 55, other buildings 24, a manned
+    guard post 72 and a scout 68; a person's eyes add or take some. High ground adds up to a third,
+    hollows take a little. Hills, ruins and rocks hide what is behind them, buildings do not. Whoever
+    sleeps or is indoors sees nothing. A shot gives the shooter away for 3 s.
+  - *Memory:* land once seen stays known, with the buildings and deposits as they were last seen. People
+    and vehicles are remembered for 90 s, where they were.
+  - *A scout* walks a fifth faster, carries food and water for two days, is seen only from less
+    than half as far as others, and explores by itself: unknown land first, towards the others, then camps
+    and sites nobody looked at for long. It measures what is left at a site and counts who lives in a camp;
+    everybody else only estimates.
+  - *Orders:* nobody can be attacked who was never seen; an order against somebody out of sight goes to
+    where they were last. Trucks haul only from sites the tribe has found.
+
+  *Recommendation:* keep it. A scout with a vehicle of its own is the next step if scouting on foot
+  feels slow on the large land.
+- **Q8.m3** How much fog is there by default? *Interim:* the land starts unknown. The setup also offers a
+  known land, with its sites but not who is there, and no fog. *Recommendation:* keep the unknown land
+  as the default; it is what makes scouts worth their food.
+- **Q9.m3** What does the player learn about the others? *Interim:* what the tribe knows. The panel at the
+  top right shows a number a scout counted, "n+" for what others saw, how old it is, and "?" for a tribe never
+  seen; news comes only of what was seen or concerns the own people. Whoever has lost, and everybody once
+  the match is over, sees everything. *Recommendation:* keep it.

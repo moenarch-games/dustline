@@ -4,11 +4,11 @@ use super::{BAD, Button, FADED, GOLD, Hud, INK, RAISED, Shown, Side};
 use crate::menu::{Left, Menu};
 use crate::stage::banner;
 use dustline_sim::land::LandSize;
-use dustline_sim::{Difficulty, TribeId};
+use dustline_sim::{Difficulty, FogOfWar, TribeId};
 use render_engine::glam::{Vec2, Vec4};
 
 /// The panel in layout pixels; the land's picture takes its right half.
-const PANEL: Vec2 = Vec2::new(900.0, 560.0);
+const PANEL: Vec2 = Vec2::new(900.0, 612.0);
 const PICTURE: f32 = 380.0;
 
 const fn meaning(skill: Difficulty) -> &'static str {
@@ -97,6 +97,20 @@ impl Hud {
                 true,
                 Button::FewerRivals,
             );
+        }
+
+        self.text("SIGHT", put(28.0, 462.0), 13.0, FADED, Side::Left);
+        for (i, fog) in FogOfWar::ALL.into_iter().enumerate() {
+            let place = put(28.0 + 144.0 * i as f32, 474.0);
+            let key = Vec2::new(136.0, 30.0) * s;
+            let on = menu.setup.fog == fog;
+            self.push(fog.name(), place, key, on, true, Button::Fog(fog));
+            let tip = match fog {
+                FogOfWar::Unknown => "Everybody has to find the sites and the others first.",
+                FogOfWar::Mapped => "The sites are known, but not who is where.",
+                FogOfWar::Off => "Everybody sees everything, always.",
+            };
+            self.hint(place, key, &[tip, "It is the same for every tribe."]);
         }
 
         for (i, level) in Difficulty::ALL.into_iter().enumerate() {

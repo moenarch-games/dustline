@@ -2,6 +2,7 @@
 //! and buildings, and the marks on what is selected. It only reads the simulation.
 
 mod ground;
+mod haze;
 mod kit;
 mod library;
 mod models;
@@ -12,8 +13,8 @@ use dustline_sim::combat::{BLEEDING, RIFLE};
 use dustline_sim::land::Scenery;
 use dustline_sim::people::{Fate, Place};
 use dustline_sim::{
-    Attribute, BuildingKind, Person, Profession, Sex, Task, TribeId, Unit, Vehicle, VehicleKind,
-    World as Sim,
+    Attribute, BuildingKind, Known, Person, Profession, Sex, Target, Task, TribeId, Unit, Vehicle,
+    VehicleKind, World as Sim,
 };
 use library::{BLOWS, FALLS, Left, Library, Meshes, Paint, Pose, STEPS, Shape};
 use render_engine::glam::{Mat4, Quat, Vec2, Vec3, Vec4};
@@ -260,10 +261,12 @@ pub struct Stage {
     ring: MeshId,
     beam: MeshId,
     land: MeshId,
+    haze: haze::Haze,
     drawn: HashMap<(Part, Coat), (Drawn, u64)>,
     litter: Vec<Litter>,
     /// Where it is looked at from.
     eye: Vec3,
+    eyes: Eyes,
     /// Counts the frames, to find what is no longer there.
     frame: u64,
     fell: HashMap<u32, f32>,
@@ -278,6 +281,7 @@ impl Stage {
             shadow: ShadowCasting::NONE,
             ..instance(land, palette.ground, Mat4::IDENTITY)
         });
+        let haze = haze::Haze::new(world, &sim.land);
         let ring = world.add_mesh(&models::ring());
         let beam = world.add_mesh(&models::beam());
         let mut this = Self {
@@ -289,9 +293,11 @@ impl Stage {
             ring,
             beam,
             land,
+            haze,
             drawn: HashMap::new(),
             litter: Vec::new(),
             eye: Vec3::ZERO,
+            eyes: Eyes(None),
             frame: 0,
             fell: HashMap::new(),
             traces: Vec::new(),
@@ -313,6 +319,7 @@ impl Stage {
         self.fell.clear();
         self.traces.clear();
         world.set_mesh(self.land, &ground::mesh(&sim.land));
+        self.haze.restart(world, &sim.land);
         self.furnish(world, sim);
     }
 
@@ -407,7 +414,7 @@ impl Stage {
         }
     }
 
-    fn show_land(&mut self, world: &mut World, sim: &Sim) {
+    fn show_land(&mut self, world: &mut World, sim: &Sim, eyes: Eyes) {
         for (i, obstacle) in sim.land.obstacles.iter().enumerate() {
             let seed = i as u32;
             let turned = Quat::from_rotation_y(-obstacle.yaw);
@@ -431,8 +438,11 @@ impl Stage {
                 }
             };
             let place = Mat4::from_scale_rotation_translation(size, turned, middle);
+            let Some(clear) = eyes.clear(sim, obstacle.at) else {
+                continue;
+            };
             let look = Look {
-                tint: Vec3::splat(Dice::new(seed).between(0.75, 1.2)),
+                tint: Vec3::splat(Dice::new(seed).between(0.75, 1.2) * clear),
                 size: size.max_element(),
                 ..Look::WHOLE
             };
@@ -440,8 +450,12 @@ impl Stage {
         }
         let litter = std::mem::take(&mut self.litter);
         for (i, litter) in litter.iter().enumerate() {
+            let foot = litter.place.w_axis;
+            let Some(clear) = eyes.clear(sim, Vec2::new(foot.x, foot.z)) else {
+                continue;
+            };
             let look = Look {
-                tint: Vec3::splat(litter.shade),
+                tint: Vec3::splat(litter.shade * clear),
                 size: litter.size,
                 casts: litter.shape != Shape::Road,
                 ..Look::WHOLE
@@ -527,9 +541,11 @@ impl Stage {
         self.library.is_whole()
     }
 
-    /// Where the camera is: what is far from it is drawn with fewer triangles.
-    pub fn look_from(&mut self, eye: Vec3) {
+    /// Where the camera is, for what is far from it is drawn with fewer triangles, and through whose
+    /// eyes it looks.
+    pub fn look_from(&mut self, eye: Vec3, eyes: Eyes) {
         self.eye = eye;
+        self.eyes = eyes;
     }
 
     /// Brings the instances to where the match is, `share` of a tick after the last but one.
@@ -542,16 +558,27 @@ impl Stage {
         marks: &[Mark],
         ghost: Option<Ghost>,
     ) {
+        let eyes = self.eyes;
         self.frame += 1;
-        self.show_land(world, sim);
+        self.haze.show(world, sim, eyes);
+        self.show_land(world, sim, eyes);
         for person in &sim.people {
-            self.show_person(world, sim, motion, share, person);
+            let shown = if person.is_here() {
+                eyes.see(sim, Target::Person(person.id))
+            } else {
+                eyes.clear(sim, person.spot()) == Some(1.0)
+            };
+            if shown {
+                self.show_person(world, sim, motion, share, person);
+            }
         }
         for vehicle in sim.vehicles.iter().filter(|v| !v.gone) {
-            self.show_vehicle(world, sim, motion, share, vehicle);
+            if eyes.see(sim, Target::Vehicle(vehicle.id)) {
+                self.show_vehicle(world, sim, motion, share, vehicle);
+            }
         }
-        self.show_buildings(world, sim);
-        self.show_deposits(world, sim);
+        self.show_buildings(world, sim, eyes);
+        self.show_deposits(world, sim, eyes);
         if let Some(ghost) = ghost {
             let place = Mat4::from_rotation_translation(
                 Quat::from_rotation_y(-ghost.yaw),
@@ -603,8 +630,12 @@ impl Stage {
     }
 
     /// What lies at the sites, and wrecks for as long as there is something to salvage from them.
-    fn show_deposits(&mut self, world: &mut World, sim: &Sim) {
-        for deposit in sim.deposits.iter().filter(|d| d.amount > 0.0) {
+    fn show_deposits(&mut self, world: &mut World, sim: &Sim, eyes: Eyes) {
+        for deposit in &sim.deposits {
+            let amount = eyes.left(sim, deposit);
+            let Some(clear) = eyes.clear(sim, deposit.at).filter(|_| amount > 0.0) else {
+                continue;
+            };
             let whole = self.library.is_whole();
             let id = deposit.id.0;
             let foot = sim.land.above(deposit.at, 0.0);
@@ -619,7 +650,10 @@ impl Stage {
                 let turned =
                     Quat::from_rotation_arc(Vec3::Y, up) * Quat::from_rotation_y(-vehicle.heading);
                 let place = Mat4::from_rotation_translation(turned, foot);
-                let look = Look::of(vehicle.tribe);
+                let look = Look {
+                    tint: Vec3::splat(clear),
+                    ..Look::of(vehicle.tribe)
+                };
                 self.put_model(
                     world,
                     Part::Wreck(id),
@@ -629,7 +663,7 @@ impl Stage {
                 );
                 continue;
             }
-            let share = deposit.amount / deposit.full.max(1.0);
+            let share = amount / deposit.full.max(1.0);
             let (left, size) = if whole {
                 let left = match share {
                     s if s > 0.66 => Left::Full,
@@ -638,13 +672,14 @@ impl Stage {
                 };
                 (left, (deposit.full / 170.0).sqrt().clamp(0.5, 1.15))
             } else {
-                let size = (deposit.amount / 170.0).sqrt().clamp(0.35, 1.15);
+                let size = (amount / 170.0).sqrt().clamp(0.35, 1.15);
                 (Left::Full, size)
             };
             let turned = Quat::from_rotation_y(id as f32 * 1.7);
             let place = Mat4::from_scale_rotation_translation(Vec3::splat(size), turned, foot);
             let look = Look {
                 size,
+                tint: Vec3::splat(clear),
                 ..Look::WHOLE
             };
             let shape = Shape::Deposit(deposit.good, left);
@@ -779,6 +814,7 @@ impl Stage {
             self.put_model(world, Part::Wheel(id, i), shape, wheel, look);
         }
         if vehicle.kind == VehicleKind::Buggy {
+            // Whom an enemy aims at is seen, not where that one is when it is out of sight.
             let aim = vehicle.aim.and_then(|aim| sim.target_spot(aim));
             let to = aim.map_or(turned, |aim| {
                 dustline_sim::land::bearing(aim - vehicle.spot())
@@ -803,9 +839,26 @@ impl Stage {
         }
     }
 
-    fn show_buildings(&mut self, world: &mut World, sim: &Sim) {
+    fn show_buildings(&mut self, world: &mut World, sim: &Sim, eyes: Eyes) {
         for building in &sim.buildings {
             let id = building.id.0;
+            let Some(clear) = eyes.clear(sim, building.at) else {
+                continue;
+            };
+            let mut building = building.clone();
+            if !eyes.see(sim, Target::Building(building.id)) {
+                // As it was when it was last seen.
+                match eyes.memory(sim, building.id) {
+                    Some(built) => {
+                        building.gone = false;
+                        building.built = built;
+                        building.health = building.kind.spec().toughness;
+                    }
+                    None if building.gone => {}
+                    None => continue,
+                }
+            }
+            let building = &building;
             let turned = Quat::from_rotation_y(-building.yaw);
             let foot = sim.land.above(building.at, 0.0);
             let spec = building.kind.spec();
@@ -820,7 +873,7 @@ impl Stage {
                     && building.built >= 1.0
                     && !sim.buildings.iter().any(covered)
                 {
-                    look.tint = Vec3::splat(0.8);
+                    look.tint = Vec3::splat(0.8 * clear);
                     let place = Mat4::from_rotation_translation(turned, foot);
                     let ruin = Shape::Ruin(building.kind);
                     self.put_model(world, Part::Ruin(id), ruin, place, look);
@@ -833,8 +886,8 @@ impl Stage {
             };
             if building.built >= 1.0 {
                 let whole = (building.health / spec.toughness).clamp(0.0, 1.0);
-                look.tint = Vec3::splat(0.35 + 0.65 * whole);
-                look.lit = building.is_ready();
+                look.tint = Vec3::splat((0.35 + 0.65 * whole) * clear);
+                look.lit = building.is_ready() && clear == 1.0;
                 let shape = Shape::Building(building.kind);
                 self.put_model(world, Part::Building(id), shape, place(1.0), look);
             } else {
@@ -848,6 +901,7 @@ impl Stage {
 
     /// Lets shots fly on.
     pub fn pass(&mut self, seconds: f32) {
+        self.haze.pass(seconds);
         self.traces.retain_mut(|trace| {
             trace.left -= seconds;
             trace.left > 0.0
@@ -871,6 +925,37 @@ impl Stage {
             let color = Vec3::new(3.0, 1.7, 0.5);
             self.glowing(world, Part::Trace(i as u32), self.beam, place, color);
         }
+    }
+}
+
+/// Through whose eyes the match is shown; `None` shows everything.
+#[derive(Clone, Copy, Debug)]
+pub struct Eyes(pub Option<TribeId>);
+
+impl Eyes {
+    /// How much light the place `at` gets: all where somebody looks, less where somebody was, and
+    /// none, `None`, where nobody was yet.
+    fn clear(self, sim: &Sim, at: Vec2) -> Option<f32> {
+        match self.0.map_or(Known::Now, |tribe| sim.known(tribe, at)) {
+            Known::Now => Some(1.0),
+            Known::Before => Some(0.42),
+            Known::No => None,
+        }
+    }
+
+    fn see(self, sim: &Sim, target: Target) -> bool {
+        self.0.is_none_or(|tribe| sim.sees(tribe, target))
+    }
+
+    /// How far built a building was that is out of sight now.
+    fn memory(self, sim: &Sim, building: dustline_sim::BuildingId) -> Option<f32> {
+        let known = &sim.knowledge(self.0?).buildings;
+        known.iter().find(|m| m.id == building).map(|m| m.built)
+    }
+
+    fn left(self, sim: &Sim, deposit: &dustline_sim::Deposit) -> f32 {
+        self.0
+            .map_or(deposit.amount, |tribe| sim.view(tribe).left_of(deposit.id))
     }
 }
 

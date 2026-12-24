@@ -7,17 +7,17 @@ use dustline_sim::people::Fate;
 use dustline_sim::rival::{Doctrine, Mind};
 use dustline_sim::world::Defeat;
 use dustline_sim::{
-    BaseId, BuildingId, BuildingKind, Command, Event, Order, PersonId, Profession, Refusal,
-    Resource, Setup, Sex, Target, Task, TribeId, Unit, World,
+    BaseId, BuildingId, BuildingKind, Command, Event, FogOfWar, Order, PersonId, Profession,
+    Refusal, Resource, Setup, Sex, Target, Task, TribeId, Unit, World,
 };
 
 const US: TribeId = TribeId(0);
 const THEM: TribeId = TribeId(1);
 const HOME: BaseId = BaseId(0);
 
-/// A match in which nobody leads anybody.
+/// A match in which nobody leads anybody and everybody is seen.
 fn quiet(seed: u64) -> World {
-    let mut world = World::new(&Setup::duel(seed));
+    let mut world = World::new(&Setup::duel(seed).under(FogOfWar::Off));
     world.tribes[1].mind = None;
     world
 }
