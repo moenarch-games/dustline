@@ -186,6 +186,8 @@ try {
   await page.mouse.click(600, 120, { button: "right", delay: 30 });
   await until("the order", (s) => s.ordered > 0);
   await picture("orders");
+  // Whoever is in training was among them and has to go back to the camp.
+  await press("Release");
   await press("Speed(4)");
   const clock = Date.now();
   await page.waitForTimeout(20_000);

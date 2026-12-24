@@ -749,7 +749,7 @@ impl Hud {
             Button::People,
         );
         // Name, trade, five needs, what they do, what troubles them; then the attributes.
-        let columns = [30.0, 140.0, 384.0, 428.0, 472.0, 516.0, 560.0, 610.0, 790.0];
+        let columns = [30.0, 140.0, 418.0, 460.0, 502.0, 544.0, 586.0, 634.0, 802.0];
         let gift = |i: usize| 278.0 + 32.0 * i as f32;
         for (i, attribute) in Attribute::ALL.into_iter().enumerate() {
             let place = at + Vec2::new(gift(i), 47.0) * s;
@@ -814,11 +814,11 @@ impl Hud {
                 self.bar(place, Vec2::new(38.0, 8.0) * s, share, mood(share));
             }
             let now = words::doing(world, person);
-            let now = self.fitted(&now, 13.0, 172.0 * s);
+            let now = self.fitted(&now, 13.0, 160.0 * s);
             let ink = if person.down.is_some() { BAD } else { INK };
             self.text(&now, put(columns[7]), 13.0, ink, Side::Left);
             let troubles = words::troubles(world, person).join(", ");
-            let troubles = self.fitted(&troubles, 13.0, 170.0 * s);
+            let troubles = self.fitted(&troubles, 13.0, 160.0 * s);
             let ink = if is_idle(person) || person.morale < 0.4 {
                 BAD
             } else {
