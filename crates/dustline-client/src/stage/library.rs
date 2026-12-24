@@ -148,6 +148,8 @@ fn trade(trade: Profession) -> &'static str {
         Profession::Driver => "driver",
         Profession::Mechanic => "mechanic",
         Profession::Medic => "medic",
+        // Until the kit has one of their own.
+        Profession::Scout => "driver",
     }
 }
 

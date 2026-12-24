@@ -5,7 +5,7 @@ survivors in a post-apocalyptic wasteland. Water, fuel, food and scrap are scarc
 tribes want them too, so you fight over them. You win by defeating the enemy tribes.
 
 - **Your people are the resource that matters.** You decide who becomes a soldier, a farmer,
-  a driver, a mechanic or a medic, and you keep them fed, rested, healthy and willing to
+  a driver, a mechanic, a medic or a scout, and you keep them fed, rested, healthy and willing to
   follow. A profession is close to permanent: changing it is possible but costs a great deal.
 - **You build a base.** When the resources around it run out, you either build transport to
   bring distant resources home, or you build a new base where the resources are.
@@ -21,7 +21,7 @@ Play a skirmish against one to four enemy tribes in the browser:
 
 ## How to play
 
-Choose the land, the enemy tribes, how well each of them plays, and a seed; the same seed gives the
+Choose the land, the enemy tribes, how well each of them plays, how much fog there is, and a seed; the same seed gives the
 same land. A match that is left can be continued later.
 
 You start with thirty people without a profession, a camp, a truck, a buggy and a small store.
@@ -38,13 +38,20 @@ its people have had enough and leave, or when no other generation can follow. Th
   infirmary make the birth safer, and a child eats for six minutes before it can learn anything. Every
   woman at the front puts the tribe's future at risk, every man lost narrows it, and a tribe with only one of the
   two is about to end.
+- **Look around**: you see only what your people, vehicles and buildings see. Land you never saw is
+  black, land out of sight is dim and shows what was there when you last looked. A scout sees far, is
+  hardly seen, explores by itself, measures what is left at a site and counts an enemy's camp. High
+  ground and a manned guard post see farther; ruins and rocks hide what is behind them.
 - **Build** from the panel at the bottom left; R turns the building. People without a profession
   gather, carry and build by themselves.
 - **Haul or move**: the site beside the camp runs dry after some minutes. Select the truck and let
-  it haul from the far site, with an escort, or found a second base there. The truck needs a driver.
+  it haul from the far site once you have found it, with an escort, or found a second base there. The truck needs a driver.
 - **Fight**: raiders come after about five minutes. Medics save the badly wounded.
-- **Watch the others**: the panel at the top right lists every tribe, roughly how many people it has
-  and which sites it holds. Let two enemies wear each other down, or take the site they fight over.
+- **Watch the others**: the panel at the top right lists every tribe and what yours knows about it: how
+  many people a scout counted there and how long ago, and which sites it holds. They know as little of
+  you. Let two enemies wear each other down, or take the site they fight over.
+- **Do not wait too long**: what a site holds is all there is, and the air dries up too. Whoever only
+  sits behind walls runs out of water with everybody else.
 - **Look after them**: the bars on the left show what the tribe lacks, *People* (P) lists
   everybody with their needs, what they do and what troubles them.
 
@@ -68,7 +75,7 @@ On a touch screen a tap selects and orders, one finger moves the camera, two tur
 It is built on the owner's stack: render-engine, physics-engine, rust-kernels, game-audio,
 input-bindings and settings.
 
-- `cargo run --release -p dustline-client -- [--seed N] [--land small|medium|large] [--rivals easy,normal,hard] [--autoplay]` opens the game. Linux needs
+- `cargo run --release -p dustline-client -- [--seed N] [--land small|medium|large] [--rivals easy,normal,hard] [--fog unknown|mapped|off] [--autoplay]` opens the game. Linux needs
   `libasound2-dev`. With `--autoplay` a script leads your tribe.
 - `scripts/fetch-kit.sh` fetches the models: the `wasteland-kit` release of
   [asset-tooling](https://github.com/moritzbrantner/asset-tooling) that `assets/wasteland-kit.pin.json`
@@ -76,7 +83,7 @@ input-bindings and settings.
 - `cargo run --release -p dustline-client -- --frames 8000 --seed 5 --autoplay --look base --screenshot base.png`
   plays without a window and writes a picture
 - `scripts/build-web.sh` builds the page into `web/dist`; `node scripts/check-web.mjs OUT` plays a
-  little of it in headless Chromium. The page takes the same as `?seed=N&land=…&rivals=…&autoplay`, which skips the setup, and `?renderer=webgl2`.
+  little of it in headless Chromium. The page takes the same as `?seed=N&land=…&rivals=…&fog=…&autoplay`, which skips the setup, and `?renderer=webgl2`.
 - `cargo run --release -p dustline-sim --example play -- steady medium normal hard 1` plays a match
   without pictures: a careful scripted player against an ordinary and a hard tribe
 - `cargo run --release -p dustline-sim --example crowd` measures a tick with crowds of people

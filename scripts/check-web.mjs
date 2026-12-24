@@ -1,6 +1,6 @@
 // Opens the built page (or --url) in headless Chromium and saves pictures of two visits. In the
 // first it sets a skirmish up, plays, leaves, loads the page again and goes on; a save of an older
-// version is refused. In the second it trains farmers, places a shelter, selects people and sends
+// version is refused. In the second it trains farmers and a scout, sees the scout explore, places a shelter, selects people and sends
 // them somewhere with the mouse.
 //
 //   scripts/build-web.sh && node scripts/check-web.mjs OUT [--url URL] [--renderer webgl2]
@@ -85,6 +85,10 @@ try {
   await until("a third enemy", (s) => s.setup.rivals.length === 3);
   await press("Skill(0, Hard)");
   await until("a hard one", (s) => s.setup.rivals[0] === "Hard");
+  await press("Fog(Mapped)");
+  await until("the known land", (s) => s.setup.fog === "Mapped");
+  await press("Fog(Unknown)");
+  await until("the unknown land", (s) => s.setup.fog === "Unknown");
   await picture("setup");
   const { setup } = await state();
   await press("Begin");
@@ -94,6 +98,7 @@ try {
   const played = await until("some of the match", (s) => s.ticks > 60);
   same("the setup", played.setup, setup);
   same("tribes", played.them.length, 3);
+  if (played.explored > 0.2 || played.found) throw new Error(`the start shows ${played.explored} of the land`);
   await picture("skirmish");
   await press("Help");
   await press("ToMenu");
@@ -145,6 +150,11 @@ try {
   await press("Choose(Farmer)");
   await until("the list is closed", (s) => !Object.keys(s.buttons).some((b) => b.startsWith("Teach(")));
 
+  await press("Choose(Scout)");
+  await teach("Scout");
+  await until("a scout in training", (s) => s.us.learning === 3);
+  await press("Choose(Scout)");
+
   // The truck stands below the camp.
   await page.mouse.click(528, 490, { delay: 30 });
   await until("the truck", (s) => s.selected === 1);
@@ -185,6 +195,11 @@ try {
   await press("People");
   await page.waitForTimeout(3000);
   await picture("people");
+  await press("People");
+  const known = (await state()).explored;
+  const scouting = await until("the scout finds new land", (s) => s.scouts === 1 && s.explored > known + 0.03, 420);
+  console.log(`a scout brought the known land from ${known.toFixed(2)} to ${scouting.explored.toFixed(2)}`);
+  await picture("scout");
   delete now.buttons;
   console.log(JSON.stringify(now));
 } catch (error) {

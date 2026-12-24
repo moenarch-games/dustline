@@ -24,6 +24,7 @@ use crate::people::{
 use crate::physics::Physics;
 use crate::rival::Mind;
 use crate::setup::Setup;
+use crate::sight::{Knowledge, Known, Vistas};
 use crate::vehicle::{Founding, Leg, METRES_PER_FUEL, TANK, Vehicle, VehicleKind};
 
 /// Ticks in a second, and the seconds of one.
@@ -53,8 +54,11 @@ pub const SUPPLIES: Stock = Stock::new(90.0, 90.0, 30.0, 130.0);
 pub const FOOD_PER_WATER: f32 = 2.5;
 /// Food a farmer without skill grows in a second.
 pub const FARMING: f32 = 0.075;
-/// Water a condenser draws in a day.
+/// Water a condenser draws in a day while the air is still moist.
 pub const CONDENSING: f32 = 15.0;
+/// The water in the air over the land for each tribe that starts there. Condensers take it, and
+/// nothing gives it back; below half of it they draw less.
+pub const MOISTURE: f32 = 1300.0;
 
 const HUNGER: f32 = 1.0 / DAY;
 const THIRST: f32 = 1.2 / DAY;
@@ -87,17 +91,29 @@ impl Site {
     }
 }
 
-/// How a tribe stands, as far as anybody can see.
+/// How a tribe stands, as far as another knows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Standing {
     pub tribe: TribeId,
     pub defeat: Option<Defeat>,
-    pub people: usize,
-    pub soldiers: usize,
+    /// `None` while nobody has seen its camp.
+    pub count: Option<Count>,
+    /// The camps that are known.
     pub bases: usize,
-    pub vehicles: usize,
     /// The numbers of the sites it holds.
     pub sites: Vec<u32>,
+}
+
+/// How many there are of a tribe.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Count {
+    pub people: usize,
+    pub soldiers: usize,
+    pub vehicles: usize,
+    /// Counted by a scout; otherwise there are at least so many.
+    pub exact: bool,
+    /// Seconds since then.
+    pub age: f32,
 }
 
 /// How a tribe was beaten.
@@ -171,6 +187,8 @@ pub enum Event {
     Made(VehicleId),
     Destroyed(Target),
     Dry(DepositId),
+    /// Condensers draw less from now on, everywhere.
+    DryAir,
     Founded(BaseId),
     Delivered(VehicleId),
     RouteEnded(VehicleId),
@@ -192,7 +210,12 @@ pub struct World {
     pub bases: Vec<Base>,
     pub deposits: Vec<Deposit>,
     pub sites: Vec<Site>,
+    /// The water still in the air, for all tribes together.
+    pub moisture: f32,
     pub winner: Option<TribeId>,
+    /// What each tribe knows; see [`crate::sight`].
+    pub(crate) known: Vec<Knowledge>,
+    pub(crate) vistas: Vistas,
     pub(crate) nav: Nav,
     /// How many ways may still be searched for on foot in this tick.
     pub(crate) searches: u32,
@@ -231,7 +254,10 @@ impl World {
             bases: Vec::new(),
             deposits: Vec::new(),
             sites: Vec::new(),
+            moisture: MOISTURE * setup.tribes() as f32,
             winner: None,
+            known: Vec::new(),
+            vistas: Vistas::new(&land),
             nav: Nav::new(&land),
             searches: SEARCHES,
             physics: Physics::new(&land),
@@ -250,6 +276,10 @@ impl World {
         }
         for (i, skill) in world.setup.rivals.clone().into_iter().enumerate() {
             world.tribes[i + 1].mind = Some(Mind::rival(skill));
+        }
+        for t in 0..world.tribes.len() {
+            world.known.push(Knowledge::at_first(&world));
+            world.look_around(TribeId(t as u32));
         }
         world.events.clear();
         world
@@ -590,6 +620,13 @@ impl World {
             .map(|t| t.id)
     }
 
+    /// How much a condenser still draws, as a share of what it draws from moist air.
+    #[must_use]
+    pub fn humidity(&self) -> f32 {
+        let moist = 0.5 * MOISTURE * self.setup.tribes() as f32;
+        (self.moisture / moist).clamp(0.0, 1.0)
+    }
+
     /// What is left at `site`.
     #[must_use]
     pub fn left_at(&self, site: u32) -> Stock {
@@ -600,16 +637,17 @@ impl World {
         left
     }
 
-    /// Who has `site`: whose camp is the nearest within reach on foot; without one, whose
-    /// soldiers stand there, or whose vehicles haul from it, if it is one tribe alone.
+    /// Who has `site` as far as `tribe` knows: whose camp is the nearest within reach on foot;
+    /// without one, whose soldiers stand there, or whose vehicles haul from it, if it is one tribe
+    /// alone.
     #[must_use]
-    pub fn holder(&self, site: u32) -> Option<TribeId> {
+    pub fn holder(&self, tribe: TribeId, site: u32) -> Option<TribeId> {
         let at = self.sites.get(site as usize)?.at;
-        let camp = self
-            .bases
-            .iter()
-            .filter(|b| !b.lost && self.tribes[b.tribe.index()].defeat.is_none())
-            .map(|b| (b.at.distance(at), b.tribe))
+        let view = self.view(tribe);
+        let own = self.bases_of(tribe).map(|b| (b.at, b.tribe));
+        let camp = own
+            .chain(view.camps().map(|camp| (camp.at, camp.tribe)))
+            .map(|(camp, tribe)| (camp.distance(at), tribe))
             .filter(|(distance, _)| *distance < CARRY_REACH)
             .min_by(|a, b| a.0.total_cmp(&b.0));
         if let Some((_, tribe)) = camp {
@@ -619,38 +657,44 @@ impl World {
             let first = tribes.next()?;
             Iterator::all(&mut tribes, |other| other == first).then_some(first)
         };
-        let guards = self
-            .people
-            .iter()
-            .filter(|p| p.is_soldier() && p.is_up() && p.spot().distance_squared(at) < 34.0 * 34.0);
-        let mut guards = guards.map(|p| p.tribe).peekable();
+        let near = |spot: Vec2| spot.distance_squared(at) < 34.0 * 34.0;
+        let ours = self
+            .folk(tribe)
+            .filter(|p| p.is_soldier() && p.is_up() && near(p.spot()));
+        let theirs = view.foes().filter(|s| s.power > 0.0 && near(s.at));
+        let mut guards = ours.map(|p| p.tribe).chain(theirs.map(|s| s.tribe));
+        let mut guards = guards.by_ref().peekable();
         if guards.peek().is_some() {
             return alone(&mut guards);
         }
-        let hauls = |v: &&Vehicle| {
-            !v.gone && matches!(v.route, Some((route, _)) if route.from == Source::Site(site))
-        };
-        alone(&mut self.vehicles.iter().filter(hauls).map(|v| v.tribe))
+        let hauls =
+            |v: &&Vehicle| matches!(v.route, Some((route, _)) if route.from == Source::Site(site));
+        let ours = self.vehicles_of(tribe).filter(hauls).map(|v| v.tribe);
+        let theirs = view.vehicles().filter(|(_, spot)| near(*spot));
+        alone(&mut ours.chain(theirs.map(|(tribe, _)| tribe)))
     }
 
-    /// How every tribe stands.
+    /// How every tribe stands, as far as `tribe` knows. It is known everywhere when one is beaten.
     #[must_use]
-    pub fn standings(&self) -> Vec<Standing> {
+    pub fn standings(&self, tribe: TribeId) -> Vec<Standing> {
         let holders: Vec<_> = (0..self.sites.len() as u32)
-            .map(|site| (site, self.holder(site)))
+            .map(|site| (site, self.holder(tribe, site)))
             .collect();
+        let view = self.view(tribe);
         self.tribes
             .iter()
-            .map(|tribe| {
-                let id = tribe.id;
-                let alive = tribe.defeat.is_none();
+            .map(|other| {
+                let id = other.id;
+                let alive = other.defeat.is_none();
                 Standing {
                     tribe: id,
-                    defeat: tribe.defeat,
-                    people: if alive { self.folk(id).count() } else { 0 },
-                    soldiers: self.folk(id).filter(|p| p.is_soldier()).count(),
-                    bases: self.bases_of(id).count(),
-                    vehicles: self.vehicles_of(id).filter(|_| alive).count(),
+                    defeat: other.defeat,
+                    count: alive.then(|| view.count(id)).flatten(),
+                    bases: if id == tribe {
+                        self.bases_of(id).count()
+                    } else {
+                        view.camps().filter(|camp| camp.tribe == id).count()
+                    },
                     sites: holders
                         .iter()
                         .filter(|(_, holder)| *holder == Some(id))
@@ -699,10 +743,10 @@ impl World {
         if at.distance(base.at) > BASE_REACH {
             return Err(Refusal::TooFar);
         }
-        self.check_ground(kind, at)
+        self.check_ground(base.tribe, kind, at)
     }
 
-    fn check_ground(&self, kind: BuildingKind, at: Vec2) -> Result<(), Refusal> {
+    fn check_ground(&self, tribe: TribeId, kind: BuildingKind, at: Vec2) -> Result<(), Refusal> {
         let half = kind.spec().half;
         let reach = Vec2::new(half.x, half.z).length();
         let level = self.land.slope(at, reach) < 0.16 && self.land.slope(at, reach * 0.5) < 0.2;
@@ -714,14 +758,23 @@ impl World {
                 3.4
             }
         };
-        let parked = |v: &Vehicle| !v.gone && v.spot().distance(at) < reach + 2.0;
+        // What nobody of the tribe has seen is found out on the spot.
+        let known = &self.known[tribe.index()];
+        let is_known =
+            |b: &Building| b.tribe == tribe || self.sees_all(tribe) || known.remembers(b.id);
+        let parked = |v: &Vehicle| {
+            !v.gone
+                && v.spot().distance(at) < reach + 2.0
+                && self.sees(tribe, Target::Vehicle(v.id))
+        };
+        let view = self.view(tribe);
         let founder = kind == BuildingKind::Camp;
         let free = self.land.contains(at, 22.0)
             && (founder || !self.vehicles.iter().any(parked))
             && self
                 .buildings
                 .iter()
-                .filter(|b| !b.gone)
+                .filter(|b| !b.gone && is_known(b))
                 .all(|b| b.footprint().gap(at) > reach + yard(b))
             && self
                 .land
@@ -731,7 +784,7 @@ impl World {
             && self
                 .deposits
                 .iter()
-                .all(|d| d.amount <= 0.0 || d.at.distance(at) > reach + 4.0);
+                .all(|d| d.at.distance(at) > reach + 4.0 || view.left_of(d.id) <= 0.0);
         (level && free).then_some(()).ok_or(Refusal::NoRoom)
     }
 
@@ -740,12 +793,17 @@ impl World {
     /// # Errors
     ///
     /// Why not.
-    pub fn check_founding(&self, at: Vec2) -> Result<(), Refusal> {
-        let near = |base: &Base| !base.lost && base.at.distance(at) < CAMPS_APART;
-        if self.bases.iter().any(near) {
+    pub fn check_founding(&self, tribe: TribeId, at: Vec2) -> Result<(), Refusal> {
+        if self.known(tribe, at) == Known::No {
+            return Err(Refusal::Unexplored);
+        }
+        let own = self.bases_of(tribe).map(|base| base.at);
+        let theirs = self.view(tribe);
+        let mut camps = own.chain(theirs.camps().map(|camp| camp.at));
+        if camps.any(|camp| camp.distance(at) < CAMPS_APART) {
             return Err(Refusal::TooNear);
         }
-        self.check_ground(BuildingKind::Camp, at)
+        self.check_ground(tribe, BuildingKind::Camp, at)
     }
 
     /// The place nearest to `about` where `kind` fits beside `base`.
@@ -756,8 +814,8 @@ impl World {
 
     /// The place nearest to `about` for a new camp.
     #[must_use]
-    pub fn find_founding(&self, about: Vec2) -> Option<Vec2> {
-        spiral(about, 2.5, 260).find(|at| self.check_founding(*at).is_ok())
+    pub fn find_founding(&self, tribe: TribeId, about: Vec2) -> Option<Vec2> {
+        spiral(about, 2.5, 260).find(|at| self.check_founding(tribe, *at).is_ok())
     }
 
     // Commands.
@@ -880,7 +938,11 @@ impl World {
                 self.own_vehicle(tribe, *vehicle)?;
                 self.own_base(tribe, route.to)?;
                 match route.from {
-                    Source::Site(site) if (site as usize) < self.sites.len() => {}
+                    Source::Site(site) if (site as usize) < self.sites.len() => {
+                        if !self.view(tribe).has_found(site) {
+                            return Err(Refusal::Unexplored);
+                        }
+                    }
                     Source::Base(from) if from != route.to => {
                         self.own_base(tribe, from)?;
                     }
@@ -896,7 +958,7 @@ impl World {
                 if found.kind != VehicleKind::Truck {
                     return Err(Refusal::NotATruck);
                 }
-                self.check_founding(finite(*at)?)?;
+                self.check_founding(tribe, finite(*at)?)?;
                 self.release(Unit::Vehicle(*vehicle));
                 self.vehicles[vehicle.index()].founding = Some(Founding {
                     at: *at,
@@ -1050,6 +1112,9 @@ impl World {
             } if self.people.get(id.index()).is_some_and(|p| !p.is_grown()) => {
                 return Err(Refusal::AChild);
             }
+            Order::Attack { target } if self.believed(tribe, target).is_none() => {
+                return Err(Refusal::Unexplored);
+            }
             Order::Man { .. } => return Err(Refusal::Nonsense),
             _ => {}
         }
@@ -1155,6 +1220,7 @@ impl World {
         each!(self.vehicles, Self::run_vehicle);
         self.fight();
         self.shift();
+        self.look();
         self.run_buildings();
         self.settle_tribes();
     }
@@ -1374,12 +1440,17 @@ impl World {
     }
 
     fn run_buildings(&mut self) {
+        let moist = self.humidity() >= 1.0;
         for i in 0..self.buildings.len() {
             let building = &self.buildings[i];
             if building.is_ready() && building.kind == BuildingKind::Condenser {
                 let base = building.base;
-                if !self.bases[base.index()].lost {
-                    self.store(base, Resource::Water, CONDENSING * TICK / DAY);
+                let drawn = (CONDENSING * self.humidity() * TICK / DAY).min(self.moisture);
+                let room = self.capacity(base) - self.bases[base.index()].stock[Resource::Water];
+                // A full store takes nothing out of the air.
+                if !self.bases[base.index()].lost && room > 0.0 {
+                    self.store(base, Resource::Water, drawn);
+                    self.moisture -= drawn;
                 }
             }
             if let Some((kind, done)) = self.buildings[i].making
@@ -1397,6 +1468,9 @@ impl World {
                 let id = self.add_vehicle(tribe, base, kind, out, yaw);
                 self.events.push(Event::Made(id));
             }
+        }
+        if moist && self.humidity() < 1.0 {
+            self.events.push(Event::DryAir);
         }
     }
 
@@ -1521,6 +1595,8 @@ impl World {
         for deposit in &self.deposits {
             h.real(deposit.amount);
         }
+        h.real(self.moisture);
+        self.known.iter().for_each(|known| known.hash(&mut h));
         h.finish()
     }
 }

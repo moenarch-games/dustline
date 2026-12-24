@@ -3,7 +3,7 @@
 use dustline_sim::hash::Hasher;
 use dustline_sim::land::{Land, LandSize};
 use dustline_sim::rival::{Doctrine, Mind};
-use dustline_sim::{Difficulty, Setup, TribeId, World};
+use dustline_sim::{Difficulty, FogOfWar, Setup, TribeId, World};
 
 fn main() {
     let ticks = std::env::args()
@@ -30,6 +30,7 @@ fn main() {
             Difficulty::Normal,
             Difficulty::Hard,
         ],
+        fog: FogOfWar::Unknown,
     });
     crowd.tribes[0].mind = Some(Mind::new(Doctrine::STEADY));
     play(crowd, ticks);

@@ -5,7 +5,9 @@ use crate::hud::News;
 use crate::words;
 use dustline_sim::people::Fate;
 use dustline_sim::world::Defeat;
-use dustline_sim::{BaseId, Event, Resource, Sex, TICKS_PER_SECOND, Target, TribeId, World};
+use dustline_sim::{
+    BaseId, Event, FogOfWar, Known, Resource, Sex, TICKS_PER_SECOND, Target, TribeId, World,
+};
 use render_engine::glam::Vec2;
 
 /// Ticks between two looks at the store, and how many are kept.
@@ -29,6 +31,9 @@ pub struct Reports {
     alarmed: Option<f32>,
     /// How many of beaten tribes came.
     taken: u32,
+    /// The camps and the sites that were found.
+    camps: Vec<BaseId>,
+    sites: Vec<u32>,
     /// Fights between two other tribes.
     clashes: Vec<Clash>,
 }
@@ -39,6 +44,54 @@ struct Clash {
     /// Shots that count, fewer with every second.
     heat: f32,
     told: Option<f32>,
+}
+
+/// Whether the player's tribe sees or hears of `event`.
+pub fn is_noticed(world: &World, event: &Event) -> bool {
+    let known = |at: Vec2| world.known(US, at) == Known::Now;
+    let person = |id: dustline_sim::PersonId| {
+        let person = &world.people[id.index()];
+        person.tribe == US || known(person.spot())
+    };
+    let building = |id: dustline_sim::BuildingId| {
+        let building = &world.buildings[id.index()];
+        building.tribe == US || known(building.at)
+    };
+    let vehicle = |id: dustline_sim::VehicleId| {
+        let vehicle = &world.vehicles[id.index()];
+        vehicle.tribe == US || known(vehicle.spot())
+    };
+    match *event {
+        Event::Shot {
+            from,
+            to,
+            by,
+            against,
+            ..
+        } => by == US || against == US || [from, to].iter().any(|at| known(Vec2::new(at.x, at.z))),
+        Event::Down(id)
+        | Event::Died(id)
+        | Event::Left(id)
+        | Event::Joined(id)
+        | Event::Born(id)
+        | Event::HardBirth(id)
+        | Event::Stillborn(id)
+        | Event::Miscarried(id)
+        | Event::Grown(id)
+        | Event::Trained(id) => person(id),
+        Event::TakenIn { person: id, by } => by == US || person(id),
+        Event::Placed(id) | Event::Finished(id) => building(id),
+        Event::Made(id) | Event::Delivered(id) | Event::RouteEnded(id) => vehicle(id),
+        Event::Destroyed(Target::Person(id)) => person(id),
+        Event::Destroyed(Target::Vehicle(id)) => vehicle(id),
+        Event::Destroyed(Target::Building(id)) => building(id),
+        Event::Dry(id) => known(world.deposits[id.index()].at),
+        Event::Founded(id) => {
+            let base = &world.bases[id.index()];
+            base.tribe == US || known(base.at)
+        }
+        Event::DryAir | Event::Defeated { .. } => true,
+    }
 }
 
 impl Reports {
@@ -103,7 +156,32 @@ impl Reports {
         for clash in &mut self.clashes {
             clash.heat *= 0.9;
         }
+        self.discover(world);
         self.watch(world)
+    }
+
+    /// Tells of camps and sites that were not known before.
+    fn discover(&mut self, world: &World) {
+        let first = self.sites.is_empty() && self.camps.is_empty() && world.seconds() < 3.0;
+        for camp in world.view(US).camps() {
+            if !self.camps.contains(&camp.base) {
+                self.camps.push(camp.base);
+                if world.setup.fog != FogOfWar::Off {
+                    let place = words::beside(world, camp.at);
+                    let text = format!("We found the camp of {} {place}", camp.tribe.name());
+                    self.say(text, true, Some(camp.at));
+                }
+            }
+        }
+        for site in 0..world.sites.len() as u32 {
+            if !self.sites.contains(&site) && world.view(US).has_found(site) {
+                self.sites.push(site);
+                if !first && world.sites[site as usize].is_contested() {
+                    let text = format!("We found {}", words::site(world, site));
+                    self.say(text, false, Some(world.sites[site as usize].at));
+                }
+            }
+        }
     }
 
     fn hear(&mut self, world: &World, event: Event) {
@@ -249,13 +327,11 @@ impl Reports {
             }
             Event::Founded(id) => {
                 let base = &world.bases[id.index()];
-                let text = if base.tribe == US {
-                    "A new base: send people to live there".to_owned()
-                } else {
-                    let place = words::beside(world, base.at);
-                    format!("{} has another base {place}", base.tribe.name())
-                };
-                self.say(text, base.tribe != US, Some(base.at));
+                // Another's is news when somebody sees it.
+                if base.tribe == US {
+                    let text = "A new base: send people to live there".to_owned();
+                    self.say(text, false, Some(base.at));
+                }
             }
             Event::Shot {
                 to, by, against, ..
@@ -279,6 +355,10 @@ impl Reports {
                 let at = world.bases.iter().find(|b| b.tribe == tribe).map(|b| b.at);
                 let text = format!("{} {how}{by}{left}", tribe.name());
                 self.say(text, tribe == US, at);
+            }
+            Event::DryAir => {
+                let text = "The air grows dry: condensers draw less from now on".to_owned();
+                self.say(text, true, None);
             }
             Event::Placed(_) | Event::Delivered(_) => {}
         }
@@ -305,7 +385,7 @@ impl Reports {
         if clash.heat > CLASH && silent {
             clash.told = Some(now);
             let (a, b) = between;
-            let place = words::whereabouts(world, at);
+            let place = words::whereabouts(world, US, at);
             let text = format!("{} and {} fight {place}", a.name(), b.name());
             self.say(text, false, Some(at));
         }
@@ -321,7 +401,8 @@ impl Reports {
             let mut foes = world
                 .people
                 .iter()
-                .filter(|p| world.is_hostile(US, p.tribe));
+                .filter(|p| world.is_hostile(US, p.tribe))
+                .filter(|p| world.sees(US, Target::Person(p.id)));
             foes.find(|p| p.is_soldier() && p.is_up() && p.spot().distance(at) < reach)
                 .map(|p| p.tribe)
         };

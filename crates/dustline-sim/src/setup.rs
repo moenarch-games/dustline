@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::TribeId;
 use crate::land::LandSize;
+use crate::sight::FogOfWar;
 
 /// The tribes of the wasteland, by [`TribeId`]. The player leads the first.
 pub const NAMES: [&str; 5] = [
@@ -50,6 +51,8 @@ pub struct Setup {
     pub land: LandSize,
     /// The enemy tribes, each with its own skill.
     pub rivals: Vec<Difficulty>,
+    /// How the land is known, for every tribe alike.
+    pub fog: FogOfWar,
 }
 
 impl Setup {
@@ -60,6 +63,7 @@ impl Setup {
             seed,
             land: LandSize::Small,
             rivals: vec![Difficulty::Normal],
+            fog: FogOfWar::default(),
         }
     }
 
@@ -70,8 +74,16 @@ impl Setup {
             seed,
             land,
             rivals: vec![skill; count],
+            fog: FogOfWar::default(),
         }
         .fitted()
+    }
+
+    /// The same with another fog.
+    #[must_use]
+    pub fn under(mut self, fog: FogOfWar) -> Self {
+        self.fog = fog;
+        self
     }
 
     #[must_use]

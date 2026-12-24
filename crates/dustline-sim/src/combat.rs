@@ -87,6 +87,12 @@ impl World {
         }
     }
 
+    /// Where `target` is, while it can be shot at and `tribe` sees it.
+    pub(crate) fn sighted(&self, tribe: TribeId, target: Target) -> Option<Vec2> {
+        self.target_spot(target)
+            .filter(|_| self.sees(tribe, target))
+    }
+
     /// How far `target`'s surface is from `at`, and the point to aim for.
     fn aim_point(&self, target: Target, at: Vec2) -> Option<(f32, Vec3)> {
         let spot = self.target_spot(target)?;
@@ -115,13 +121,14 @@ impl World {
             .is_blocked(self.land.above(at, EYES), to, spare)
     }
 
-    /// The living enemies of `tribe` and where they are, the unarmed weighed as farther away.
+    /// The living enemies `tribe` sees and where they are, the unarmed weighed as farther away.
     fn foes(&self, tribe: TribeId) -> impl Iterator<Item = (Target, Vec2, f32)> {
         let people = self
             .people
             .iter()
             .filter(move |p| p.is_up() && p.is_outside() && p.is_grown())
             .filter(move |p| self.is_hostile(tribe, p.tribe))
+            .filter(move |p| self.sees(tribe, Target::Person(p.id)))
             .map(|p| {
                 let weight = if p.is_soldier() { 1.0 } else { 1.5 };
                 (Target::Person(p.id), p.spot(), weight)
@@ -130,6 +137,7 @@ impl World {
             .vehicles
             .iter()
             .filter(move |v| !v.gone && self.is_hostile(tribe, v.tribe))
+            .filter(move |v| self.sees(tribe, Target::Vehicle(v.id)))
             .map(|v| {
                 let weight = if v.driver.is_none() { 2.5 } else { 1.0 };
                 (Target::Vehicle(v.id), v.spot(), weight)
@@ -180,7 +188,9 @@ impl World {
                             .iter()
                             .filter(|b| !b.gone && self.is_hostile(tribe, b.tribe))
                             .map(|b| (b.footprint().gap(at), b))
-                            .filter(|(gap, _)| *gap < reach)
+                            .filter(|(gap, b)| {
+                                *gap < reach && self.sees(tribe, Target::Building(b.id))
+                            })
                             .min_by(|a, b| {
                                 // The camp decides; what guards it comes first.
                                 let rank =
@@ -318,7 +328,7 @@ impl World {
                 };
                 let engages = matches!(vehicle.order, Some(Order::Go { engage: true, .. }));
                 let aim = ordered
-                    .filter(|target| self.target_spot(*target).is_some())
+                    .filter(|target| self.sighted(tribe, *target).is_some())
                     .or_else(|| self.pick(tribe, at, MOUNTED_GUN.range, 45.0, engages));
                 self.vehicles[i].aim = aim;
             }
@@ -344,7 +354,9 @@ impl World {
         let (at, tribe) = (person.spot(), person.tribe);
         let range = self.weapon(person).range;
         let aim = match (person.order, person.task) {
-            (Some(Order::Attack { target }), Task::March) if self.target_spot(target).is_some() => {
+            (Some(Order::Attack { target }), Task::March)
+                if self.sighted(tribe, target).is_some() =>
+            {
                 Some(target)
             }
             (Some(Order::Go { engage, .. }), Task::March) if person.is_soldier() => {
@@ -357,7 +369,7 @@ impl World {
             // A soldier who defends the base goes for whom they were told of.
             (_, Task::Fight) if person.is_soldier() => self
                 .pick(tribe, at, range, range, false)
-                .or(person.aim.filter(|aim| self.target_spot(*aim).is_some())),
+                .or(person.aim.filter(|aim| self.sighted(tribe, *aim).is_some())),
             _ => self.pick(tribe, at, range, range, false),
         };
         self.people[i].aim = aim;
@@ -409,6 +421,7 @@ impl World {
         }
         let from = self.land.above(at, if heavy { 2.1 } else { 1.35 });
         let against = self.target_tribe(aim).unwrap_or(tribe);
+        self.flash(against, at);
         self.events.push(Event::Shot {
             from,
             to: end,

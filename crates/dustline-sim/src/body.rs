@@ -38,10 +38,18 @@ pub enum Attribute {
     Steadiness,
     /// How fast and how well somebody treats others and how much grows in their greenhouse.
     Care,
+    /// How far somebody sees.
+    Eyes,
 }
 
 impl Attribute {
-    pub const ALL: [Self; 4] = [Self::Strength, Self::Stamina, Self::Steadiness, Self::Care];
+    pub const ALL: [Self; 5] = [
+        Self::Strength,
+        Self::Stamina,
+        Self::Steadiness,
+        Self::Care,
+        Self::Eyes,
+    ];
 
     #[must_use]
     pub const fn name(self) -> &'static str {
@@ -50,6 +58,7 @@ impl Attribute {
             Self::Stamina => "Stamina",
             Self::Steadiness => "Steadiness",
             Self::Care => "Care",
+            Self::Eyes => "Eyes",
         }
     }
 
@@ -63,6 +72,7 @@ impl Attribute {
             Self::Stamina => "tires later, walks faster, heals sooner",
             Self::Steadiness => "shoots better, makes vehicles faster",
             Self::Care => "treats the hurt faster, grows more food",
+            Self::Eyes => "sees farther, on foot, on a guard post and as a scout",
         }
     }
 
@@ -74,6 +84,7 @@ impl Attribute {
             Self::Stamina => (1.06, 0.97),
             Self::Steadiness => (1.03, 0.98),
             Self::Care => (1.07, 0.95),
+            Self::Eyes => (1.0, 1.0),
         };
         match sex {
             Sex::Woman => women,
@@ -86,7 +97,7 @@ impl Attribute {
     pub const fn spread(self) -> f32 {
         match self {
             Self::Strength | Self::Steadiness | Self::Care => 0.12,
-            Self::Stamina => 0.10,
+            Self::Stamina | Self::Eyes => 0.10,
         }
     }
 }
@@ -169,6 +180,7 @@ pub const fn counts_for(trade: Profession) -> [(Attribute, f32); 2] {
         Profession::Driver => [(A::Strength, 0.6), (A::Stamina, 0.4)],
         Profession::Mechanic => [(A::Steadiness, 0.5), (A::Strength, 0.5)],
         Profession::Medic => [(A::Care, 0.8), (A::Stamina, 0.2)],
+        Profession::Scout => [(A::Eyes, 0.7), (A::Stamina, 0.3)],
     }
 }
 

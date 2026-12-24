@@ -5,11 +5,12 @@
 //! who is new to it), `expand`, `idle` (nobody), or `led-easy`, `led-normal`, `led-hard` as the
 //! simulation leads tribes. LAND is `small`, `medium` or `large`, and each SKILL (`easy`, `normal`,
 //! `hard`) is one enemy; by default it is one ordinary enemy on the small land. With `QUIET=1` only
-//! a line for each match is printed.
+//! a line for each match is printed. `FOG=off` and `FOG=mapped` play with less fog.
 use dustline_sim::land::LandSize;
 use dustline_sim::rival::{Doctrine, Mind};
 use dustline_sim::{
-    BuildingKind, Difficulty, Event, Profession, Resource, Setup, TICKS_PER_SECOND, TribeId, World,
+    BuildingKind, Difficulty, Event, FogOfWar, Profession, Resource, Setup, TICKS_PER_SECOND,
+    TribeId, World,
 };
 
 fn line(world: &World, tribe: TribeId) -> String {
@@ -83,11 +84,17 @@ fn main() {
         }
     }
     let quiet = std::env::var("QUIET").is_ok();
+    let fog = match std::env::var("FOG").as_deref() {
+        Ok("off") => FogOfWar::Off,
+        Ok("mapped") => FogOfWar::Mapped,
+        _ => FogOfWar::Unknown,
+    };
     for seed in seeds {
         let setup = Setup {
             seed,
             land,
             rivals: rivals.clone(),
+            fog,
         };
         let mut world = World::new(&setup.fitted());
         world.tribes[0].mind = player.map(Mind::new);
@@ -96,6 +103,8 @@ fn main() {
         // Who shot at whom, how often.
         let mut shots = vec![vec![0_u32; world.tribes.len()]; world.tribes.len()];
         let mut ends = Vec::new();
+        // When each tribe first saw an enemy's camp.
+        let mut found = vec![None; world.tribes.len()];
         let mut most = 0;
         while !world.is_over() && world.tick < u64::from(TICKS_PER_SECOND) * 5400 {
             if world.tick.is_multiple_of(u64::from(TICKS_PER_SECOND) * 60) {
@@ -108,6 +117,11 @@ fn main() {
                 }
             }
             world.tick();
+            for tribe in tribes() {
+                if found[tribe.index()].is_none() && world.view(tribe).camps().next().is_some() {
+                    found[tribe.index()] = Some(world.seconds() as u32);
+                }
+            }
             for event in world.take_events() {
                 match event {
                     Event::Shot { by, against, .. } => shots[by.index()][against.index()] += 1,
@@ -139,12 +153,13 @@ fn main() {
             })
             .collect();
         println!(
-            "seed {seed}: {} after {:.0} s, at most {most} people, {:.2} ms a tick; out: {}; people: {}; shots {shots:?}",
+            "seed {seed}: {} after {:.0} s, at most {most} people, {:.2} ms a tick; out: {}; people: {}; enemy found at {found:?}; {:.0} % humid; shots {shots:?}",
             world.winner.map_or("nobody won", TribeId::name),
             world.seconds(),
             start.elapsed().as_secs_f64() * 1000.0 / world.tick as f64,
             ends.join(", "),
             people.join("; "),
+            100.0 * world.humidity(),
         );
         if !quiet {
             for tribe in tribes() {

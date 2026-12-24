@@ -9,6 +9,7 @@ use crate::ids::{BaseId, Unit};
 use crate::land::heading;
 use crate::nav::Mover;
 use crate::people::{Place, Task};
+use crate::sight::Known;
 use crate::vehicle::{Halt, Leg, TANK, TURNING_RADIUS};
 use crate::world::{Event, FOUNDING, TICK, World};
 
@@ -122,11 +123,9 @@ impl World {
                 (at.distance(to) > reach).then_some(to)
             }
             Order::Attack { target } => {
-                let Some(to) = self.target_spot(target) else {
-                    self.vehicles[i].order = Some(Order::Go {
-                        to: at,
-                        engage: true,
-                    });
+                let Some(to) = self.sighted(vehicle.tribe, target) else {
+                    let to = self.believed(vehicle.tribe, target).unwrap_or(at);
+                    self.vehicles[i].order = Some(Order::Go { to, engage: true });
                     return None;
                 };
                 if armed {
@@ -224,6 +223,12 @@ impl World {
 
     fn load_at_site(&mut self, i: usize, route: Route, site: u32) -> Option<Vec2> {
         let at = self.vehicles[i].spot();
+        let tribe = self.vehicles[i].tribe;
+        let place = self.sites[site as usize].at;
+        if self.known(tribe, place) != Known::Now && at.distance(place) > 12.0 {
+            // What is left there shows when it comes into sight.
+            return Some(place);
+        }
         // What it stands at first; then the good the base is shortest of.
         let there = |good: Resource, world: &Self| {
             world
@@ -345,7 +350,7 @@ impl World {
         self.vehicles[i].founding = Some(founding);
         if founding.unpacked >= UNPACKING {
             let tribe = self.vehicles[i].tribe;
-            if self.check_founding(founding.at).is_err() {
+            if self.check_founding(tribe, founding.at).is_err() {
                 self.unpack(i);
                 return None;
             }

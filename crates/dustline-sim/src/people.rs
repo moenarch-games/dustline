@@ -26,25 +26,28 @@ pub enum Profession {
     Driver,
     Mechanic,
     Medic,
+    Scout,
 }
 
 impl Profession {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Hand,
         Self::Soldier,
         Self::Farmer,
         Self::Driver,
         Self::Mechanic,
         Self::Medic,
+        Self::Scout,
     ];
 
     /// What people can be trained for.
-    pub const TRADES: [Self; 5] = [
+    pub const TRADES: [Self; 6] = [
         Self::Soldier,
         Self::Farmer,
         Self::Driver,
         Self::Mechanic,
         Self::Medic,
+        Self::Scout,
     ];
 
     #[must_use]
@@ -56,6 +59,7 @@ impl Profession {
             Self::Driver => "Driver",
             Self::Mechanic => "Mechanic",
             Self::Medic => "Medic",
+            Self::Scout => "Scout",
         }
     }
 
@@ -68,6 +72,7 @@ impl Profession {
             Self::Driver => "Drives vehicles; without drivers nothing moves",
             Self::Mechanic => "Builds fast, makes vehicles and mends them",
             Self::Medic => "Saves the badly wounded and heals the sick",
+            Self::Scout => "Explores by themselves; sees far, is hard to see, counts exactly",
         }
     }
 
@@ -80,6 +85,7 @@ impl Profession {
             Self::Driver => (28.0, 0.0),
             Self::Mechanic => (36.0, 0.0),
             Self::Medic => (44.0, 0.0),
+            Self::Scout => (30.0, 0.0),
         }
     }
 }
@@ -222,6 +228,11 @@ pub enum Task {
     Hide {
         haven: BuildingId,
     },
+    /// A scout on their way to look at `to`: land nobody saw, or a place not seen for long.
+    Scout {
+        to: Vec2,
+        unknown: bool,
+    },
     Leave,
 }
 
@@ -336,7 +347,7 @@ pub struct Person {
     pub order: Option<Order>,
     pub squad: Option<u8>,
     pub load: Option<(Resource, f32)>,
-    /// Food and water for the road, up to one day's of each: soldiers' and drivers'.
+    /// Days of food and water for the road, up to [`Person::pack`].
     pub rations: f32,
     pub way: Way,
     /// Whom they shoot at.
@@ -385,8 +396,24 @@ impl Person {
     pub fn takes_rations(&self) -> bool {
         matches!(
             self.profession,
-            Profession::Soldier | Profession::Driver | Profession::Medic
+            Profession::Soldier | Profession::Driver | Profession::Medic | Profession::Scout
         )
+    }
+
+    /// For how many days they take food and water along.
+    #[must_use]
+    pub fn pack(&self) -> f32 {
+        if self.profession == Profession::Scout {
+            2.0
+        } else {
+            1.0
+        }
+    }
+
+    /// Whether they look around as a scout does.
+    #[must_use]
+    pub fn is_scout(&self) -> bool {
+        self.profession == Profession::Scout && self.training.is_none()
     }
 
     /// Whether they are asleep.

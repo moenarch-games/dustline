@@ -21,6 +21,7 @@ pub mod replay;
 pub mod rival;
 pub mod save;
 pub mod setup;
+pub mod sight;
 pub mod vehicle;
 mod work;
 pub mod world;
@@ -33,5 +34,6 @@ pub use ids::{BaseId, BuildingId, DepositId, PersonId, Target, TribeId, Unit, Ve
 pub use land::{Land, LandSize, SiteKind};
 pub use people::{Person, Profession, Task};
 pub use setup::{Difficulty, Setup};
+pub use sight::{FogOfWar, Known};
 pub use vehicle::{Vehicle, VehicleKind};
 pub use world::{Deposit, Event, TICK, TICKS_PER_SECOND, World};

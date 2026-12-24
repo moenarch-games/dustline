@@ -130,6 +130,7 @@ pub enum Refusal {
     NoSeat,
     NotATruck,
     AChild,
+    Unexplored,
     Nonsense,
 }
 
@@ -148,6 +149,7 @@ impl fmt::Display for Refusal {
             Self::NoSeat => "No free seat",
             Self::NotATruck => "Only a truck can carry a camp",
             Self::AChild => "Nobody raises a weapon against a child",
+            Self::Unexplored => "Nobody of ours has been there yet",
             Self::Nonsense => "That cannot be done",
         })
     }

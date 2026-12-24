@@ -64,7 +64,9 @@ impl Args {
             let number = || value.parse::<u32>().map_err(|_| USAGE.to_owned());
             match name.as_str() {
                 "--frames" => parsed.frames = Some(number()?),
-                "--seed" | "--land" | "--rivals" => setup.push((name[2..].to_owned(), value)),
+                "--seed" | "--land" | "--rivals" | "--fog" => {
+                    setup.push((name[2..].to_owned(), value))
+                }
                 "--every" => parsed.every = Some(number()?.max(1)),
                 "--screenshot" => parsed.screenshot = Some(value.into()),
                 "--look" => parsed.look = Some(value),
@@ -93,6 +95,7 @@ fn place(world: &World, look: &str) -> Option<Vec2> {
     match look {
         "base" => world.bases_of(US).next().map(|b| b.at),
         "middle" => Some(Vec2::ZERO),
+        "scout" => world.folk(US).find(|p| p.is_scout()).map(|p| p.spot()),
         "enemy" => world.bases.iter().find(|b| b.tribe != US).map(|b| b.at),
         "fight" | "clash" => {
             let ours_too = look == "fight";

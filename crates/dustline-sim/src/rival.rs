@@ -1,5 +1,6 @@
-//! Tribes led by the simulation. A [`Mind`] sees the [`World`] as a player does and answers with
-//! the same [`Command`]s; it gets nothing for free. Its [`Doctrine`] says what kind of leader it is
+//! Tribes led by the simulation. A [`Mind`] knows of the others what its tribe has seen, reads it
+//! through [`World::view`] alone and answers with the same [`Command`]s as a player; it gets
+//! nothing for free. Its [`Doctrine`] says what kind of leader it is
 //! and how good a one: the levels of difficulty are doctrines.
 
 mod economy;
@@ -42,6 +43,8 @@ pub struct Doctrine {
     pub posts: usize,
     pub trucks: usize,
     pub buggies: usize,
+    /// Whom it sends to look around, when it does not see everything.
+    pub scouts: usize,
     /// Seconds after which it starts a second base at a contested site.
     pub expands: Option<f32>,
     /// Whether it looks before it leaps: it goes for the enemy it can beat instead of the nearest,
@@ -50,6 +53,8 @@ pub struct Doctrine {
     /// Whether it calls its raiders back when its camp is attacked, guards where it hauls, and
     /// keeps raiders from places that are guarded.
     pub covers: bool,
+    /// Whether a strike gathers before it attacks.
+    pub gathers: bool,
 }
 
 impl Doctrine {
@@ -68,9 +73,11 @@ impl Doctrine {
         posts: 2,
         trucks: 2,
         buggies: 1,
+        scouts: 1,
         expands: None,
         weighs: true,
         covers: false,
+        gathers: false,
     };
 
     /// Slow to decide, few soldiers, raids at random and waits long before it dares.
@@ -89,22 +96,23 @@ impl Doctrine {
         ..Self::RAIDERS
     };
 
-    /// Arms early and strikes as soon as it is the stronger one. It raids only with soldiers it can
-    /// spare beside a full strike, and only where few defend, holds the sites it hauls from and
-    /// settles a second one.
+    /// Arms early, gathers its soldiers and strikes as soon as it is the stronger one. It raids late
+    /// and only with a few it can spare beside a full strike, where few defend, holds the sites it
+    /// hauls from and in time settles a second one.
     pub const WARLORDS: Self = Self {
         soldiers: 0.55,
         armed_women: 0.55,
-        raids: Some((420.0, 200.0)),
-        raid_size: 6,
-        parties: 2,
+        raids: Some((700.0, 400.0)),
+        raid_size: 4,
         strike_size: 20,
         advantage: 1.25,
         guard: 0.25,
         posts: 4,
         buggies: 2,
-        expands: Some(780.0),
+        scouts: 1,
+        expands: Some(1500.0),
         covers: true,
+        gathers: true,
         ..Self::RAIDERS
     };
 
@@ -126,6 +134,7 @@ impl Doctrine {
         strike_size: 15,
         advantage: 1.25,
         buggies: 2,
+        scouts: 2,
         ..Self::RAIDERS
     };
 
@@ -161,6 +170,9 @@ pub struct Mind {
     /// The second of the match before which nobody is sent out.
     rests_until: f32,
 }
+
+/// After so many seconds a tribe stops sparing those its future hangs on.
+const DESPERATE: f32 = 3000.0;
 
 /// Fewer grown women or men than this, and a tribe keeps them at home until the children are grown.
 const FRAIL: usize = 5;

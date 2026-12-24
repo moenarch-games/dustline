@@ -5,7 +5,8 @@ use crate::gpu::Gpu;
 use crate::hud::{Bar, Button, Selection, Thing, sex_mark};
 use crate::stage::Mark;
 use dustline_sim::{
-    BuildingId, BuildingKind, Command, DepositId, Order, Refusal, Source, Target, TribeId, Unit,
+    Building, BuildingId, BuildingKind, Command, DepositId, Order, Refusal, Source, Target,
+    TribeId, Unit,
 };
 use render_engine::glam::{Vec2, Vec3, Vec4};
 
@@ -33,6 +34,21 @@ impl Game {
         self.play.world.land.cast(eye, way)
     }
 
+    /// Whether the player's tribe sees `unit` now.
+    pub(super) fn sees(&self, unit: Unit) -> bool {
+        self.play.world.sees(US, target(unit))
+    }
+
+    /// Whether `building` stands as far as the player's tribe knows.
+    pub(super) fn knows(&self, building: &Building) -> bool {
+        let world = &self.play.world;
+        if world.sees(US, Target::Building(building.id)) {
+            !building.gone
+        } else {
+            world.knowledge(US).remembers(building.id)
+        }
+    }
+
     fn under(&self, pixel: Vec2) -> Option<Under> {
         let world = &self.play.world;
         // Units are small: whoever is nearest on the screen counts.
@@ -53,12 +69,15 @@ impl Game {
             }
         };
         for person in &world.people {
-            if person.is_here() && person.is_outside() {
+            let unit = Unit::Person(person.id);
+            if person.is_here() && person.is_outside() && self.sees(unit) {
                 consider(Unit::Person(person.id), person.at, 1.1, 0.9);
             }
         }
         for vehicle in world.vehicles.iter().filter(|v| !v.gone) {
-            consider(Unit::Vehicle(vehicle.id), vehicle.at, 1.1, 2.6);
+            if self.sees(Unit::Vehicle(vehicle.id)) {
+                consider(Unit::Vehicle(vehicle.id), vehicle.at, 1.1, 2.6);
+            }
         }
         if let Some((_, unit)) = best {
             return Some(Under::Unit(unit));
@@ -68,11 +87,14 @@ impl Game {
         let at = world.land.cast(eye, way)?;
         let end = world.land.above(at, 0.0);
         let steps = 48;
+        let buildings = world.buildings.iter().filter(|b| self.knows(b));
+        let buildings: Vec<_> = buildings.collect();
+        let view = world.view(US);
         for step in 0..=steps {
             let back = 14.0 * (1.0 - step as f32 / steps as f32);
             let point = end - way * back;
             let spot = Vec2::new(point.x, point.z);
-            for building in world.buildings.iter().filter(|b| !b.gone) {
+            for building in &buildings {
                 let top = world.land.height(building.at) + 2.0 * building.kind.spec().half.y;
                 if point.y < top && building.footprint().gap(spot) < 0.2 {
                     return Some(Under::Building(building.id));
@@ -82,7 +104,7 @@ impl Game {
         let deposit = world
             .deposits
             .iter()
-            .filter(|d| d.amount > 0.0 && d.at.distance(at) < 3.0)
+            .filter(|d| d.at.distance(at) < 3.0 && view.left_of(d.id) > 0.0)
             .min_by(|a, b| a.at.distance(at).total_cmp(&b.at.distance(at)));
         Some(deposit.map_or(Under::Ground(at), |d| Under::Deposit(d.id)))
     }
@@ -316,10 +338,7 @@ impl Game {
         let Some(place) = place else { return };
         match under {
             Under::Unit(unit) if !ours => {
-                let target = match unit {
-                    Unit::Person(id) => Target::Person(id),
-                    Unit::Vehicle(id) => Target::Vehicle(id),
-                };
+                let target = target(unit);
                 self.order(Order::Attack { target });
                 self.mark(place, FOE);
             }
@@ -441,10 +460,10 @@ impl Game {
             (false, _) => Vec4::new(0.90, 0.10, 0.05, 1.0),
         };
         for person in &world.people {
-            if !person.is_here() || !person.is_outside() {
+            let unit = Unit::Person(person.id);
+            if !person.is_here() || !person.is_outside() || !self.sees(unit) {
                 continue;
             }
-            let unit = Unit::Person(person.id);
             // The figures do not show yet who is a woman and who a man.
             if person.tribe == US
                 && self.camera.distance() < MARKED_FROM
@@ -470,6 +489,9 @@ impl Game {
         }
         for vehicle in world.vehicles.iter().filter(|v| !v.gone) {
             let unit = Unit::Vehicle(vehicle.id);
+            if !self.sees(unit) {
+                continue;
+            }
             let health = vehicle.health / vehicle.kind.build().toughness;
             if (health < 0.98 || self.selection.units.contains(&unit))
                 && let Some(at) = self.motion.place(unit, share)
@@ -479,6 +501,9 @@ impl Game {
             }
         }
         for building in world.buildings.iter().filter(|b| !b.gone) {
+            if !world.sees(US, Target::Building(building.id)) {
+                continue;
+            }
             let spec = building.kind.spec();
             let top = world.land.above(building.at, 2.0 * spec.half.y + 1.2);
             let health = building.health / spec.toughness;
@@ -496,6 +521,13 @@ impl Game {
         self.hud
             .button(at)
             .is_some_and(|button| !matches!(button, Button::Map(..)))
+    }
+}
+
+fn target(unit: Unit) -> Target {
+    match unit {
+        Unit::Person(id) => Target::Person(id),
+        Unit::Vehicle(id) => Target::Vehicle(id),
     }
 }
 

@@ -4,7 +4,7 @@
 use crate::store::{self, Kept};
 use dustline_sim::land::LandSize;
 use dustline_sim::save::{self, Outline};
-use dustline_sim::{Difficulty, Setup};
+use dustline_sim::{Difficulty, FogOfWar, Setup};
 
 /// A seed has at most so many digits: short enough to read out to somebody.
 const DIGITS: u32 = 6;
@@ -48,6 +48,7 @@ impl Menu {
             seed,
             land: LandSize::Medium,
             rivals: vec![Difficulty::Normal, Difficulty::Easy],
+            fog: FogOfWar::default(),
         }
     }
 
