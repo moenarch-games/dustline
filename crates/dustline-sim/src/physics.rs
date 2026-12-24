@@ -1,0 +1,198 @@
+//! The match's bodies in physics-engine: the ground as a heightfield, scenery and buildings as
+//! static boxes, and everybody on foot and every vehicle as a character moved in one batch a tick.
+//!
+//! A vehicle is one upright capsule too: the engine's moves are for upright capsules only, and a
+//! long box would have to be a rigid body that characters neither push nor stop. Its heading and
+//! its length are the simulation's ([`crate::vehicle`]).
+
+use glam::{Quat, Vec2, Vec3};
+use physics_engine::approximate::{
+    Autostep, Body, CharacterMove, CharacterMoveResult, CharacterSettings, Config, HeightfieldDesc,
+    Material, Quaternion, QueryFilter, RayCast, Shape, Vector, World,
+};
+use physics_engine::{BodyId, CollisionLayers3d};
+use std::collections::BTreeMap;
+
+use crate::ids::Unit;
+use crate::land::{CELL, Land, MAP_SIZE, SIDE};
+
+const SCENERY: u32 = 1;
+const MOVERS: u32 = 2;
+/// Body keys, which fix the engine's order of ties.
+const LAND_KEY: u64 = 1;
+const OBSTACLE_KEY: u64 = 1_000;
+const BUILDING_KEY: u64 = 100_000;
+const PERSON_KEY: u64 = 1_000_000;
+const VEHICLE_KEY: u64 = 2_000_000;
+/// How deep a box reaches into the ground, so that none floats on a slope.
+const FOUNDATION: f32 = 2.0;
+
+pub const PERSON_RADIUS: f32 = 0.34;
+pub const PERSON_HEIGHT: f32 = 1.8;
+pub const VEHICLE_RADIUS: f32 = 1.35;
+
+fn vector(v: Vec3) -> Vector {
+    Vector(v.x, v.y, v.z)
+}
+
+fn vec3(v: Vector) -> Vec3 {
+    Vec3::new(v.0, v.1, v.2)
+}
+
+pub struct Physics {
+    world: World,
+    movers: BTreeMap<Unit, BodyId>,
+    buildings: BTreeMap<u32, BodyId>,
+    batch: Vec<CharacterMove>,
+    results: Vec<CharacterMoveResult>,
+}
+
+/// Half the height of the capsule of `unit`, and its radius.
+fn size(unit: Unit) -> (f32, f32) {
+    match unit {
+        Unit::Person(_) => (PERSON_HEIGHT / 2.0, PERSON_RADIUS),
+        Unit::Vehicle(_) => (VEHICLE_RADIUS + 0.05, VEHICLE_RADIUS),
+    }
+}
+
+impl Physics {
+    #[must_use]
+    pub fn new(land: &Land) -> Self {
+        let mut world = World::new(Config {
+            gravity: Vector::ZERO,
+            ..Config::default()
+        })
+        .expect("the configuration is valid");
+        world
+            .add_heightfield(
+                HeightfieldDesc {
+                    origin: Vector(-MAP_SIZE / 2.0, 0.0, -MAP_SIZE / 2.0),
+                    cell_size: (CELL, CELL),
+                    columns: SIDE,
+                    rows: SIDE,
+                    heights: land.samples().to_vec(),
+                    removed_cells: None,
+                    material: Material::default(),
+                },
+                Some(LAND_KEY),
+            )
+            .expect("the land is a valid heightfield");
+        let mut this = Self {
+            world,
+            movers: BTreeMap::new(),
+            buildings: BTreeMap::new(),
+            batch: Vec::new(),
+            results: Vec::new(),
+        };
+        for (i, obstacle) in land.obstacles.iter().enumerate() {
+            let foot = land.above(obstacle.at, 0.0);
+            this.add_box(OBSTACLE_KEY + i as u64, foot, obstacle.half, obstacle.yaw);
+        }
+        this
+    }
+
+    fn add_box(&mut self, key: u64, foot: Vec3, half: Vec3, yaw: f32) -> BodyId {
+        let deep = Vec3::new(half.x, half.y + FOUNDATION / 2.0, half.z);
+        let middle = foot + Vec3::Y * (half.y - FOUNDATION / 2.0);
+        let mut body = Body::keyed(key, Shape::Box(vector(deep)), vector(middle), 0.0);
+        // Turning from x towards y on the map is turning the other way about the up axis.
+        let q = Quat::from_rotation_y(-yaw);
+        body.orientation = Quaternion(q.x, q.y, q.z, q.w);
+        body.layers = CollisionLayers3d::new(SCENERY, SCENERY | MOVERS);
+        self.world.add_body(body).expect("a valid static box")
+    }
+
+    pub fn add_building(&mut self, id: u32, foot: Vec3, half: Vec3, yaw: f32) {
+        let body = self.add_box(BUILDING_KEY + u64::from(id), foot, half, yaw);
+        self.buildings.insert(id, body);
+    }
+
+    pub fn remove_building(&mut self, id: u32) {
+        if let Some(body) = self.buildings.remove(&id) {
+            self.world.remove_body(body);
+        }
+    }
+
+    /// Puts `unit` into the world with its feet at `feet`.
+    pub fn add(&mut self, unit: Unit, feet: Vec3) {
+        self.remove(unit);
+        let (up, radius) = size(unit);
+        let key = match unit {
+            Unit::Person(id) => PERSON_KEY + u64::from(id.0),
+            Unit::Vehicle(id) => VEHICLE_KEY + u64::from(id.0),
+        };
+        let shape = Shape::Capsule {
+            half_segment: up - radius,
+            radius,
+        };
+        let settings = CharacterSettings {
+            max_slope: 0.88,
+            snap_to_ground: Some(0.5),
+            max_push: matches!(unit, Unit::Person(_)).then_some(0.05),
+            ..self.world.character_settings()
+        };
+        let mut body = Body::keyed(
+            key,
+            shape,
+            vector(feet + Vec3::Y * (up + settings.offset)),
+            1.0,
+        );
+        body.external = true;
+        body.layers = CollisionLayers3d::new(MOVERS, SCENERY | MOVERS);
+        let body = self.world.add_body(body).expect("a valid capsule");
+        self.world
+            .add_character(body, settings)
+            .expect("a valid character");
+        self.movers.insert(unit, body);
+    }
+
+    pub fn remove(&mut self, unit: Unit) {
+        if let Some(body) = self.movers.remove(&unit) {
+            self.world.remove_body(body);
+        }
+    }
+
+    /// Moves everybody by the metres they want, on the ground, and says where their feet end up.
+    /// Who is not in the world is left out.
+    pub fn shift(&mut self, wants: &[(Unit, Vec2)], mut moved: impl FnMut(Unit, Vec3)) {
+        self.batch.clear();
+        let mut units = Vec::with_capacity(wants.len());
+        for (unit, by) in wants {
+            let Some(body) = self.movers.get(unit) else {
+                continue;
+            };
+            units.push(*unit);
+            self.batch.push(CharacterMove {
+                body: *body,
+                // Pressed down a little, to come to the ground after a push.
+                desired: Vector(by.x, -0.12, by.y),
+                exclude: None,
+                autostep: Some(Autostep {
+                    max_height: 0.4,
+                    min_width: 0.2,
+                }),
+            });
+        }
+        self.world
+            .move_characters(&self.batch, &mut self.results)
+            .expect("the moves are finite and their characters live");
+        for unit in units {
+            let body = self.movers[&unit];
+            if let Some(body) = self.world.body(body) {
+                moved(unit, vec3(body.position) - Vec3::Y * size(unit).0);
+            }
+        }
+    }
+
+    /// Whether the ground, scenery or a building other than `spare` lies between `from` and `to`.
+    #[must_use]
+    pub fn is_blocked(&self, from: Vec3, to: Vec3, spare: Option<u32>) -> bool {
+        let filter = QueryFilter {
+            layers: CollisionLayers3d::new(MOVERS, SCENERY),
+            exclude: spare.and_then(|id| self.buildings.get(&id).copied()),
+            ..QueryFilter::default()
+        };
+        let ray = RayCast::new(vector(from), vector(to - from));
+        !matches!(self.world.cast_ray_first(ray, filter), Ok(None))
+    }
+}

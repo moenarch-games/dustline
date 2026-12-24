@@ -1,0 +1,506 @@
+//! Fighting: who aims at whom, whether a shot can pass, and what it does.
+
+use glam::{Vec2, Vec3};
+
+use crate::building::BuildingKind;
+use crate::command::Order;
+use crate::ids::{Target, TribeId, Unit};
+use crate::land::bearing;
+use crate::people::{Cause, Person, Place, Task};
+use crate::world::{Event, World};
+
+/// What somebody shoots with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Weapon {
+    pub range: f32,
+    pub damage: f32,
+    /// Seconds between shots.
+    pub pause: f32,
+    /// The chance to hit somebody standing in the open at no distance, without skill.
+    pub aim: f32,
+}
+
+/// A soldier's rifle.
+pub const RIFLE: Weapon = Weapon {
+    range: 28.0,
+    damage: 13.0,
+    pause: 1.1,
+    aim: 0.38,
+};
+/// What everybody else has at hand.
+pub const SCRAP_PISTOL: Weapon = Weapon {
+    range: 11.0,
+    damage: 6.0,
+    pause: 1.6,
+    aim: 0.25,
+};
+/// The gun of a buggy.
+pub const MOUNTED_GUN: Weapon = Weapon {
+    range: 36.0,
+    damage: 10.0,
+    pause: 0.32,
+    aim: 0.3,
+};
+/// A guard post adds to the range and takes from the chance to be hit.
+const POST_RANGE: f32 = 12.0;
+const POST_COVER: f32 = 0.35;
+/// Seconds a badly wounded person bleeds before they die.
+pub const BLEEDING: f32 = 50.0;
+const EYES: f32 = 1.45;
+
+impl World {
+    #[must_use]
+    pub fn target_tribe(&self, target: Target) -> Option<TribeId> {
+        match target {
+            Target::Person(id) => self.people.get(id.index()).map(|p| p.tribe),
+            Target::Vehicle(id) => self.vehicles.get(id.index()).map(|v| v.tribe),
+            Target::Building(id) => self.buildings.get(id.index()).map(|b| b.tribe),
+        }
+    }
+
+    /// Where `target` is, while it can be shot at.
+    #[must_use]
+    pub fn target_spot(&self, target: Target) -> Option<Vec2> {
+        match target {
+            Target::Person(id) => {
+                let person = self.people.get(id.index())?;
+                (person.is_up() && person.is_outside()).then(|| person.spot())
+            }
+            Target::Vehicle(id) => {
+                let vehicle = self.vehicles.get(id.index())?;
+                (!vehicle.gone).then(|| vehicle.spot())
+            }
+            Target::Building(id) => {
+                let building = self.buildings.get(id.index())?;
+                (!building.gone).then_some(building.at)
+            }
+        }
+    }
+
+    /// How far `target`'s surface is from `at`, and the point to aim for.
+    fn aim_point(&self, target: Target, at: Vec2) -> Option<(f32, Vec3)> {
+        let spot = self.target_spot(target)?;
+        Some(match target {
+            Target::Person(_) => (spot.distance(at), self.land.above(spot, 1.1)),
+            Target::Vehicle(_) => (spot.distance(at), self.land.above(spot, 1.2)),
+            Target::Building(id) => {
+                let building = &self.buildings[id.index()];
+                let up = building.kind.spec().half.y;
+                (building.footprint().gap(at), self.land.above(spot, up))
+            }
+        })
+    }
+
+    /// Whether a shot from `at` reaches `target` past the ground, the scenery and the buildings.
+    fn is_clear(&self, at: Vec2, target: Target) -> bool {
+        let Some((_, to)) = self.aim_point(target, at) else {
+            return false;
+        };
+        let spare = match target {
+            Target::Building(id) => Some(id.0),
+            _ => None,
+        };
+        !self
+            .physics
+            .is_blocked(self.land.above(at, EYES), to, spare)
+    }
+
+    /// The living enemies of `tribe` and where they are, the unarmed weighed as farther away.
+    fn foes(&self, tribe: TribeId) -> impl Iterator<Item = (Target, Vec2, f32)> {
+        let people = self
+            .people
+            .iter()
+            .filter(move |p| p.tribe != tribe && p.is_up() && p.is_outside())
+            .map(|p| {
+                let weight = if p.is_soldier() { 1.0 } else { 1.5 };
+                (Target::Person(p.id), p.spot(), weight)
+            });
+        let vehicles = self
+            .vehicles
+            .iter()
+            .filter(move |v| v.tribe != tribe && !v.gone)
+            .map(|v| {
+                let weight = if v.driver.is_none() { 2.5 } else { 1.0 };
+                (Target::Vehicle(v.id), v.spot(), weight)
+            });
+        people.chain(vehicles)
+    }
+
+    /// The enemy of `tribe` nearest to `at` within `reach`.
+    pub(crate) fn nearest_foe_to(&self, tribe: TribeId, at: Vec2, reach: f32) -> Option<Target> {
+        self.foes(tribe)
+            .filter(|(_, spot, _)| spot.distance(at) < reach)
+            .min_by(|a, b| (a.1.distance(at) * a.2).total_cmp(&(b.1.distance(at) * b.2)))
+            .map(|(target, ..)| target)
+    }
+
+    /// The enemy nearest to person `i`: one they can shoot now before one they have to walk to.
+    pub(crate) fn nearest_foe(&self, i: usize, reach: f32) -> Option<Target> {
+        let person = &self.people[i];
+        self.pick(person.tribe, person.spot(), RIFLE.range, reach, false)
+    }
+
+    fn pick(
+        &self,
+        tribe: TribeId,
+        at: Vec2,
+        range: f32,
+        reach: f32,
+        buildings: bool,
+    ) -> Option<Target> {
+        let mut near: Vec<(f32, Target)> = self
+            .foes(tribe)
+            .filter_map(|(target, spot, weight)| {
+                let distance = spot.distance(at);
+                (distance < reach).then_some((distance * weight, target))
+            })
+            .collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let open = near
+            .iter()
+            .take(6)
+            .find(|(distance, target)| *distance < range * 1.5 && self.is_clear(at, *target));
+        open.or(near.first())
+            .map(|(_, target)| *target)
+            .or_else(|| {
+                buildings
+                    .then(|| {
+                        self.buildings
+                            .iter()
+                            .filter(|b| b.tribe != tribe && !b.gone)
+                            .map(|b| (b.footprint().gap(at), b))
+                            .filter(|(gap, _)| *gap < reach)
+                            .min_by(|a, b| {
+                                // The camp decides; what guards it comes first.
+                                let rank =
+                                    |(gap, b): &(f32, &crate::building::Building)| match b.kind {
+                                        BuildingKind::GuardPost => gap * 0.5,
+                                        BuildingKind::Camp => gap * 0.6,
+                                        _ => *gap,
+                                    };
+                                rank(a).total_cmp(&rank(b))
+                            })
+                            .map(|(_, b)| Target::Building(b.id))
+                    })
+                    .flatten()
+            })
+    }
+
+    #[must_use]
+    pub fn weapon(&self, person: &Person) -> Weapon {
+        if !person.is_soldier() {
+            return SCRAP_PISTOL;
+        }
+        let post = if self.is_posted(person) {
+            POST_RANGE
+        } else {
+            0.0
+        };
+        Weapon {
+            range: RIFLE.range + post,
+            ..RIFLE
+        }
+    }
+
+    /// Whether `person` stands at a guard post.
+    fn is_posted(&self, person: &Person) -> bool {
+        match person.task {
+            Task::Work { building, .. } => {
+                self.buildings[building.index()].kind == BuildingKind::GuardPost
+                    && person.velocity == Vec2::ZERO
+            }
+            _ => false,
+        }
+    }
+
+    /// Moves person `i` to where they can shoot what they aim at, and stands there.
+    pub(crate) fn close_in(&mut self, i: usize, speed: f32) {
+        let person = &self.people[i];
+        let at = person.spot();
+        let range = self.weapon(person).range;
+        let Some((aim, (distance, _))) = person
+            .aim
+            .and_then(|aim| Some((aim, self.aim_point(aim, at)?)))
+        else {
+            self.people[i].aim = None;
+            self.people[i].velocity = Vec2::ZERO;
+            return;
+        };
+        // Asked a few times a second: a ray for everybody on every tick would be wasteful.
+        let stands = person.velocity == Vec2::ZERO;
+        if (self.tick + i as u64).is_multiple_of(4) || !stands {
+            let near = if stands { 0.95 } else { 0.85 };
+            if distance < range * near && self.is_clear(at, aim) {
+                self.people[i].velocity = Vec2::ZERO;
+                return;
+            }
+            let to = self.target_spot(aim).unwrap_or(at);
+            if self.walk(i, to, speed, 1.5) {
+                self.people[i].velocity = Vec2::ZERO;
+            }
+        }
+    }
+
+    /// Everybody who fights picks a target and shoots.
+    pub(crate) fn fight(&mut self) {
+        for i in 0..self.people.len() {
+            let person = &self.people[i];
+            if !person.is_up() || !person.is_outside() {
+                continue;
+            }
+            if (self.tick + i as u64).is_multiple_of(6) {
+                self.take_aim(i);
+            }
+            let person = &self.people[i];
+            if person.reload > 0.0 {
+                continue;
+            }
+            let Some(aim) = person.aim else { continue };
+            let weapon = self.weapon(person);
+            let steady = if person.velocity == Vec2::ZERO {
+                1.0
+            } else {
+                0.45
+            };
+            let hand = (0.6 + 0.5 * person.morale) * person.vigour();
+            let chance = (weapon.aim
+                + 0.45 * person.skill * f32::from(u8::from(person.is_soldier())))
+                * steady
+                * hand;
+            let (at, tribe) = (person.spot(), person.tribe);
+            if self.shoot(tribe, at, aim, weapon, chance, false) {
+                let person = &mut self.people[i];
+                person.reload = weapon.pause;
+                person.practise(8.0);
+                if let Some(to) = self.target_spot(aim) {
+                    self.people[i].facing = bearing(to - at);
+                }
+            }
+        }
+        for i in 0..self.vehicles.len() {
+            let vehicle = &self.vehicles[i];
+            if vehicle.gone || !vehicle.is_manned() {
+                continue;
+            }
+            let (at, tribe) = (vehicle.spot(), vehicle.tribe);
+            if (self.tick + i as u64).is_multiple_of(5) {
+                let ordered = match vehicle.order {
+                    Some(Order::Attack { target }) => Some(target),
+                    _ => None,
+                };
+                let engages = matches!(vehicle.order, Some(Order::Go { engage: true, .. }));
+                let aim = ordered
+                    .filter(|target| self.target_spot(*target).is_some())
+                    .or_else(|| self.pick(tribe, at, MOUNTED_GUN.range, 45.0, engages));
+                self.vehicles[i].aim = aim;
+            }
+            let vehicle = &self.vehicles[i];
+            if vehicle.reload > 0.0 {
+                continue;
+            }
+            let Some(aim) = vehicle.aim else { continue };
+            let gunner = &self.people[vehicle.riders[0].index()];
+            let steady = 1.0 - 0.45 * (vehicle.speed.abs() / 13.0).min(1.0);
+            let chance = (MOUNTED_GUN.aim + 0.3 * gunner.skill) * steady * gunner.vigour();
+            if self.shoot(tribe, at, aim, MOUNTED_GUN, chance, true) {
+                self.vehicles[i].reload = MOUNTED_GUN.pause;
+            }
+        }
+    }
+
+    fn take_aim(&mut self, i: usize) {
+        let person = &self.people[i];
+        let (at, tribe) = (person.spot(), person.tribe);
+        let range = self.weapon(person).range;
+        let aim = match (person.order, person.task) {
+            (Some(Order::Attack { target }), Task::March) if self.target_spot(target).is_some() => {
+                Some(target)
+            }
+            (Some(Order::Go { engage, .. }), Task::March) if person.is_soldier() => {
+                let reach = if engage { 42.0 } else { range };
+                self.pick(tribe, at, range, reach, engage)
+            }
+            (Some(Order::Escort { .. }), _) if person.is_soldier() => {
+                self.pick(tribe, at, range, 38.0, false)
+            }
+            // A soldier who defends the base goes for whom they were told of.
+            (_, Task::Fight) if person.is_soldier() => self
+                .pick(tribe, at, range, range, false)
+                .or(person.aim.filter(|aim| self.target_spot(*aim).is_some())),
+            _ => self.pick(tribe, at, range, range, false),
+        };
+        self.people[i].aim = aim;
+    }
+
+    /// Fires at `aim` if it is within reach and in the open; whether a shot was fired.
+    fn shoot(
+        &mut self,
+        tribe: TribeId,
+        at: Vec2,
+        aim: Target,
+        weapon: Weapon,
+        chance: f32,
+        heavy: bool,
+    ) -> bool {
+        let Some((distance, to)) = self.aim_point(aim, at) else {
+            return false;
+        };
+        if distance > weapon.range || !self.is_clear(at, aim) {
+            return false;
+        }
+        let far = distance / weapon.range;
+        let mut chance = chance * (1.0 - 0.5 * far * far);
+        match aim {
+            Target::Person(id) => {
+                let foe = &self.people[id.index()];
+                if foe.velocity != Vec2::ZERO {
+                    chance *= 0.8;
+                }
+                if self.is_posted(foe) {
+                    chance *= POST_COVER;
+                } else if self.physics.is_blocked(
+                    self.land.above(at, EYES),
+                    foe.at + Vec3::Y * 0.35,
+                    None,
+                ) {
+                    // Only the head shows over whatever they stand behind.
+                    chance *= 0.5;
+                }
+            }
+            Target::Vehicle(_) => chance = (chance * 1.4).min(0.95),
+            Target::Building(_) => chance = 1.0,
+        }
+        let hit = self.chance.unit() < chance;
+        let mut end = to;
+        if !hit {
+            let off = |chance: &mut crate::hash::Chance| chance.between(-1.6, 1.6);
+            end += Vec3::new(off(&mut self.chance), -0.6, off(&mut self.chance));
+        }
+        let from = self.land.above(at, if heavy { 2.1 } else { 1.35 });
+        self.events.push(Event::Shot {
+            from,
+            to: end,
+            hit,
+            heavy,
+        });
+        if hit {
+            let damage = weapon.damage * self.chance.between(0.7, 1.3);
+            match aim {
+                Target::Person(id) => self.hurt(Unit::Person(id), damage, tribe),
+                Target::Vehicle(id) => self.hurt(Unit::Vehicle(id), damage * 0.7, tribe),
+                Target::Building(id) => {
+                    let building = &mut self.buildings[id.index()];
+                    building.health -= damage * 0.55;
+                    if building.health <= 0.0 {
+                        self.wreck_building(id.index());
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    /// Takes `damage` off `unit`, dealt by `by`.
+    pub(crate) fn hurt(&mut self, unit: Unit, damage: f32, by: TribeId) {
+        match unit {
+            Unit::Person(id) => {
+                let i = id.index();
+                let person = &mut self.people[i];
+                if !person.is_up() {
+                    return;
+                }
+                person.health -= damage;
+                if person.health > 0.0 {
+                    return;
+                }
+                self.tribes[by.index()].kills += 1;
+                let person = &mut self.people[i];
+                person.load = None;
+                person.aim = None;
+                person.velocity = Vec2::ZERO;
+                person.task = Task::Idle;
+                person.way.clear();
+                person.health = 1.0;
+                person.down = Some(BLEEDING);
+                self.events.push(Event::Down(id));
+                if self.chance.unit() < 0.25 {
+                    self.die(i, Cause::Wounds);
+                }
+            }
+            Unit::Vehicle(id) => {
+                let vehicle = &mut self.vehicles[id.index()];
+                vehicle.health -= damage;
+                if vehicle.health <= 0.0 && !vehicle.gone {
+                    self.wreck_vehicle(id.index(), by);
+                }
+            }
+        }
+    }
+
+    fn wreck_vehicle(&mut self, i: usize, by: TribeId) {
+        let vehicle = &self.vehicles[i];
+        let id = vehicle.id;
+        let at = vehicle.spot();
+        let scrap = vehicle.kind.build().scrap * 0.3;
+        let cargo = vehicle.cargo;
+        let crew: Vec<_> = vehicle
+            .driver
+            .into_iter()
+            .chain(vehicle.riders.clone())
+            .collect();
+        for person in crew {
+            self.get_out(person.index());
+            let person = &mut self.people[person.index()];
+            if matches!(person.order, Some(Order::Man { .. })) {
+                person.order = Some(Order::Hold);
+            }
+            let id = person.id;
+            self.hurt(Unit::Person(id), 30.0, by);
+        }
+        let vehicle = &mut self.vehicles[i];
+        vehicle.gone = true;
+        vehicle.speed = 0.0;
+        vehicle.route = None;
+        vehicle.order = None;
+        vehicle.founding = None;
+        self.physics.remove(Unit::Vehicle(id));
+        self.events.push(Event::Destroyed(Target::Vehicle(id)));
+        // The wreck and what it carried can be salvaged.
+        self.add_deposit(crate::Resource::Scrap, at, scrap, None);
+        for good in crate::Resource::ALL {
+            if cargo[good] > 4.0 {
+                self.add_deposit(good, at + Vec2::new(1.5, 1.5), cargo[good] * 0.6, None);
+            }
+        }
+    }
+
+    pub(crate) fn wreck_building(&mut self, i: usize) {
+        let building = &mut self.buildings[i];
+        if building.gone {
+            return;
+        }
+        building.gone = true;
+        building.health = 0.0;
+        building.making = None;
+        let (id, base, kind, box_) = (
+            building.id,
+            building.base,
+            building.kind,
+            building.footprint(),
+        );
+        let tribe = building.tribe;
+        self.nav.unblock(&box_);
+        self.physics.remove_building(id.0);
+        for p in 0..self.people.len() {
+            if self.people[p].place == Place::Inside(id) {
+                self.get_out(p);
+                self.people[p].task = Task::Idle;
+                self.hurt(Unit::Person(self.people[p].id), 25.0, tribe);
+            }
+        }
+        if kind == BuildingKind::Camp {
+            self.bases[base.index()].lost = true;
+        }
+        self.events.push(Event::Destroyed(Target::Building(id)));
+    }
+}
