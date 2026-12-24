@@ -4,8 +4,9 @@
 
 use super::kit::{Kit, Layers, Take, point};
 use super::models::{self, LARGER, Model};
+use dustline_sim::family::HELPING;
 use dustline_sim::land::Scenery;
-use dustline_sim::{BuildingKind, Profession, Resource, VehicleKind};
+use dustline_sim::{BuildingKind, Person, Profession, Resource, Sex, VehicleKind};
 use render_engine::glam::{Mat4, Quat, Vec3, Vec4};
 use render_engine::material::StandardMaterial;
 use render_engine::world::{MaterialId, MeshId, World};
@@ -30,7 +31,10 @@ pub enum Pose {
     Tend(bool),
     Aim,
     Fire,
+    /// A scout with the field glasses, and with them at the eyes.
+    Look(bool),
     Sit,
+    Lie(bool),
     Wounded(bool),
     /// One of [`FALLS`] moments of a fall; the last lies still.
     Fall(u8),
@@ -55,7 +59,9 @@ impl Pose {
             Self::Tend(down) => ("tend", swell(down)),
             Self::Aim => ("aim", 0.0),
             Self::Fire => ("shoot", 0.25),
+            Self::Look(raised) => ("look", swell(raised)),
             Self::Sit => ("sit", 0.0),
+            Self::Lie(drawn) => ("sleep", swell(drawn)),
             Self::Wounded(drawn) => ("wounded", swell(drawn)),
             Self::Fall(fallen) => ("die", part(fallen, FALLS - 1)),
         }
@@ -64,13 +70,70 @@ impl Pose {
     /// The nearest of the few poses of the models made in code.
     fn plain(self) -> models::Pose {
         match self {
-            Self::Stand(_) | Self::Ready(_) | Self::Sit => models::Pose::Stand,
+            Self::Stand(_) | Self::Ready(_) | Self::Look(_) | Self::Sit => models::Pose::Stand,
             Self::Walk(step) | Self::Carry(step) | Self::Patrol(step) => models::Pose::Walk(step),
             Self::Work(blow) => models::Pose::Work(blow < 2),
             Self::Tend(down) => models::Pose::Work(down),
             Self::Aim | Self::Fire => models::Pose::Aim,
-            Self::Wounded(_) | Self::Fall(_) => models::Pose::Lie,
+            Self::Lie(_) | Self::Wounded(_) | Self::Fall(_) => models::Pose::Lie,
         }
+    }
+}
+
+/// What can be seen of who somebody is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Figure {
+    pub sex: Sex,
+    pub age: Age,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Age {
+    /// Too young to help.
+    Child,
+    Youth,
+    Grown {
+        trade: Profession,
+        /// Visibly expecting a child.
+        expecting: bool,
+    },
+}
+
+/// The share of the time until a birth after which it shows.
+const SHOWS: f32 = 0.3;
+
+impl Figure {
+    pub fn of(person: &Person) -> Self {
+        let age = if person.is_grown() {
+            Age::Grown {
+                trade: person.profession,
+                expecting: person.carrying.is_some_and(|c| c.done > SHOWS),
+            }
+        } else if person.years < HELPING {
+            Age::Child
+        } else {
+            Age::Youth
+        };
+        Self {
+            sex: person.sex,
+            age,
+        }
+    }
+
+    fn piece(self) -> String {
+        let grown = matches!(self.age, Age::Grown { .. });
+        let sex = match (self.sex, grown) {
+            (Sex::Woman, true) => "woman",
+            (Sex::Man, true) => "man",
+            (Sex::Woman, false) => "girl",
+            (Sex::Man, false) => "boy",
+        };
+        let what = match self.age {
+            Age::Child => "child",
+            Age::Youth => "youth",
+            Age::Grown { trade: of, .. } => trade(of),
+        };
+        format!("person.{what}.{sex}")
     }
 }
 
@@ -85,8 +148,7 @@ pub enum Left {
 /// Something with a look of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Shape {
-    /// In one of two builds.
-    Person(Profession, bool, Pose),
+    Person(Figure, Pose),
     /// What somebody carries on the back.
     Pack(Resource),
     /// Without its wheels and its gun, if the kit has them apart.
@@ -148,8 +210,7 @@ fn trade(trade: Profession) -> &'static str {
         Profession::Driver => "driver",
         Profession::Mechanic => "mechanic",
         Profession::Medic => "medic",
-        // Until the kit has one of their own.
-        Profession::Scout => "driver",
+        Profession::Scout => "scout",
     }
 }
 
@@ -157,13 +218,7 @@ impl Shape {
     /// The name of its piece in the kit.
     pub fn piece(self) -> String {
         match self {
-            Self::Person(profession, stout, _) => {
-                format!(
-                    "person.{}.{}",
-                    trade(profession),
-                    if stout { "b" } else { "a" }
-                )
-            }
+            Self::Person(figure, _) => figure.piece(),
             Self::Pack(what) => format!("pack.{}", good(what)),
             Self::Vehicle(kind) | Self::Wheel(kind, _) => format!("vehicle.{}", vehicle(kind)),
             Self::Gun => "vehicle.buggy".to_owned(),
@@ -202,7 +257,13 @@ impl Shape {
     /// Made in code; nothing for what only the kit has.
     fn plain(self, halves: &[(Scenery, Vec3)]) -> Option<Model> {
         Some(match self {
-            Self::Person(trade, _, pose) => models::person(trade, pose.plain()),
+            Self::Person(figure, pose) => {
+                let trade = match figure.age {
+                    Age::Grown { trade, .. } => trade,
+                    Age::Child | Age::Youth => Profession::Hand,
+                };
+                models::person(trade, pose.plain())
+            }
             Self::Pack(good) => models::load(good),
             Self::Vehicle(kind) => models::vehicle(kind),
             Self::Gun => models::gun(),
@@ -237,6 +298,8 @@ pub struct Paint {
     pub glow: MaterialId,
 }
 
+/// Metres, on the average of the kit's women and men.
+const GROWN_HEIGHT: f32 = 1.77;
 /// Tangent of half the view's height.
 const VIEW: f32 = 0.376;
 
@@ -305,16 +368,29 @@ impl Library {
         self.kit.as_ref().map_or(self.plain, |(_, paint)| *paint)
     }
 
-    /// How much larger than life people are drawn: the ones made in code already are.
-    pub fn person_size(&self) -> f32 {
-        if self.is_whole() { LARGER } else { 1.0 }
+    /// How much somebody's figure is enlarged. People are drawn larger than life; the ones made in
+    /// code already are, and are all of one height, while the kit's have their own.
+    pub fn person_size(&self, person: &Person) -> f32 {
+        let Some((kit, _)) = &self.kit else {
+            let tall = match person.sex {
+                Sex::Woman => 0.94,
+                Sex::Man => 1.02,
+            };
+            return tall * person.growth();
+        };
+        if person.is_grown() {
+            return LARGER;
+        }
+        // Children grow between the heights of the figures.
+        let height = kit.about(&Figure::of(person).piece())["height"].as_f64();
+        LARGER * person.growth() * GROWN_HEIGHT / height.map_or(GROWN_HEIGHT, |h| h as f32)
     }
 
-    /// Metres somebody walks in a whole stride.
-    pub fn stride(&self) -> f32 {
+    /// Metres somebody walks in a whole stride, for a figure enlarged by `size`.
+    pub fn stride(&self, person: &Person, size: f32) -> f32 {
         let stride = self.kit.as_ref().and_then(|(kit, _)| {
-            let stride = kit.about("person.hand.a")["stride"].as_f64()?;
-            Some(stride as f32 * LARGER)
+            let stride = &kit.about(&Figure::of(person).piece())["stride"];
+            Some(stride["walk"].as_f64()? as f32 * size)
         });
         stride.unwrap_or(models::STRIDE)
     }
@@ -398,16 +474,33 @@ fn remove(world: &mut World, meshes: Meshes) {
 
 /// The names of the wheels of a vehicle.
 fn wheels<'a>(kit: &'a Kit, piece: &str) -> Vec<&'a str> {
-    let names = kit.about(piece)["wheels"].as_array();
+    names(kit, piece, "wheels")
+}
+
+/// The nodes that `field` of a piece's description lists.
+fn names<'a>(kit: &'a Kit, piece: &str, field: &str) -> Vec<&'a str> {
+    let names = kit.about(piece)[field].as_array();
     let names = names.into_iter().flatten();
     names.filter_map(serde_json::Value::as_str).collect()
 }
 
 fn layers(kit: &Kit, shape: Shape, piece: &str, level: usize) -> Option<Layers> {
     match shape {
-        Shape::Person(_, _, pose) => {
+        Shape::Person(figure, pose) => {
+            let shows = matches!(
+                figure.age,
+                Age::Grown {
+                    expecting: true,
+                    ..
+                }
+            );
+            let hidden = if shows {
+                Vec::new()
+            } else {
+                names(kit, piece, "expecting")
+            };
             // Limbs are the same nodes at every level, and the clips the first one's.
-            kit.layers(piece, level, Take::All, Some(pose.moment()))
+            kit.layers(piece, level, Take::Without(&hidden), Some(pose.moment()))
         }
         Shape::Vehicle(_) => {
             let mut apart = wheels(kit, piece);
@@ -431,8 +524,13 @@ mod tests {
     #[test]
     fn a_shape_has_the_name_of_its_piece() {
         let pose = Pose::Walk(3);
-        let soldier = Shape::Person(Profession::Soldier, false, pose);
-        assert_eq!(soldier.piece(), "person.soldier.a");
+        let person = |sex, age| Shape::Person(Figure { sex, age }, pose).piece();
+        for expecting in [false, true] {
+            let trade = Profession::Soldier;
+            let soldier = person(Sex::Woman, Age::Grown { trade, expecting });
+            assert_eq!(soldier, "person.soldier.woman");
+        }
+        assert_eq!(person(Sex::Man, Age::Child), "person.child.boy");
         let post = Shape::Frame(BuildingKind::GuardPost);
         assert_eq!(post.piece(), "frame.guard-post");
         let spring = Shape::Deposit(Resource::Water, Left::Low);

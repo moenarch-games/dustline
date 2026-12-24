@@ -7,6 +7,8 @@ tribes want them too, so you fight over them. You win by defeating the enemy tri
 - **Your people are the resource that matters.** You decide who becomes a soldier, a farmer,
   a driver, a mechanic, a medic or a scout, and you keep them fed, rested, healthy and willing to
   follow. A profession is close to permanent: changing it is possible but costs a great deal.
+- **It is a tribe of men and women.** They differ in what they are good at, and only their children
+  let the tribe grow. Lose the one or the other and it ends.
 - **You build a base.** When the resources around it run out, you either build transport to
   bring distant resources home, or you build a new base where the resources are.
 - **You command the fighting yourself**: squads on foot and armed vehicles.
@@ -14,10 +16,11 @@ tribes want them too, so you fight over them. You win by defeating the enemy tri
 Play a skirmish against one to four enemy tribes in the browser:
 **<https://moenarch-games.github.io/dustline/>** (WebGPU, or WebGL 2 without it).
 
-![Rustmarch attacks the camp of Thornwell while the Lanternfolk look on](docs/skirmish.png)
+![Women and men of the Lanternfolk meet a raid of Rustmarch before their camp](docs/skirmish.jpg)
 
-| ![A base of the Lanternfolk](docs/base.jpg) | ![The ruins of a beaten tribe](docs/beaten.jpg) |
+| ![A base with women, men and children](docs/base.jpg) | ![Black land nobody saw, dim land somebody remembers, and what is seen now](docs/fog.jpg) |
 | --- | --- |
+| ![Everybody by name, with what they are born with, their needs and troubles](docs/people.jpg) | ![A scout on the way through a valley](docs/scout.jpg) |
 
 ## How to play
 

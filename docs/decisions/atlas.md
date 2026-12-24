@@ -186,3 +186,9 @@ this milestone and open to correction.
   top right shows a number a scout counted, "n+" for what others saw, how old it is, and "?" for a tribe never
   seen; news comes only of what was seen or concerns the own people. Whoever has lost, and everybody once
   the match is over, sees everything. *Recommendation:* keep it.
+- **Q10.m3** How does one see who is a woman, a man or a child? *Interim:* by outline first. Women are
+  narrower and 1.70 m tall, with a skirt or a long coat and long hair; men are broader and 1.84 m, with
+  trousers and a beard; children are smaller, in two sizes, and wear no sign of a profession. An
+  expecting woman shows it from about a third of the time on, and has a gold mark from nearby. Skirts
+  and beards are what still reads from 75 m up, not a claim about who wears what. *Recommendation:*
+  look at the review pictures of the kit and say whether that is the look; the parts are exchangeable.
