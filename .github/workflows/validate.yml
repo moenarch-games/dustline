@@ -48,30 +48,18 @@ jobs:
       build_command: cargo check --workspace --lib --target wasm32-unknown-unknown --locked
       artifact_paths: ""
 
-  # The page, built and played in headless Chromium. The runner has no GPU either: the
-  # WebGL 2 path is drawn on the CPU. The pictures are in the run's artifact `web-check`.
-  browser:
+  page:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
     concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-browser
+      group: ${{ github.workflow }}-${{ github.ref }}-page
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-    env:
-      PLAYWRIGHT_VERSION: 1.66.1
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       # Keyed by this job's name, so it does not share an entry with the jobs above.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ env.PLAYWRIGHT_VERSION }}-chromium-headless-shell
-      - name: Install Playwright and its Chromium
-        run: |
-          npm install --no-save --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
-          npx playwright install --only-shell chromium
       # The prebuilt wasm-bindgen CLI matching Cargo.lock, as in pages.yml.
       - name: Install the wasm-bindgen CLI
         run: |
@@ -81,13 +69,52 @@ jobs:
           echo "$RUNNER_TEMP/${name}" >> "$GITHUB_PATH"
       - name: Build the page
         run: scripts/build-web.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: page
+          path: web/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  # The page played in headless Chromium, one job for each of the check's visits. The runner has no
+  # GPU either: the WebGL 2 path is drawn on the CPU. The pictures are in the run's artifacts
+  # `web-check-skirmish` and `web-check-people`.
+  browser:
+    needs: page
+    strategy:
+      fail-fast: false
+      matrix:
+        visit: [skirmish, people]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-browser-${{ matrix.visit }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    env:
+      PLAYWRIGHT_VERSION: 1.66.1
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ env.PLAYWRIGHT_VERSION }}-chromium-headless-shell
+      - name: Install Playwright and its Chromium
+        run: |
+          npm install --no-save --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
+          npx playwright install --only-shell chromium
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: page
+          path: web/dist
       - name: Play it in Chromium
-        run: node scripts/check-web.mjs target/web-check
+        run: node scripts/check-web.mjs target/web-check --visit ${{ matrix.visit }}
       - name: Upload the pictures
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: web-check
+          name: web-check-${{ matrix.visit }}
           path: target/web-check
           if-no-files-found: ignore
           retention-days: 7
@@ -95,7 +122,7 @@ jobs:
   merge-ready:
     name: merge-ready
     if: ${{ always() }}
-    needs: [rust, wasm, browser]
+    needs: [rust, wasm, page, browser]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -103,4 +130,4 @@ jobs:
       - uses: moritzbrantner/reusable-workflows/.github/actions/merge-ready@d6e2fe0d4f9decc88a0073a317cf3efbe12ee6d6
         with:
           needs: ${{ toJSON(needs) }}
-          required: '["rust", "wasm", "browser"]'
+          required: '["rust", "wasm", "page", "browser"]'

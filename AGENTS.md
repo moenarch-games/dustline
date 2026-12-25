@@ -29,7 +29,7 @@ CI (`Validate`) runs these on every pull request. Run one here only to reproduce
 
 - `rust`: `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, `cargo test --workspace --all-features --locked`, and `scripts/cross-build-hashes.sh`, the same match on native and wasm32
 - `wasm`: `cargo check --workspace --lib --target wasm32-unknown-unknown --locked`
-- `browser`: `scripts/build-web.sh`, then `node scripts/check-web.mjs OUT` (needs Playwright): a skirmish is set up, left and gone on with, and people are trained and sent about in headless Chromium on the WebGL 2 path. `window.dustline` has the state and the buttons' places as JSON. Its pictures are the run's artifact `web-check`: `gh run download RUN -n web-check`. Look at them after a change to the page
+- `page` and `browser`: `scripts/build-web.sh`, then `node scripts/check-web.mjs OUT` (needs Playwright; `--visit skirmish` or `--visit people` for half of it): a skirmish is set up, left and gone on with, and people are trained and sent about in headless Chromium on the WebGL 2 path. `window.dustline` has the state and the buttons' places as JSON. Its pictures are the run's artifacts `web-check-*`: `gh run download RUN -p 'web-check-*'`. Look at them after a change to the page
 
 Tools for looking at a result, started with `heavy` here:
 
