@@ -169,9 +169,6 @@ impl Mind {
     /// Has children who already lend a hand learn a trade where somebody teaches them: half of them
     /// to fight, the others what they are best at.
     pub(super) fn teach_the_young(&self, world: &World, home: BaseId, orders: &mut Vec<Command>) {
-        if world.bases[home.index()].stock[Resource::Scrap] < 40.0 {
-            return;
-        }
         for child in world.residents(home).filter(|p| p.is_helping()) {
             let fights = self.doctrine.soldiers > 0.0 && child.id.0.is_multiple_of(2);
             let trades = [Profession::Mechanic, Profession::Farmer, Profession::Medic];

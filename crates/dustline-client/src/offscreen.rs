@@ -4,7 +4,7 @@
 use crate::Start;
 use crate::game::{Game, US};
 use crate::gpu::Gpu;
-use dustline_sim::{Setup, TICK, World};
+use dustline_sim::{BuildingKind, Setup, TICK, World};
 use render_engine::glam::Vec2;
 use std::path::{Path, PathBuf};
 
@@ -21,6 +21,8 @@ pub struct Args {
     until_fight: bool,
     /// Or only when two enemy tribes fire at each other.
     until_clash: bool,
+    /// Until what only the player's people have is in use.
+    until_own: bool,
     look: Option<String>,
     distance: Option<f32>,
     /// Degrees the camera is turned, and how steeply it looks down.
@@ -34,7 +36,7 @@ pub struct Args {
 
 const USAGE: &str = "usage: dustline-client [--seed N] [--land small|medium|large] \
     [--clan TRIBE] [--rivals easy|normal|hard[-TRIBE],...] [--fog unknown|mapped|off] [--autoplay] \
-    [--frames TICKS [--until-fight|--until-clash] [--screenshot FILE [--every N]] \
+    [--frames TICKS [--until-fight|--until-clash|--until-own] [--screenshot FILE [--every N]] \
     [--look peoples|own|base|middle|fight|clash|enemy|scout|X,Y] \
     [--distance M] [--turn DEGREES] [--pitch DEGREES] \
     [--open menu|people|choose|help|soldier|soldiers|scout|mother|child|truck|workshop|camp|own|neighbour]... [--size WxH]]";
@@ -52,6 +54,10 @@ impl Args {
                 }
                 "--until-fight" => {
                     parsed.until_fight = true;
+                    continue;
+                }
+                "--until-own" => {
+                    parsed.until_own = true;
                     continue;
                 }
                 "--until-clash" => {
@@ -123,6 +129,27 @@ fn place(world: &World, look: &str) -> Option<Vec2> {
     }
 }
 
+/// Whether children learn, somebody shoots from it, or whatever else it is for.
+fn is_own_in_use(world: &World) -> bool {
+    let shoots = |id| world.staff(id).any(|p| p.aim.is_some());
+    let mut buildings = world.buildings.iter();
+    let building = buildings.any(|b| {
+        b.tribe == US
+            && b.is_ready()
+            && match b.kind {
+                BuildingKind::LanternHouse => {
+                    let young = world.residents(b.base).filter(|p| !p.is_grown());
+                    young.filter(|p| p.training.is_some()).count() > 1
+                }
+                BuildingKind::Eyrie => shoots(b.id),
+                BuildingKind::DeepWell => true,
+                _ => false,
+            }
+    });
+    let mut vehicles = world.vehicles_of(US);
+    building || vehicles.any(|v| v.kind.owner().is_some() && v.aim.is_some())
+}
+
 pub fn run(args: &Args) -> Result<(), String> {
     let (width, height) = args.size.unwrap_or((1280, 720));
     let mut gpu = Gpu::offscreen(width, height)?;
@@ -143,7 +170,8 @@ pub fn run(args: &Args) -> Result<(), String> {
         game.play(&mut gpu, seconds);
         let last = frame == frames
             || args.until_fight && game.is_fight_on()
-            || args.until_clash && game.is_clash_on();
+            || args.until_clash && game.is_clash_on()
+            || args.until_own && frame % 10 == 0 && is_own_in_use(game.world());
         if !last && args.every.is_none_or(|every| frame % every != 0) {
             continue;
         }

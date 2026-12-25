@@ -3,7 +3,7 @@
 //! `cargo run --release -p dustline-sim --example tribes -- [pairs|levels|crowd] [LAND] [SCRIPT] FIRST LAST`
 //! plays the seeds FIRST to LAST and prints a line of JSON for each match:
 //! * `pairs`: every two clans, both led by SCRIPT, each seed from both places;
-//! * `levels`: each clan led by `steady` against drawn enemies, easy, normal and hard;
+//! * `levels`: each clan led by `steady`, or by `learning` if that is SCRIPT, against drawn enemies, easy, normal and hard;
 //! * `crowd`: all five at once on the large land, each in every place.
 //!
 //! `… --example tribes -- table FILE…` sums such lines up as Markdown. SCRIPT is `easy`, `normal`
@@ -182,15 +182,22 @@ fn plans(kind: &str, land: LandSize, script: &'static str, seeds: &[u64]) -> Vec
     for seed in seeds.iter().copied() {
         match kind {
             "levels" => {
-                for clan in Clan::ALL {
+                let player = if script == "learning" {
+                    script
+                } else {
+                    "steady"
+                };
+                for (i, clan) in Clan::ALL.into_iter().enumerate() {
+                    // Every other clan in turn.
+                    let other = Clan::ALL[(i + 1 + seed as usize % 4) % Clan::ALL.len()];
                     for skill in Difficulty::ALL {
                         let level = match skill {
                             Difficulty::Easy => "easy",
                             Difficulty::Normal => "normal",
                             Difficulty::Hard => "hard",
                         };
-                        let rivals = vec![rival(None, skill)];
-                        add("levels", seed, land, clan, rivals, vec!["steady", level]);
+                        let rivals = vec![rival(Some(other), skill)];
+                        add("levels", seed, land, clan, rivals, vec![player, level]);
                     }
                 }
             }
@@ -258,11 +265,7 @@ fn tables(files: &[String]) {
     }
     let mut groups: Vec<(String, String, String)> = Vec::new();
     let group = |game: &Played| {
-        let script = if game.kind == "levels" {
-            "steady".into()
-        } else {
-            game.sides[0].script.clone()
-        };
+        let script = game.sides[0].script.clone();
         (game.kind.clone(), game.land.clone(), script)
     };
     for game in &all {

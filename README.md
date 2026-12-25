@@ -50,8 +50,8 @@ Choose your people, the land, the enemy tribes, who they are and how well each o
 same land. A match that is left can be continued later.
 
 You start with about thirty people, a camp, two vehicles and a small store; what exactly depends on your people.
-Every enemy starts as its people do and plays by the same rules; a hard one decides quicker and picks
-its fights better, but gets nothing for free. They want the same few sites as you and as each other,
+Every enemy starts as its people do and plays by the same rules; a hard one arms early,
+meets an attack with everybody together and sees its own through, but gets nothing for free. They want the same few sites as you and as each other,
 so they fight among themselves too. A tribe is out when its camps and its fighters are gone, when
 its people have had enough and leave, or when no other generation can follow. The last one left wins.
 

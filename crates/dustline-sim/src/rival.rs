@@ -53,11 +53,9 @@ pub struct Doctrine {
     /// Whether it looks before it leaps: it goes for the enemy it can beat instead of the nearest,
     /// raids where few defend, breaks a losing fight off and keeps trucks out of one.
     pub weighs: bool,
-    /// Whether it calls its raiders back when its camp is attacked, guards where it hauls, and
-    /// keeps raiders from places that are guarded.
+    /// Whether it meets an attack with everybody together, calls its raiders back for that, guards
+    /// where it hauls, and keeps raiders from places that are guarded.
     pub covers: bool,
-    /// Whether a strike gathers before it attacks.
-    pub gathers: bool,
 }
 
 impl Doctrine {
@@ -80,7 +78,6 @@ impl Doctrine {
         expands: None,
         weighs: true,
         covers: false,
-        gathers: false,
     };
 
     /// Slow to decide, few soldiers, raids at random and waits long before it dares.
@@ -99,9 +96,9 @@ impl Doctrine {
         ..Self::RAIDERS
     };
 
-    /// Arms early, gathers its soldiers and strikes as soon as it is the stronger one. It raids late
-    /// and only with a few it can spare beside a full strike, where few defend, holds the sites it
-    /// hauls from and in time settles a second one.
+    /// Arms early and spends nothing on guns on wheels but what its people are made for. It meets an
+    /// attack with everybody together, holds the sites it hauls from, raids late, and once it goes for
+    /// a camp, the nearest, it sees that through: who turns back is shot on the way.
     pub const WARLORDS: Self = Self {
         soldiers: 0.5,
         armed_women: 0.3,
@@ -110,12 +107,13 @@ impl Doctrine {
         strike_size: 20,
         advantage: 1.25,
         guard: 0.25,
-        posts: 4,
-        buggies: 2,
+        posts: 2,
+        trucks: 1,
+        buggies: 0,
         scouts: 1,
         expands: Some(1500.0),
+        weighs: false,
         covers: true,
-        gathers: true,
         ..Self::RAIDERS
     };
 
