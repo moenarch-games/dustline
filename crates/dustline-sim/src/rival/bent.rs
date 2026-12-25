@@ -45,9 +45,9 @@ const PLAIN: Bent = Bent {
     own_after: BuildingKind::Workshop,
 };
 
-/// They are soon many, and arm their women like their men.
+/// They are soon many, and arm some more of their women.
 const LANTERNFOLK: Bent = Bent {
-    armed_women: 0.45,
+    armed_women: 0.3,
     own_after: BuildingKind::Barracks,
     ..PLAIN
 };
@@ -83,8 +83,8 @@ const THORNWELL: Bent = Bent {
 /// Everybody counts: a small, well taught troop with eyes ahead of it.
 const KESTRELS: Bent = Bent {
     soldiers: 1.1,
-    armed_women: 0.45,
-    strike_size: 0.7,
+    armed_women: 0.3,
+    strike_size: 0.9,
     scouts: 1,
     own_after: BuildingKind::Barracks,
     ..PLAIN

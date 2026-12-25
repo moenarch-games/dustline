@@ -103,8 +103,8 @@ impl Doctrine {
     /// and only with a few it can spare beside a full strike, where few defend, holds the sites it
     /// hauls from and in time settles a second one.
     pub const WARLORDS: Self = Self {
-        soldiers: 0.55,
-        armed_women: 0.55,
+        soldiers: 0.5,
+        armed_women: 0.3,
         raids: Some((700.0, 400.0)),
         raid_size: 4,
         strike_size: 20,
