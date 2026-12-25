@@ -17,7 +17,7 @@ pub struct Bent {
     pub advantage: f32,
     pub posts: usize,
     pub trucks: usize,
-    /// Guns on wheels, and the kind it prefers.
+    /// Guns on wheels it has at least, and the kind it prefers.
     pub guns: usize,
     pub gun: VehicleKind,
     /// What it makes to haul with after the first truck.
@@ -132,7 +132,7 @@ impl Doctrine {
                 } else {
                     0
                 },
-            buggies: self.buggies + if fights { bent.guns } else { 0 },
+            buggies: self.buggies.max(if fights { bent.guns } else { 0 }),
             scouts: self.scouts + bent.scouts,
             expands: expands.filter(|_| settles && clan.ways().founding.is_some()),
             ..self

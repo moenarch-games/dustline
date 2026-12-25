@@ -108,7 +108,7 @@ input-bindings and settings.
 - `cargo run --release -p dustline-client -- --frames 8000 --seed 5 --autoplay --look base --screenshot base.png`
   plays without a window and writes a picture
 - `scripts/build-web.sh` builds the page into `web/dist`; `node scripts/check-web.mjs OUT` plays a
-  little of it in headless Chromium. The page takes the same as `?seed=N&land=…&rivals=…&fog=…&autoplay`, which skips the setup, and `?renderer=webgl2`.
+  little of it in headless Chromium. The page takes the same as `?seed=N&land=…&clan=…&rivals=…&fog=…&autoplay`, which skips the setup, and `?renderer=webgl2`.
 - `cargo run --release -p dustline-sim --example play -- steady medium normal hard 1` plays a match
   without pictures: a careful scripted player against an ordinary and a hard tribe
 - `cargo run --release -p dustline-sim --example tribes -- pairs small normal 1 2 >played.jsonl` plays every
