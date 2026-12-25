@@ -48,9 +48,9 @@ pub const FARMING: f32 = 0.075;
 pub const CONDENSING: f32 = 15.0;
 /// The water in the air over the land for each tribe that starts there. Condensers take it, and
 /// nothing gives it back; below half of it they draw less.
-pub const MOISTURE: f32 = 1100.0;
+pub const MOISTURE: f32 = 900.0;
 /// Water a deep well draws in a day, and what the ground under a tribe holds in all.
-pub const WELL: f32 = 40.0;
+pub const WELL: f32 = 45.0;
 pub const GROUNDWATER: f32 = 1500.0;
 /// Water the sails of a wain draw in a day while the air is still moist.
 pub const DEW: f32 = 9.0;

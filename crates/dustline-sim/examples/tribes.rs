@@ -20,7 +20,7 @@ use dustline_sim::{
 use serde::{Deserialize, Serialize};
 
 /// Matches that last longer count as undecided.
-const LONGEST: f32 = 5400.0;
+const LONGEST: f32 = 7200.0;
 /// The minutes at which people are counted.
 const COUNTED: [u32; 8] = [0, 5, 10, 15, 20, 30, 45, 60];
 

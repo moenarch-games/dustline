@@ -175,7 +175,7 @@ pub struct Mind {
 }
 
 /// After so many seconds a tribe stops sparing those its future hangs on.
-const DESPERATE: f32 = 3000.0;
+const DESPERATE: f32 = 2400.0;
 
 /// Fewer grown women or men than this, and a tribe keeps them at home until the children are grown.
 const FRAIL: usize = 5;
