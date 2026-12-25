@@ -1,6 +1,8 @@
 //! A match being played: the simulation at its fixed rate, the player's input as its commands,
 //! and the frame that shows it. It knows no window; [`crate::app`] and the offscreen run feed it.
 
+#[cfg(not(target_arch = "wasm32"))]
+mod parade;
 mod pointing;
 mod reports;
 
@@ -118,6 +120,8 @@ pub struct Game {
     menu: Option<Menu>,
     /// Whether the player goes on watching without a tribe.
     watching: bool,
+    /// A picture without panels.
+    bare: bool,
     /// Whether matches are saved, seconds since the last save, and the tick it was at.
     keeps: bool,
     unsaved: f32,
@@ -234,6 +238,7 @@ impl Game {
             clash: 0,
             menu,
             watching: false,
+            bare: false,
             keeps,
             unsaved: 0.0,
             saved: None,
@@ -1011,7 +1016,8 @@ impl Game {
         }
         let mut scene = scene(eye, forward, self.camera.distance());
         let steps = std::mem::take(&mut self.particle_steps);
-        gpu.render(&mut scene, self.hud.items(), steps)
+        let items = if self.bare { &[] } else { self.hud.items() };
+        gpu.render(&mut scene, items, steps)
     }
 
     /// Whether shots are being fired now.

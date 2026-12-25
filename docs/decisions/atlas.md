@@ -40,6 +40,10 @@ What works today is described in the [README](../../README.md).
   to me is that we distinguish between men and women in Dust line, both are a resource for procreation
   and both have different attributes". Which attributes, and how procreation works, was not said.
 
+- **D1.m4** (owner, 2026-12-25): The tribes are to differ in more than name and colour: "start the
+  differing tribes milestone for Dustline". How they differ was not said; every choice below that
+  carries it is a question. It supersedes the interim answer of Q1.i12.
+
 ### Applied from elsewhere
 
 Not decisions about Dustline: words of the owner about other games, applied here by whoever ordered
@@ -97,9 +101,9 @@ this milestone and open to correction.
   something still works. A tribe is told by the colour of its roofs, shoulders and bonnets.
   *Recommendation:* look at the kit's review pictures and say what is wrong with the direction
   before more of it is made.
-- **Q1.i12** Which tribes are there? *Interim:* five that differ in name and colour only:
-  Lanternfolk (the player), Rustmarch, Saltwalkers, Thornwell and Kestrels. *Recommendation:* keep them equal until the
-  match itself is good; then give each a strength and a weakness.
+- **Q1.i12** Which tribes are there? *Interim:* five, Lanternfolk, Rustmarch, Saltwalkers, Thornwell and
+  Kestrels. They differed in name and colour only until D1.m4; what each is now is Q1.m4.
+  *Recommendation:* see Q1.m4.
 - **Q2.i12** What happens to the player's match when the player's tribe is defeated and others are
   left? *Interim:* it is lost; the player may keep watching while the others go on.
   *Recommendation:* keep it.
@@ -192,3 +196,53 @@ this milestone and open to correction.
   expecting woman shows it from about a third of the time on, and has a gold mark from nearby. Skirts
   and beards are what still reads from 75 m up, not a claim about who wears what. *Recommendation:*
   look at the review pictures of the kit and say whether that is the look; the parts are exchangeable.
+- **Q1.m4** What is each of the five? *Interim:* a way of surviving from which both its strength and its
+  price follow, never a bonus by itself:
+  - *Lanternfolk* keep a lamp burning: nobody is left out. The young learn early and wanderers come
+    twice as often, but every death weighs almost twice as much.
+  - *Rustmarch* trust in engines: cheap, quick, armoured vehicles, but a third more fuel, which nobody can make, poor
+    harvests and few children, born at a higher risk.
+  - *Saltwalkers* own what they can carry: camps for next to nothing, quick feet, quick building, but walls of
+    sailcloth and small stores.
+  - *Thornwell* dug one well and never leave it: water from the ground, rich harvests, large families,
+    thick walls, but never a second camp, a worse aim abroad, and only men bear arms.
+  - *Kestrels* are few and waste nobody: they see and shoot farther and are well taught, but begin with
+    24 people, learn slowly and raise few children.
+
+  *Recommendation:* keep the five ideas; play one match with each and say which idea does not carry.
+- **Q2.m4** What does only one tribe have? *Interim:* one thing each, and a start of its own. A lantern
+  house (a school for children from ten on, a light that is seen from afar, comfort in grief); a ram (an armoured gun that
+  breaks walls); a salt wain (a hauler for 90 that draws water from the air as it goes); a deep well (one,
+  beside the only camp, on water nobody else can reach); an eyrie (a lookout for two that outranges a guard post). The
+  Rustmarch begin with a workshop, the Saltwalkers with a wain instead of a buggy, the others with two
+  who know a trade or a medic. *Recommendation:* keep it to one each until the owner misses something; a second
+  should again be a thing to do, not a number.
+- **Q3.m4** How do customs about women, men and children differ? *Interim:* the rules of Q1.m3, Q3.m3 and
+  Q6.m3 hold for everybody, except:
+  - *Lanternfolk:* women and men share every trade and every danger. Children from ten on learn in the
+    lantern house instead of only lending a hand, and are what they learned on the day they are grown.
+  - *Rustmarch:* a mother is spared 18 s instead of 60 after a birth, and childhood is a tenth shorter; births
+    go wrong 1.6 times as often, and couples wait 1.35 times as long.
+  - *Saltwalkers:* children are born on the road as safely as at home, and a march never costs a child.
+  - *Thornwell:* the well passes from mother to daughter; women hold it, men stand guard. Women cannot
+    become soldiers. This is the one place where a trade is closed to a sex, against Q1.m3, and it is told as
+    the tribe's price: half of its people cannot fight. Couples wait 0.7 times as long.
+  - *Kestrels:* daughters and sons are raised long, by both parents: childhood lasts a quarter longer and
+    couples wait 1.4 times as long, but whoever learns a trade leaves half a master.
+
+  *Recommendation:* keep them. Each costs something, none closes the game to women or men. Say so if Thornwell's
+  should be the other way round, or go.
+- **Q4.m4** How is a tribe recognised? *Interim:* by outline first, colour second. Each has a camp of its
+  own (lights on lines, chimneys and a cog, sails, a hedge and a living roof, winged spires), a sign on a pole, something
+  every one of its people wears, and its own building or vehicle. The shapes come from the wasteland kit; the
+  game gives the colour. *Recommendation:* look at the five camps side by side (`docs/peoples.jpg`) and say
+  which one does not read.
+- **Q5.m4** What is the player told about a neighbour? *Interim:* nothing but "?" until somebody of theirs or a
+  building was seen; then its name and, in the panel at the top right, what it is strong in, what it lacks and how it fights.
+  The enemies' leaders are held to the same: they reckon with what a people is only after they have seen it.
+  In the setup an enemy can be left "?" and is then drawn, unseen like everything else. *Recommendation:* keep it.
+- **Q6.m4** Who leads which tribe in a match? *Interim:* the player picks any of the five; each enemy is one the player names, or
+  drawn by the seed. No tribe is in a match twice. *Recommendation:* keep it. Two of one people would need a
+  second set of signs.
+- **Q7.m4** How even must the five be? *Interim:* BAND *Recommendation:* tune against
+  people who play once the owner has; scripts do not use what is special as well as a person can.

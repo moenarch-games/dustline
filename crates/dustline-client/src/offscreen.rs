@@ -34,7 +34,7 @@ pub struct Args {
 const USAGE: &str = "usage: dustline-client [--seed N] [--land small|medium|large] \
     [--clan TRIBE] [--rivals easy|normal|hard[-TRIBE],...] [--fog unknown|mapped|off] [--autoplay] \
     [--frames TICKS [--until-fight|--until-clash] [--screenshot FILE [--every N]] \
-    [--look base|middle|fight|clash|enemy|scout|X,Y] \
+    [--look peoples|base|middle|fight|clash|enemy|scout|X,Y] \
     [--distance M] [--turn DEGREES] [--pitch DEGREES] \
     [--open menu|people|choose|help|soldier|soldiers|scout|mother|child|truck|workshop|camp]... [--size WxH]]";
 
@@ -139,7 +139,12 @@ pub fn run(args: &Args) -> Result<(), String> {
             continue;
         }
         if let Some(look) = &args.look {
-            let at = place(game.world(), look).unwrap_or(Vec2::ZERO);
+            let at = if look == "peoples" {
+                Some(game.parade())
+            } else {
+                place(game.world(), look)
+            };
+            let at = at.unwrap_or(Vec2::ZERO);
             let turn = if turned { 0.0 } else { args.turn };
             turned = true;
             let pitch = args.pitch.unwrap_or(0.92);

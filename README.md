@@ -9,6 +9,8 @@ tribes want them too, so you fight over them. You win by defeating the enemy tri
   follow. A profession is close to permanent: changing it is possible but costs a great deal.
 - **It is a tribe of men and women.** They differ in what they are good at, and only their children
   let the tribe grow. Lose the one or the other and it ends.
+- **Five peoples, five ways to survive.** You choose whom you lead, and it changes the match from the
+  first minute to the last. So does whom you meet, and you have to go and look.
 - **You build a base.** When the resources around it run out, you either build transport to
   bring distant resources home, or you build a new base where the resources are.
 - **You command the fighting yourself**: squads on foot and armed vehicles.
@@ -22,13 +24,33 @@ Play a skirmish against one to four enemy tribes in the browser:
 | --- | --- |
 | ![Everybody by name, with what they are born with, their needs and troubles](docs/people.jpg) | ![A scout on the way through a valley](docs/scout.jpg) |
 
+## The five peoples
+
+![The camps of the Lanternfolk, Rustmarch, Saltwalkers, Thornwell and Kestrels, each with what only it has](docs/peoples.jpg)
+
+| | How they survive | Strong in | The price | Only they have |
+| --- | --- | --- | --- | --- |
+| **Lanternfolk** | They keep a lamp burning, and nobody is left out in the dark | The young learn a trade from ten on; wanderers join twice as often | Every death weighs almost twice as much | *Lantern house*: a school under a lamp |
+| **Rustmarch** | What can be mended will outlive what is born | Cheap vehicles, soon made, and a workshop from the start | A third more fuel, poor harvests, few and risky births | *Ram*: an armoured gun that breaks walls |
+| **Saltwalkers** | What they cannot carry they do not own | Camps for next to nothing, quick feet and hands; children born on the road | Walls of sailcloth, small stores | *Salt wain*: a hauler that draws water from the air |
+| **Thornwell** | One well, dug deep and never left | Water, harvests, large families, thick walls | Never a second camp; women hold the well and do not bear arms; they shoot worse far from home | *Deep well*: water from the ground |
+| **Kestrels** | Few, and none of them wasted | They see and shoot farther, learn well, and their scouts are armed | 24 people instead of 30, slow to learn, few children | *Eyrie*: a lookout for two that outranges everything |
+
+Everybody plays by the same rules otherwise, whoever leads: how hard an enemy is and what people it is are two
+choices. Nobody tells you whom you face. Once your people have seen one of theirs or a building, the panel at
+the top right says what they are strong in, what they lack and how they fight.
+
+| ![Choosing a people before a match](docs/setup.jpg) | ![A lantern house, where children learn](docs/lantern-house.jpg) |
+| --- | --- |
+| ![Rams of the Rustmarch before a camp](docs/ram.jpg) | ![Kestrels in their eyrie](docs/eyrie.jpg) |
+
 ## How to play
 
-Choose the land, the enemy tribes, how well each of them plays, how much fog there is, and a seed; the same seed gives the
+Choose your people, the land, the enemy tribes, who they are and how well each of them plays, how much fog there is, and a seed; the same seed gives the
 same land. A match that is left can be continued later.
 
-You start with thirty people without a profession, a camp, a truck, a buggy and a small store.
-Every enemy starts with the same and plays by the same rules; a hard one decides quicker and picks
+You start with about thirty people, a camp, two vehicles and a small store; what exactly depends on your people.
+Every enemy starts as its people do and plays by the same rules; a hard one decides quicker and picks
 its fights better, but gets nothing for free. They want the same few sites as you and as each other,
 so they fight among themselves too. A tribe is out when its camps and its fighters are gone, when
 its people have had enough and leave, or when no other generation can follow. The last one left wins.
@@ -78,7 +100,7 @@ On a touch screen a tap selects and orders, one finger moves the camera, two tur
 It is built on the owner's stack: render-engine, physics-engine, rust-kernels, game-audio,
 input-bindings and settings.
 
-- `cargo run --release -p dustline-client -- [--seed N] [--land small|medium|large] [--rivals easy,normal,hard] [--fog unknown|mapped|off] [--autoplay]` opens the game. Linux needs
+- `cargo run --release -p dustline-client -- [--seed N] [--land small|medium|large] [--clan kestrels] [--rivals easy,normal-thornwell,hard] [--fog unknown|mapped|off] [--autoplay]` opens the game. Linux needs
   `libasound2-dev`. With `--autoplay` a script leads your tribe.
 - `scripts/fetch-kit.sh` fetches the models: the `wasteland-kit` release of
   [asset-tooling](https://github.com/moritzbrantner/asset-tooling) that `assets/wasteland-kit.pin.json`
@@ -89,5 +111,8 @@ input-bindings and settings.
   little of it in headless Chromium. The page takes the same as `?seed=N&land=…&rivals=…&fog=…&autoplay`, which skips the setup, and `?renderer=webgl2`.
 - `cargo run --release -p dustline-sim --example play -- steady medium normal hard 1` plays a match
   without pictures: a careful scripted player against an ordinary and a hard tribe
+- `cargo run --release -p dustline-sim --example tribes -- pairs small normal 1 2 >played.jsonl` plays every
+  people against every other, and `… --example tribes -- table played.jsonl` sums it up. The *Balance*
+  workflow does it with many seeds on every land
 - `cargo run --release -p dustline-sim --example crowd` measures a tick with crowds of people
 - `cargo run -p dustline-sim --example map -- SEED…` draws the generated wasteland as text

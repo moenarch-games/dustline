@@ -278,14 +278,16 @@ impl World {
         for (at, kind) in &places.contested {
             world.add_site(*at, *kind);
         }
-        for base in 0..world.bases.len() {
-            world.raise_first(BaseId(base as u32));
-        }
         for (i, rival) in world.setup.rivals.clone().into_iter().enumerate() {
             world.tribes[i + 1].mind = Some(Mind::rival(rival.skill));
         }
-        for t in 0..world.tribes.len() {
+        for _ in &world.tribes {
             world.known.push(Knowledge::at_first(&world));
+        }
+        for base in 0..world.bases.len() {
+            world.raise_first(BaseId(base as u32));
+        }
+        for t in 0..world.tribes.len() {
             world.look_around(TribeId(t as u32));
         }
         world.events.clear();
