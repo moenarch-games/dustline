@@ -26,7 +26,8 @@ pub struct Args {
     /// Degrees the camera is turned, and how steeply it looks down.
     turn: f32,
     pitch: Option<f32>,
-    /// Panels to open: `menu`, `people`, `help`, `soldier`, `soldiers`, `truck`, `workshop`, `camp`.
+    /// Panels to open: `menu`, `people`, `help`, `soldier`, `soldiers`, `truck`, `workshop`, `camp`,
+    /// `own`, `neighbour`.
     open: Vec<String>,
     size: Option<(u32, u32)>,
 }
@@ -36,7 +37,7 @@ const USAGE: &str = "usage: dustline-client [--seed N] [--land small|medium|larg
     [--frames TICKS [--until-fight|--until-clash] [--screenshot FILE [--every N]] \
     [--look peoples|own|base|middle|fight|clash|enemy|scout|X,Y] \
     [--distance M] [--turn DEGREES] [--pitch DEGREES] \
-    [--open menu|people|choose|help|soldier|soldiers|scout|mother|child|truck|workshop|camp]... [--size WxH]]";
+    [--open menu|people|choose|help|soldier|soldiers|scout|mother|child|truck|workshop|camp|own|neighbour]... [--size WxH]]";
 
 impl Args {
     pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Self, String> {

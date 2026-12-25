@@ -1517,14 +1517,17 @@ impl World {
     /// Moves everybody outside and every vehicle through the physics world.
     fn shift(&mut self) {
         self.make_way();
-        let mut wants: Vec<(Unit, Vec2)> = Vec::with_capacity(self.people.len());
+        let mut wants = Vec::with_capacity(self.people.len() + self.vehicles.len());
         for person in &self.people {
             if person.is_here() && person.is_outside() {
-                wants.push((Unit::Person(person.id), person.velocity * TICK));
+                wants.push((Unit::Person(person.id), person.velocity * TICK, None));
             }
         }
+        let (past, aside) = self.let_pass();
         for vehicle in self.vehicles.iter().filter(|v| !v.gone) {
-            wants.push((Unit::Vehicle(vehicle.id), vehicle.stride(TICK)));
+            let i = vehicle.id.index();
+            let by = vehicle.stride(TICK) + aside[i] * TICK;
+            wants.push((Unit::Vehicle(vehicle.id), by, past[i].map(Unit::Vehicle)));
         }
         let tribes = &self.tribes;
         let (people, vehicles) = (&mut self.people, &mut self.vehicles);

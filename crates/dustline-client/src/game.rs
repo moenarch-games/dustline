@@ -1073,7 +1073,7 @@ impl Game {
                     self.push_pick(id);
                 }
             }
-            "soldier" | "truck" | "workshop" | "camp" | "soldiers" => {
+            "soldier" | "truck" | "workshop" | "camp" | "soldiers" | "own" | "neighbour" => {
                 let world = &self.play.world;
                 let mut soldiers = world.folk(US).filter(|p| p.is_soldier());
                 let building = |kind| {
@@ -1093,6 +1093,19 @@ impl Game {
                     "truck" => {
                         let truck = world.vehicles_of(US).next().map(|v| Unit::Vehicle(v.id));
                         (truck.into_iter().collect(), None)
+                    }
+                    "own" => {
+                        let own = world.vehicles_of(US).find(|v| v.kind.owner().is_some());
+                        let kind = world.clan(US).own_building();
+                        (
+                            own.map(|v| Unit::Vehicle(v.id)).into_iter().collect(),
+                            kind.and_then(building),
+                        )
+                    }
+                    "neighbour" => {
+                        let mut camps = world.bases.iter();
+                        let camp = camps.find(|b| b.tribe != US && !b.lost);
+                        (Vec::new(), camp.map(|b| Thing::Building(b.camp)))
                     }
                     "workshop" => (Vec::new(), building(BuildingKind::Workshop)),
                     _ => (Vec::new(), building(BuildingKind::Camp)),

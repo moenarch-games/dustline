@@ -17,14 +17,14 @@ fn level_place(world: &World) -> Vec2 {
         let steep: f32 = spots
             .map(|off| world.land.gradient(at + off, 2.0).length())
             .sum();
-        let bare = world.deposits.iter().all(|d| d.at.distance(at) > 70.0)
-            && world
-                .land
-                .obstacles
-                .iter()
-                .all(|o| (o.at - at).abs().cmpgt(Vec2::new(58.0, 24.0)).any());
+        let sites = world.deposits.iter().filter(|d| d.at.distance(at) < 70.0);
+        let within = |o: &&dustline_sim::land::Obstacle| {
+            (o.at - at).abs().cmplt(Vec2::new(58.0, 24.0)).all()
+        };
+        let rocks = world.land.obstacles.iter().filter(within);
         steep
-            + if bare { 0.0 } else { 1e3 }
+            + sites.count() as f32 * 10.0
+            + rocks.count() as f32 * 0.5
             + if world.buildings.iter().all(clear) {
                 0.0
             } else {

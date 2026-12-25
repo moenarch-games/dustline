@@ -5,12 +5,13 @@ use glam::Vec2;
 use crate::body::Attribute;
 use crate::command::{Order, Route, Source};
 use crate::goods::Resource;
-use crate::ids::{BaseId, Unit};
+use crate::ids::{BaseId, Unit, VehicleId};
 use crate::land::heading;
 use crate::nav::Mover;
 use crate::people::{DAY, Place, Task};
+use crate::physics::VEHICLE_RADIUS;
 use crate::sight::Known;
-use crate::vehicle::{Halt, Leg, TANK, TURNING_RADIUS, VehicleKind};
+use crate::vehicle::{Halt, Leg, TANK, TURNING_RADIUS, Vehicle, VehicleKind};
 use crate::world::{DEW, Event, TICK, World};
 
 /// Units loaded and unloaded in a second, and fuel filled up.
@@ -463,6 +464,45 @@ impl World {
             vehicle.way.corners[next],
             next + 1 == vehicle.way.corners.len(),
         ))
+    }
+
+    /// Which vehicle of its own tribe each has to get past, and how far those that only stand there
+    /// roll aside for it. Two escorts between two houses would keep every truck at home for good.
+    pub(crate) fn let_pass(&self) -> (Vec<Option<VehicleId>>, Vec<Vec2>) {
+        let mut past = vec![None; self.vehicles.len()];
+        let mut aside = vec![Vec2::ZERO; self.vehicles.len()];
+        for (i, vehicle) in self.vehicles.iter().enumerate() {
+            if vehicle.gone || vehicle.driver.is_none() || !vehicle.is_wanted() {
+                continue;
+            }
+            let at = vehicle.spot();
+            let near = |v: &&Vehicle| {
+                let reach = if vehicle.way.stuck > 0.5 {
+                    4.4
+                } else {
+                    2.0 * VEHICLE_RADIUS
+                };
+                !v.gone
+                    && v.id != vehicle.id
+                    && v.tribe == vehicle.tribe
+                    && v.speed.abs() < 1.0
+                    && v.spot().distance(at) < reach
+            };
+            let far = |v: &&Vehicle| v.spot().distance_squared(at);
+            let other = self.vehicles.iter().filter(near);
+            let Some(other) = other.min_by(|a, b| far(a).total_cmp(&far(b))) else {
+                continue;
+            };
+            past[i] = Some(other.id);
+            let across = heading(vehicle.heading).perp();
+            let side = if (other.spot() - at).dot(across) < 0.0 {
+                -1.0
+            } else {
+                1.0
+            };
+            aside[other.id.index()] = across * side * 1.6;
+        }
+        (past, aside)
     }
 
     /// People step out of the way of their own vehicles; others are run over.

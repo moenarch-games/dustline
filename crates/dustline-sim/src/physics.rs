@@ -206,10 +206,15 @@ impl Physics {
 
     /// Moves everybody by the metres they want, on the ground, and says where their feet end up.
     /// Who is not in the world is left out.
-    pub fn shift(&mut self, wants: &[(Unit, Vec2)], mut moved: impl FnMut(Unit, Vec3)) {
+    /// Each may pass through one other, if it names it.
+    pub fn shift(
+        &mut self,
+        wants: &[(Unit, Vec2, Option<Unit>)],
+        mut moved: impl FnMut(Unit, Vec3),
+    ) {
         self.batch.clear();
         let mut units = Vec::with_capacity(wants.len());
-        for (unit, by) in wants {
+        for (unit, by, past) in wants {
             let Some(body) = self.movers.get(unit) else {
                 continue;
             };
@@ -218,7 +223,7 @@ impl Physics {
                 body: *body,
                 // Pressed down a little, to come to the ground after a push.
                 desired: Vector(by.x, -0.12, by.y),
-                exclude: None,
+                exclude: past.and_then(|unit| self.movers.get(&unit).copied()),
                 autostep: Some(Autostep {
                     max_height: 0.4,
                     min_width: 0.2,

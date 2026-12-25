@@ -8,8 +8,8 @@ use dustline_sim::replay::Match;
 use dustline_sim::rival::{Doctrine, Mind};
 use dustline_sim::world::WELL;
 use dustline_sim::{
-    BaseId, BuildingKind, Clan, Command, FogOfWar, Order, PersonId, Profession, Refusal, Resource,
-    Setup, Sex, Target, TribeId, Unit, VehicleKind, World,
+    BaseId, BuildingKind, Clan, Command, Event, FogOfWar, Order, PersonId, Profession, Refusal,
+    Resource, Setup, Sex, Target, TribeId, Unit, VehicleKind, World,
 };
 use glam::Vec2;
 
@@ -258,6 +258,23 @@ fn every_leader_uses_what_only_its_people_have() {
             }
         }
     });
+}
+
+/// Two escorts that wait between two houses once kept every truck of theirs at home for good.
+#[test]
+fn trucks_get_past_their_own_escorts() {
+    let mut world = World::new(&Setup::between(5, Clan::Rustmarch, Clan::Saltwalkers));
+    world.tribes[0].mind = Some(Mind::new(Doctrine::STEADY));
+    let mut brought = 0;
+    while world.seconds() < 1100.0 && !world.is_over() {
+        world.tick();
+        for event in world.take_events() {
+            let ours =
+                matches!(event, Event::Delivered(id) if world.vehicles[id.index()].tribe == US);
+            brought += u32::from(ours && world.seconds() > 400.0);
+        }
+    }
+    assert!(brought >= 4, "{brought} loads");
 }
 
 /// A save in which a tribe is another people than it began as does not belong here.
