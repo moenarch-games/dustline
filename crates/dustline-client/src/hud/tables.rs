@@ -69,8 +69,16 @@ pub fn advice(world: &World, us: TribeId, base: BaseId) -> Option<&'static str> 
             .map(|d| d.amount)
             .sum()
     });
-    let trucks = world.vehicles_of(us).any(|v| v.kind == VehicleKind::Truck);
+    let trucks = world.vehicles_of(us).any(|v| v.kind.hauls());
     let hauls = world.vehicles_of(us).any(|v| v.route.is_some());
+    let clan = world.clan(us);
+    let own = clan.own_building().filter(|kind| {
+        let built = world
+            .buildings
+            .iter()
+            .any(|b| b.tribe == us && b.kind == *kind && !b.gone);
+        !built && stock[Resource::Scrap] >= kind.spec().scrap
+    });
     Some(
         if world.folk(us).any(|p| p.down.is_some()) && count(Profession::Medic) == 0 {
             "People are bleeding: teach somebody to be a medic"
@@ -84,6 +92,14 @@ pub fn advice(world: &World, us: TribeId, base: BaseId) -> Option<&'static str> 
             "Water runs low: build a condenser"
         } else if world.beds(base) < people && !unbuilt(world, base, BuildingKind::Shelter) {
             "Not everybody has a bed: build a shelter"
+        } else if let (Some(kind), true) = (own, count(Profession::Farmer) >= 3) {
+            match kind {
+                BuildingKind::LanternHouse => {
+                    "Build a lantern house: only the Lanternfolk teach their children a trade"
+                }
+                BuildingKind::DeepWell => "Dig the deep well: only the Thornwell have one",
+                _ => "Build an eyrie: only the Kestrels see and shoot that far",
+            }
         } else if count(Profession::Scout) == 0
             && !world.sees_all(us)
             && world.view(us).camps().next().is_none()
@@ -133,10 +149,15 @@ impl Hud {
             ([Unit::Person(id)], _) => {
                 let person = &world.people[id.index()];
                 self.one_person(shown, person, at, wide);
-                if person.is_grown() {
+                let taught = Profession::TRADES
+                    .into_iter()
+                    .any(|trade| world.may_learn(person, trade).is_ok());
+                if person.is_grown() || taught || person.training.is_some() {
                     self.people_keys(shown, at, wide);
                 } else {
-                    let left = (family::GROWN - person.years) * family::YEAR;
+                    let left = (family::GROWN - person.years)
+                        * family::YEAR
+                        * world.ways(shown.us).childhood;
                     let helps = if person.is_helping() {
                         "Lends a hand with small loads."
                     } else {
@@ -198,15 +219,35 @@ impl Hud {
                     }
                 };
                 let tribe = world.unit_tribe(*unit).unwrap_or(TribeId(1));
-                let name = tribe.name();
-                self.heading(at, title, name, banner(tribe));
+                let clan = world.clan(tribe);
+                self.heading(at, title, clan.name(), banner(clan));
                 let bar = Vec2::new(220.0, 9.0) * s;
-                self.bar(at + Vec2::new(14.0, 48.0) * s, bar, health, mood(health));
+                self.bar(at + Vec2::new(14.0, 40.0) * s, bar, health, mood(health));
+                self.known(clan, at + Vec2::Y * 54.0 * s, wide);
             }
             _ => {
                 self.many(shown, at, wide);
                 self.people_keys(shown, at, wide);
             }
+        }
+    }
+
+    /// What is known of a people somebody has seen: strong in, lacks, how it fights.
+    fn known(&mut self, clan: dustline_sim::Clan, at: Vec2, wide: f32) {
+        let s = self.scale;
+        let lore = clan.lore();
+        let lines = [
+            ("Strong", lore.strength[0], INK),
+            ("", lore.strength[1], INK),
+            ("Lacks", lore.price[0], INK),
+            ("", lore.price[1], INK),
+            ("Fight", lore.fights, GOLD),
+        ];
+        for (i, (what, line, ink)) in lines.into_iter().enumerate() {
+            let place = at + Vec2::new(14.0, 8.0 + 19.0 * i as f32) * s;
+            self.text(what, place, 12.0, FADED, Side::Left);
+            let line = self.fitted(line, 13.0, wide - 74.0 * s);
+            self.text(&line, place + Vec2::X * 46.0 * s, 13.0, ink, Side::Left);
         }
     }
 
@@ -392,7 +433,7 @@ impl Hud {
                 .iter()
                 .filter(|id| {
                     let person = &world.people[id.index()];
-                    person.profession != trade && person.training.is_none()
+                    world.may_learn(person, trade).is_ok()
                 })
                 .map(|id| world.terms(*id, trade))
                 .collect();
@@ -425,11 +466,9 @@ impl Hud {
                 );
                 self.hint(place, key, &[trade.purpose(), &price, &loss]);
             } else {
-                self.hint(
-                    place,
-                    key,
-                    &[trade.purpose(), "A first profession is quick to learn."],
-                );
+                let own = words::lesson(world.clan(shown.us), trade);
+                let first = own.unwrap_or("A first profession is quick to learn.");
+                self.hint(place, key, &[trade.purpose(), first]);
             }
         }
     }
@@ -471,7 +510,13 @@ impl Hud {
             let color = if name == "Load" { GOLD } else { mood(share) };
             self.bar(bar, Vec2::new(124.0, 7.0) * s, share, color);
         }
-        let truck = vehicle.kind == VehicleKind::Truck;
+        let truck = vehicle.kind.hauls();
+        let price = world.ways(shown.us).founding.map(|(needs, _)| {
+            format!(
+                "Then click where. It loads {} at the camp",
+                words::goods(|good| needs[good])
+            )
+        });
         let mut keys = vec![(
             "Stay there (G)",
             Button::Hold,
@@ -497,10 +542,12 @@ impl Hud {
             keys.push((
                 "Found a base",
                 Button::Found,
-                vehicle.founding.is_none(),
+                vehicle.founding.is_none() && price.is_some(),
                 [
-                    "Then click where. It loads 60 scrap, 30 water and 30 food at the camp",
-                    "and sets a new camp up there. Then send people to live there.",
+                    price
+                        .as_deref()
+                        .unwrap_or("Our people never leave their well for another camp."),
+                    "It sets a new camp up there. Then send people to live there.",
                 ],
             ));
         }
@@ -540,7 +587,7 @@ impl Hud {
             };
             self.hint(place, key, lines);
         }
-        if vehicle.kind == VehicleKind::Buggy && !aboard {
+        if build.gun.is_some() && !aboard {
             let text = "Its gun needs a gunner: select a soldier and right-click it.";
             let place = at + Vec2::new(14.0, 152.0) * s;
             self.text(text, place, 13.0, GOLD, Side::Left);
@@ -571,6 +618,7 @@ impl Hud {
                 "at least ",
             )
         };
+        let clan = world.clan(building.tribe);
         let lines = [
             (title, GOLD),
             (
@@ -584,6 +632,7 @@ impl Hud {
                 format!("{} guard posts, {} vehicles", report.posts, report.vehicles),
                 INK,
             ),
+            (clan.lore().fights.to_owned(), GOLD),
         ];
         for (i, (line, ink)) in lines.into_iter().enumerate() {
             let place = at + Vec2::new(14.0, 72.0 + 21.0 * i as f32) * s;
@@ -598,13 +647,17 @@ impl Hud {
         let spec = building.kind.spec();
         let ours = building.tribe == shown.us;
         let beside = if !ours {
-            building.tribe.name().to_owned()
+            world.clan(building.tribe).name().to_owned()
         } else if building.built < 1.0 {
             format!("being built, {:.0}%", building.built * 100.0)
         } else {
             String::new()
         };
-        let color = if ours { INK } else { banner(building.tribe) };
+        let color = if ours {
+            INK
+        } else {
+            banner(world.clan(building.tribe))
+        };
         self.heading(at, spec.name, &beside, color);
         self.text(
             spec.purpose,
@@ -645,24 +698,29 @@ impl Hud {
                 let bar = place + Vec2::new(130.0, 6.0) * s;
                 self.bar(bar, Vec2::new(240.0, 9.0) * s, done, GOLD);
             } else {
-                for kind in VehicleKind::ALL {
+                for kind in world.clan(shown.us).vehicles() {
                     let build = kind.build();
+                    let price = world.price(shown.us, kind);
                     let stock = world.bases[building.base.index()].stock;
-                    let able = stock[Resource::Scrap] >= build.scrap
-                        && stock[Resource::Fuel] >= build.fuel;
+                    let able = stock.covers(&price);
                     self.push("", place, key, false, able, Button::Make(id, kind));
                     let middle = place + Vec2::new(key.x / 2.0, 13.0 * s);
                     let ink = if able { INK } else { FADED };
                     let label = format!("Make a {}", build.name.to_lowercase());
                     self.text(&label, middle, 14.0, ink, Side::Middle);
-                    let cost = format!("{:.0} scrap, {:.0} fuel", build.scrap, build.fuel);
+                    let cost = format!(
+                        "{:.0} scrap, {:.0} fuel",
+                        price[Resource::Scrap],
+                        price[Resource::Fuel]
+                    );
                     let ink = if able { FADED } else { BAD };
                     self.text(&cost, middle + Vec2::Y * 16.0 * s, 12.0, ink, Side::Middle);
-                    let tip = match kind {
-                        VehicleKind::Truck => "Hauls 60 units, carries 6 people and founds bases.",
-                        VehicleKind::Buggy => "Fast, with a gun. Needs a driver and a gunner.",
-                    };
-                    self.hint(place, key, &[tip, "A mechanic has to work here."]);
+                    let mut lines = vec![build.purpose, "A mechanic has to work here."];
+                    if kind.owner().is_some() {
+                        self.outline(place, key, banner(world.clan(shown.us)));
+                        lines.push("Nobody else can make it.");
+                    }
+                    self.hint(place, key, &lines);
                     place.x += key.x + gap;
                 }
             }
@@ -683,7 +741,12 @@ impl Hud {
             let key = Vec2::new(130.0, 26.0) * s;
             let place = at + Vec2::new(wide - key.x - 14.0 * s, 128.0 * s);
             self.push("Tear down", place, key, false, true, Button::Demolish(id));
-            self.hint(place, key, &["Gives half its scrap back."]);
+            let back = if world.ways(shown.us).salvage >= 1.0 {
+                "Gives all its scrap back: our people leave nothing behind."
+            } else {
+                "Gives half its scrap back."
+            };
+            self.hint(place, key, &[back]);
         }
     }
 

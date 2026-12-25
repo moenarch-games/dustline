@@ -13,11 +13,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::body::Attribute;
 use crate::building::BuildingKind;
+use crate::clan::Clan;
 use crate::ids::{BaseId, BuildingId, DepositId, PersonId, Target, TribeId, Unit};
 use crate::land::Land;
 use crate::nav::Mover;
 use crate::people::{Person, Place, Task};
 use crate::physics::Physics;
+use crate::vehicle::VehicleKind;
 use crate::world::{Count, World};
 
 /// The side of a cell in metres.
@@ -33,6 +35,8 @@ pub const CHILDREN: f32 = 26.0;
 pub const VEHICLES: f32 = 46.0;
 pub const CAMPS: f32 = 55.0;
 pub const POSTS: f32 = 72.0;
+pub const EYRIES: f32 = 92.0;
+pub const LAMPS: f32 = 62.0;
 const BUILDINGS: f32 = 24.0;
 /// A scout is seen only from within this share of how far somebody sees, a child or anybody else
 /// from the whole of it.
@@ -48,8 +52,8 @@ const FLASHES: f32 = 3.0;
 pub const MEMORY: f32 = 90.0;
 /// Seconds for which what a scout counted is worth more than a glimpse.
 const COUNTED: f32 = 480.0;
-/// The heights of eyes: on foot, and on a guard post's platform.
-const EYES: [f32; 2] = [1.6, 5.4];
+/// The heights of eyes: on foot, on a guard post's platform, and on an eyrie's.
+const EYES: [f32; 3] = [1.6, 5.4, 9.0];
 /// Cells from the middle of a view to its edge.
 const REACH: i32 = (FARTHEST / CELL) as i32;
 const SPAN: usize = (2 * REACH + 1) as usize;
@@ -160,6 +164,8 @@ pub struct Knowledge {
     pub units: Vec<Sighting>,
     pub deposits: Vec<Stake>,
     pub reports: Vec<Report>,
+    /// The tribes it has seen something of: which people they are is known from then on.
+    met: Vec<TribeId>,
     flashes: Vec<Flash>,
 }
 
@@ -233,6 +239,9 @@ impl Knowledge {
         }
         for report in &self.reports {
             h.real(report.power);
+        }
+        for tribe in &self.met {
+            h.word(u64::from(tribe.0));
         }
     }
 }
@@ -340,7 +349,14 @@ pub fn power(person: &Person) -> f32 {
 pub const HOME: f32 = 95.0;
 
 /// What a manned gun is worth.
-pub const GUN: f32 = 2.5;
+#[must_use]
+pub const fn gun(kind: VehicleKind) -> f32 {
+    match kind {
+        VehicleKind::Buggy => 2.5,
+        VehicleKind::Ram => 5.0,
+        VehicleKind::Truck | VehicleKind::Wain => 0.0,
+    }
+}
 
 impl Person {
     /// How far they see on level ground.
@@ -372,6 +388,36 @@ impl World {
     #[must_use]
     pub fn sees_all(&self, tribe: TribeId) -> bool {
         self.is_clear_day() || self.is_over() || self.tribes[tribe.index()].defeat.is_some()
+    }
+
+    /// What a manned gun of `vehicle` is worth now.
+    fn fire(&self, vehicle: &crate::Vehicle) -> f32 {
+        if vehicle.is_manned() {
+            gun(vehicle.kind)
+        } else {
+            0.0
+        }
+    }
+
+    /// What `person` is worth in a fight, a scout with a rifle as well.
+    #[must_use]
+    pub fn worth(&self, person: &Person) -> f32 {
+        if person.is_scout() && person.is_up() && self.bears_rifle(person) {
+            0.5 * (0.7 + 0.8 * person.skill) * (person.health / 100.0).max(0.3)
+        } else {
+            power(person)
+        }
+    }
+
+    /// Which people `other` is, if `tribe` knows: from seeing anything of theirs, and of the beaten
+    /// the word goes round.
+    #[must_use]
+    pub fn clan_known(&self, tribe: TribeId, other: TribeId) -> Option<Clan> {
+        let known = tribe == other
+            || self.sees_all(tribe)
+            || self.tribes[other.index()].defeat.is_some()
+            || self.known[tribe.index()].met.contains(&other);
+        known.then(|| self.clan(other))
     }
 
     /// How well `tribe` knows the place `at`.
@@ -503,6 +549,7 @@ impl World {
                 }),
             }
         };
+        let keen = self.ways(tribe).sight;
         for person in self.folk(tribe) {
             // Whoever is indoors or asleep looks at nothing.
             let inside = matches!(person.place, Place::Inside(_));
@@ -510,23 +557,17 @@ impl World {
                 continue;
             }
             let scout = person.is_scout();
-            let post = match person.task {
-                Task::Work { building, .. } if person.velocity == Vec2::ZERO => {
-                    let building = &self.buildings[building.index()];
-                    building.kind == BuildingKind::GuardPost
+            let (height, range) = match self.post_of(person) {
+                Some(kind) => {
+                    let (height, range) = match kind {
+                        BuildingKind::Eyrie => (2, EYRIES),
+                        _ => (1, POSTS),
+                    };
+                    (height, range * person.attributes[Attribute::Eyes])
                 }
-                _ => false,
+                None => (0, person.sight()),
             };
-            if post {
-                add(
-                    person.spot(),
-                    1,
-                    POSTS * person.attributes[Attribute::Eyes],
-                    false,
-                );
-            } else {
-                add(person.spot(), 0, person.sight(), scout);
-            }
+            add(person.spot(), height, keen * range, scout);
         }
         for vehicle in self.vehicles_of(tribe).filter(|v| v.driver.is_some()) {
             add(vehicle.spot(), 0, VEHICLES, false);
@@ -538,6 +579,7 @@ impl World {
         {
             let range = match building.kind {
                 BuildingKind::Camp => CAMPS,
+                BuildingKind::LanternHouse if building.is_ready() => LAMPS,
                 _ => BUILDINGS,
             };
             add(building.at, 0, range, false);
@@ -648,7 +690,7 @@ impl World {
                     tribe: person.tribe,
                     at: person.spot(),
                     when: now,
-                    power: power(person),
+                    power: self.worth(person),
                 });
             }
         }
@@ -659,7 +701,7 @@ impl World {
                     tribe: vehicle.tribe,
                     at: vehicle.spot(),
                     when: now,
-                    power: if vehicle.is_manned() { GUN } else { 0.0 },
+                    power: self.fire(vehicle),
                 });
             }
         }
@@ -718,6 +760,12 @@ impl World {
             }
         }
         let known = &mut self.known[tribe.index()];
+        let seen = buildings.iter().map(|m| m.tribe);
+        for other in seen.chain(units.iter().map(|s| s.tribe)) {
+            if !known.met.contains(&other) {
+                known.met.push(other);
+            }
+        }
         known.buildings = buildings;
         known.units = units;
         known.deposits = deposits;
@@ -759,17 +807,17 @@ impl World {
                 report.people += 1;
                 report.children += usize::from(!person.is_grown());
                 report.soldiers += usize::from(person.is_soldier());
-                report.power += power(person);
+                report.power += self.worth(person);
             }
         }
         for building in self.buildings_of(camp.base) {
-            let post = building.kind == BuildingKind::GuardPost && building.is_ready();
+            let post = building.kind.is_post() && building.is_ready();
             report.posts += usize::from(post && self.sees_building(tribe, building));
         }
         for vehicle in self.vehicles_of(camp.tribe).filter(|v| near(v.spot())) {
             if self.sees(tribe, Target::Vehicle(vehicle.id)) {
                 report.vehicles += 1;
-                report.power += if vehicle.is_manned() { GUN } else { 0.0 };
+                report.power += self.fire(vehicle);
             }
         }
         report
@@ -882,6 +930,12 @@ impl<'a> View<'a> {
             .filter(move |m| m.kind == BuildingKind::Camp && world.is_hostile(tribe, m.tribe))
     }
 
+    /// Which people `of` is, once somebody saw anything of theirs.
+    #[must_use]
+    pub fn clan(&self, of: TribeId) -> Option<Clan> {
+        self.world.clan_known(self.tribe, of)
+    }
+
     /// The known camp of an enemy nearest to `at`.
     #[must_use]
     pub fn nearest_camp(&self, at: Vec2) -> Option<&'a Memory> {
@@ -916,7 +970,8 @@ impl<'a> View<'a> {
             .world
             .vehicles_of(self.tribe)
             .filter(|v| v.is_manned() && near(v.spot()));
-        people.map(power).sum::<f32>() + GUN * guns.count() as f32
+        let world = self.world;
+        people.map(|p| world.worth(p)).sum::<f32>() + guns.map(|v| world.fire(v)).sum::<f32>()
     }
 
     /// Whether it has found `site`.
@@ -1002,14 +1057,16 @@ impl<'a> View<'a> {
     #[must_use]
     pub fn defence(&self, camp: &Memory) -> f32 {
         let world = self.world;
-        let posts = |id: &Memory| {
-            id.base == camp.base && id.kind == BuildingKind::GuardPost && id.built >= 1.0
-        };
+        let posts = |id: &Memory| id.base == camp.base && id.kind.is_post() && id.built >= 1.0;
         let posts = 0.5 * self.known().buildings.iter().filter(|m| posts(m)).count() as f32;
         let there = self.threat(camp.at, HOME);
+        // Whoever knows the people knows how they stand by their walls.
+        let firm = self
+            .clan(camp.tribe)
+            .map_or(1.0, |clan| clan.ways().stands_firm);
         if world.is_clear_day() {
             let all: f32 = world.folk(camp.tribe).map(power).sum();
-            return AT_HOME * there.max(0.6 * all) + posts;
+            return firm * AT_HOME * there.max(0.6 * all) + posts;
         }
         let Some(report) = self.known().report(camp.base) else {
             return there + posts + 6.0;
@@ -1022,7 +1079,7 @@ impl<'a> View<'a> {
             let ours: f32 = world.folk(self.tribe).map(power).sum();
             (1.4 * report.power + 3.0).max(0.9 * ours)
         };
-        AT_HOME * there.max(counted * (1.0 + (age / 600.0).min(0.6))) + posts
+        firm * AT_HOME * there.max(counted * (1.0 + (age / 600.0).min(0.6))) + posts
     }
 
     /// Whether it knows that `of` has next to nobody left who fights.

@@ -4,7 +4,7 @@ use dustline_sim::land::LandSize;
 use dustline_sim::replay::{Match, VERSION};
 use dustline_sim::rival::{Doctrine, Mind};
 use dustline_sim::save::SaveError;
-use dustline_sim::{Difficulty, Event, FogOfWar, Setup, TICKS_PER_SECOND, TribeId, World};
+use dustline_sim::{Clan, Difficulty, Event, FogOfWar, Setup, TICKS_PER_SECOND, TribeId, World};
 
 const US: TribeId = TribeId(0);
 const THEM: TribeId = TribeId(1);
@@ -128,7 +128,8 @@ fn a_saved_match_goes_on_the_same() {
     let setup = Setup {
         seed: 5,
         land: LandSize::Medium,
-        rivals: vec![Difficulty::Hard, Difficulty::Normal],
+        clan: Clan::Thornwell,
+        rivals: vec![Difficulty::Hard.into(), Difficulty::Normal.into()],
         fog: FogOfWar::Unknown,
     };
     let mut kept = Match::new(&setup);
@@ -182,7 +183,8 @@ fn the_version_goes_up_with_the_rules() {
     let setup = Setup {
         seed: 7,
         land: LandSize::Medium,
-        rivals: vec![Difficulty::Hard, Difficulty::Easy],
+        clan: Clan::Saltwalkers,
+        rivals: vec![Difficulty::Hard.into(), Difficulty::Easy.into()],
         fog: FogOfWar::Unknown,
     };
     let mut world = led(&setup, Doctrine::STEADY);

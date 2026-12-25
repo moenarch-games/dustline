@@ -124,6 +124,36 @@ pub struct Game {
     saved: Option<u64>,
 }
 
+/// Lets the chosen tribe stand there with what only it has, for the screen before a match.
+fn show_off(world: &mut dustline_sim::World) {
+    let clan = world.clan(US);
+    let home = world.bases[0].at;
+    if let Some(kind) = clan.own_building()
+        && let Some(at) = world.find_place(BaseId(0), kind, home + Vec2::new(9.0, 9.0))
+    {
+        let build = Command::Build {
+            base: BaseId(0),
+            kind,
+            at,
+            yaw: 0.0,
+        };
+        if world.apply(US, &build).is_ok()
+            && let Some(building) = world.buildings.last_mut()
+        {
+            building.built = 1.0;
+            building.health = kind.spec().toughness;
+        }
+    }
+    let ram = |kind: VehicleKind| kind.build().gun.is_some();
+    if let Some(own) = clan.own_vehicle().filter(|kind| ram(*kind)) {
+        for vehicle in &mut world.vehicles {
+            if vehicle.tribe == US && ram(vehicle.kind) {
+                vehicle.kind = own;
+            }
+        }
+    }
+}
+
 /// Over the home of the player's tribe, for the screen before a match.
 fn overlook(play: &Match) -> Camera {
     let mut camera = Camera::new(Vec2::ZERO, Vec2::NEG_Y, play.world.land.size());
@@ -146,7 +176,10 @@ impl Game {
         let keeps = sounds.is_some() && !start.autoplay;
         let menu = start.setup.is_none().then(before);
         let setup = start.setup.or(menu.as_ref().map(|menu| menu.setup.clone()));
-        let play = Match::new(&setup.unwrap_or_else(|| Menu::first(crate::new_seed())));
+        let mut play = Match::new(&setup.unwrap_or_else(|| Menu::first(crate::new_seed())));
+        if menu.is_some() {
+            show_off(&mut play.world);
+        }
         let stage = Stage::new(&mut gpu.world, &play.world);
         let effects = Effects::new(gpu);
         gpu.set_grading(grading());
@@ -262,10 +295,22 @@ impl Game {
         let known = &world.setup;
         let (chosen, seconds) = (&menu.setup, world.tick);
         if seconds > 0
-            || (known.seed, known.land, known.tribes(), known.fog)
-                != (chosen.seed, chosen.land, chosen.tribes(), chosen.fog)
+            || (
+                known.seed,
+                known.land,
+                known.tribes(),
+                known.fog,
+                known.clan,
+            ) != (
+                chosen.seed,
+                chosen.land,
+                chosen.tribes(),
+                chosen.fog,
+                chosen.clan,
+            )
         {
-            let play = Match::new(chosen);
+            let mut play = Match::new(chosen);
+            show_off(&mut play.world);
             self.adopt(gpu, play);
             self.camera = overlook(&self.play);
         }
@@ -461,7 +506,7 @@ impl Game {
                 let truck = self
                     .selection
                     .vehicles()
-                    .find(|id| world.vehicles[id.index()].kind == VehicleKind::Truck);
+                    .find(|id| world.vehicles[id.index()].kind.hauls());
                 self.mode = truck.map(Mode::Found);
             }
             Button::Unload(vehicle) => {
@@ -514,6 +559,8 @@ impl Game {
             | Button::MoreRivals
             | Button::FewerRivals
             | Button::Skill(..)
+            | Button::Lead(_)
+            | Button::Against(_)
             | Button::Fog(_)
             | Button::NewSeed => {
                 if let Some(menu) = &mut self.menu {
@@ -523,6 +570,8 @@ impl Game {
                         Button::MoreRivals => menu.add_rival(),
                         Button::FewerRivals => menu.drop_rival(),
                         Button::Skill(rival, skill) => menu.set_skill(rival.into(), skill),
+                        Button::Lead(clan) => menu.lead(clan),
+                        Button::Against(rival) => menu.next_clan(rival.into()),
                         _ => {
                             menu.setup.seed = crate::new_seed();
                             menu.fresh = true;
@@ -585,7 +634,7 @@ impl Game {
     fn haul(&mut self, from: Source) {
         let trucks: Vec<_> = self.selection.vehicles().collect();
         for vehicle in trucks {
-            if self.play.world.vehicles[vehicle.index()].kind == VehicleKind::Truck {
+            if self.play.world.vehicles[vehicle.index()].kind.hauls() {
                 let route = Route {
                     from,
                     to: self.base,
@@ -955,6 +1004,7 @@ impl Game {
             self.size,
             self.density,
         );
+        self.camera.put_aside(self.hud.window(), self.size);
         let (eye, forward) = self.camera.eye();
         if let Some(sounds) = &mut self.sounds {
             sounds.pump(eye, self.camera.right());
@@ -996,6 +1046,7 @@ impl Game {
             "help" => self.help_open = true,
             "menu" => {
                 self.menu = Some(Menu::new(self.play.world.setup.clone(), Left::Nothing));
+                show_off(&mut self.play.world);
                 self.camera = overlook(&self.play);
             }
             "child" | "mother" => {
@@ -1052,6 +1103,10 @@ impl Game {
         let tribe = |id: TribeId| {
             let info = &world.tribes[id.index()];
             serde_json::json!({
+                "clan": info.clan.name(),
+                "known": world.view(US).clan(id).map(dustline_sim::Clan::name),
+                "own": world.buildings.iter().filter(|b| b.tribe == id && b.is_ready() && b.kind.owner().is_some()).count()
+                    + world.vehicles_of(id).filter(|v| v.kind.owner().is_some()).count(),
                 "people": world.folk(id).count(),
                 "soldiers": world.folk(id).filter(|p| p.is_soldier()).count(),
                 "women": world.census(id).women,

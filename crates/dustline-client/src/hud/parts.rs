@@ -63,6 +63,22 @@ impl Hud {
         format!("{}...", cut.trim_end())
     }
 
+    /// `text` in lines of at most `wide` frame pixels.
+    pub(super) fn broken(&self, text: &str, size: f32, wide: f32) -> Vec<String> {
+        let size = (size * self.scale).round();
+        let mut lines: Vec<String> = Vec::new();
+        for word in text.split(' ') {
+            match lines.last_mut() {
+                Some(line) if advance(&format!("{line} {word}"), size) <= wide => {
+                    line.push(' ');
+                    line.push_str(word);
+                }
+                _ => lines.push(word.to_owned()),
+            }
+        }
+        lines
+    }
+
     pub(super) fn click(&mut self, at: Vec2, size: Vec2, button: Button) {
         self.regions.push(Region {
             from: at,

@@ -10,7 +10,7 @@ use crate::world::World;
 
 /// Raised whenever the same commands no longer give the same match, or a save is written
 /// differently. An older record or save is refused. `tests/skirmishes.rs` notices a forgotten raise.
-pub const VERSION: u32 = 5;
+pub const VERSION: u32 = 6;
 
 /// Everything needed to play a match again.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

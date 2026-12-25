@@ -5,8 +5,9 @@ use dustline_sim::replay::Match;
 use dustline_sim::rival::{Doctrine, Mind};
 use dustline_sim::world::MOISTURE;
 use dustline_sim::{
-    Attribute, Attributes, BaseId, Command, Difficulty, FogOfWar, Known, LandSize, Order, PersonId,
-    Profession, Refusal, Route, Setup, Sex, Source, Target, TribeId, Unit, VehicleId, World,
+    Attribute, Attributes, BaseId, Clan, Command, Difficulty, FogOfWar, Known, LandSize, Order,
+    PersonId, Profession, Refusal, Route, Setup, Sex, Source, Target, TribeId, Unit, VehicleId,
+    World,
 };
 use glam::{Vec2, Vec3};
 
@@ -167,7 +168,8 @@ fn the_land_hides_and_shows() {
 fn a_mind_acts_on_nothing_its_tribe_has_not_seen() {
     let mut game = Match::new(&Setup::duel(5));
     game.world.tribes[0].mind = Some(Mind::new(Doctrine::WARLORDS));
-    let mut compared = 0;
+    let world_known = |world: &World, tribe, foe| world.view(tribe).clan(foe);
+    let (mut compared, mut unmet) = (0, 0);
     for _ in 0..16 {
         play(&mut game.world, 60.0);
         if game.world.is_over() {
@@ -183,6 +185,12 @@ fn a_mind_acts_on_nothing_its_tribe_has_not_seen() {
                 .into_iter()
                 .find(|at| other.known(tribe, *at) != Known::Now);
             let Some(corner) = corner else { continue };
+            // Which people the others are, for as long as nobody saw anything of theirs.
+            let foe = TribeId(1 - tribe.0);
+            if world_known(&other, tribe, foe).is_none() {
+                other.tribes[foe.index()].clan = Clan::Thornwell;
+                unmet += 1;
+            }
             for i in 0..other.people.len() {
                 let id = other.people[i].id;
                 if other.people[i].tribe != tribe && hidden(&other, Target::Person(id)) {
@@ -219,13 +227,33 @@ fn a_mind_acts_on_nothing_its_tribe_has_not_seen() {
                     mind.think(world, tribe),
                     twin.think(&other, tribe),
                     "{} at {} s",
-                    tribe.name(),
+                    world.clan(tribe).name(),
                     world.seconds()
                 );
             }
         }
     }
     assert!(compared > 200, "only {compared} were hidden");
+    assert!(unmet > 3, "they knew each other after {unmet} minutes");
+}
+
+/// Which people a neighbour is, is learned by seeing something of theirs, and never forgotten.
+#[test]
+fn a_neighbour_is_known_once_seen() {
+    let mut world = level();
+    assert_eq!(world.view(US).clan(US), Some(Clan::Lanternfolk));
+    assert_eq!(world.view(US).clan(THEM), None);
+    assert_eq!(world.standings(US)[1].clan, None);
+    let (home, camp) = (world.bases[0].at, world.bases[1].at);
+    send(&mut world, PersonId(1), camp * 0.6);
+    play(&mut world, 100.0);
+    assert_eq!(world.view(US).clan(THEM), Some(Clan::Rustmarch));
+    send(&mut world, PersonId(1), home);
+    play(&mut world, 100.0);
+    assert_eq!(world.standings(US)[1].clan, Some(Clan::Rustmarch));
+    // Without fog nobody hides who they are.
+    let clear = quiet(&Setup::duel(3).under(FogOfWar::Off));
+    assert_eq!(clear.view(US).clan(THEM), Some(Clan::Rustmarch));
 }
 
 /// Enemies know nothing of the player at first, look for them and find them.

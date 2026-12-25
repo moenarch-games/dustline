@@ -2,23 +2,18 @@
 
 use super::{Button, EDGE, FADED, GOLD, Hud, INK, LIT, Shown, Side, sex_mark};
 use dustline_sim::body::{Attribute, counts_for};
-use dustline_sim::{Person, Profession};
+use dustline_sim::{Person, Profession, Refusal};
 use render_engine::glam::{Vec2, Vec4};
 
 /// So many are shown at once.
 const ROWS: usize = 13;
-
-/// Whether `person` can be taught anything now.
-fn is_free(person: &Person) -> bool {
-    person.is_up() && person.is_grown() && person.training.is_none()
-}
 
 /// Who at the base can learn `trade`: those without a profession first, the most suited first.
 pub fn candidates<'a>(shown: &Shown<'a>, trade: Profession) -> Vec<&'a Person> {
     let mut all: Vec<&Person> = shown
         .world
         .residents(shown.base)
-        .filter(|p| is_free(p) && p.profession != trade)
+        .filter(|p| shown.world.may_learn(p, trade).is_ok())
         .collect();
     let taught = |p: &Person| p.profession != Profession::Hand;
     all.sort_by(|a, b| {
@@ -54,9 +49,20 @@ impl Hud {
         self.push("Close", close, key, false, true, Button::Choose(trade));
         let counts = counts_for(trade);
         let text = format!(
-            "{} counts most, then {}. 100 is usual; nobody is shut out.",
+            "{} counts most, then {}. 100 is usual. {}",
             counts[0].0.name(),
-            counts[1].0.name().to_lowercase()
+            counts[1].0.name().to_lowercase(),
+            crate::words::lesson(shown.world.clan(shown.us), trade).unwrap_or(
+                if shown
+                    .world
+                    .residents(shown.base)
+                    .any(|p| shown.world.may_learn(p, trade) == Err(Refusal::NotOurWay))
+                {
+                    "Some may not learn it here."
+                } else {
+                    "Nobody is shut out."
+                }
+            )
         );
         let place = at + Vec2::new(14.0, 44.0) * s;
         self.text(&text, place, 13.0, FADED, Side::Left);
@@ -98,6 +104,7 @@ impl Hud {
             self.text(&name, put(34.0), 14.0, INK, Side::Left);
             let now = match person.profession {
                 _ if person.carrying.is_some() => "expecting",
+                _ if !person.is_grown() => "a child",
                 Profession::Hand => "",
                 known => known.name(),
             };

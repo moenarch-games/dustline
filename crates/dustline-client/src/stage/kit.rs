@@ -34,6 +34,16 @@ pub struct Layers {
     pub glow: Option<MeshData>,
 }
 
+impl Layers {
+    fn of(&mut self, layer: Layer) -> &mut Option<MeshData> {
+        match layer {
+            Layer::Body => &mut self.body,
+            Layer::Tribe => &mut self.tribe,
+            Layer::Glow => &mut self.glow,
+        }
+    }
+}
+
 struct Node {
     name: String,
     parent: Option<usize>,
@@ -193,11 +203,51 @@ impl Kit {
         self.descriptor.get(piece).unwrap_or(&Json::Null)
     }
 
+    pub fn has(&self, piece: &str) -> bool {
+        self.pieces.contains_key(piece)
+    }
+
     /// The middle of the named node of `piece`, in the piece.
     pub fn origin(&self, piece: &str, node: &str) -> Option<Vec3> {
         let parts = self.about(piece)["parts"].as_array()?;
         let part = parts.iter().find(|part| part["node"] == node)?;
         point(&part["origin"])
+    }
+
+    /// The meshes of `garb` as `figure` wears it, caught at `share` of a clip: what is modelled on a
+    /// node of the garb goes where the figure's node of the same name is.
+    pub fn worn(
+        &self,
+        garb: &str,
+        level: usize,
+        figure: &str,
+        (clip, share): (&str, f32),
+    ) -> Option<Layers> {
+        let figure = self.pieces.get(figure)?;
+        let limbs = &figure.levels.first()?.nodes;
+        let clip = figure.clips.get(clip).map(|clip| (clip, share));
+        let limb_places = places(limbs, clip);
+        let nodes = &self.pieces.get(garb)?.levels.get(level)?.nodes;
+        let mut layers = Layers::default();
+        let own = places(nodes, None);
+        for (node, place) in nodes.iter().zip(&own) {
+            let Some((layer, mesh)) = &node.mesh else {
+                continue;
+            };
+            // It or a node above it names the limb.
+            let mut worn = Some(node);
+            let (limb, joint) = loop {
+                let here = worn?;
+                let named = limbs.iter().position(|limb| limb.name == here.name);
+                if let Some(limb) = named {
+                    break (limb, own[nodes.iter().position(|n| n.name == here.name)?]);
+                }
+                worn = here.parent.map(|parent| &nodes[parent]);
+            };
+            let place = limb_places[limb] * joint.inverse() * *place;
+            join(layers.of(*layer).get_or_insert_default(), mesh, place);
+        }
+        Some(layers)
     }
 
     /// The meshes of `piece` at a level, caught at `share` of the clip `pose` names.
@@ -211,27 +261,11 @@ impl Kit {
         let piece = self.pieces.get(piece)?;
         let nodes = &piece.levels.get(level)?.nodes;
         let clip = pose.and_then(|(clip, share)| Some((piece.clips.get(clip)?, share)));
-        let mut places: Vec<Mat4> = Vec::with_capacity(nodes.len());
         let mut taken: Vec<bool> = Vec::with_capacity(nodes.len());
         let mut root = Mat4::IDENTITY;
         let mut layers = Layers::default();
         // Parents come before their children.
-        for node in nodes {
-            let (mut at, mut turn) = (node.at, node.turn);
-            if let Some((clip, share)) = clip {
-                let now = share * clip.seconds;
-                for channel in clip.channels.iter().filter(|c| c.node == node.name) {
-                    let times = &channel.times;
-                    match &channel.track {
-                        Track::At(places) => at = sample(times, places, now, Vec3::lerp),
-                        Track::Turn(turns) => {
-                            turn = sample(times, turns, now, |a, b, t| a.slerp(b, t));
-                        }
-                    }
-                }
-            }
-            let above = node.parent.map_or(Mat4::IDENTITY, |parent| places[parent]);
-            let place = above * Mat4::from_scale_rotation_translation(node.size, turn, at);
+        for (node, place) in nodes.iter().zip(places(nodes, clip)) {
             let above = node.parent.map(|parent| taken[parent]);
             taken.push(match take {
                 Take::All => true,
@@ -245,18 +279,39 @@ impl Kit {
                     above != Some(false) && !names.contains(&node.name.as_str())
                 }
             });
-            places.push(place);
             if let (Some((layer, mesh)), Some(true)) = (&node.mesh, taken.last()) {
-                let layer = match layer {
-                    Layer::Body => &mut layers.body,
-                    Layer::Tribe => &mut layers.tribe,
-                    Layer::Glow => &mut layers.glow,
-                };
-                join(layer.get_or_insert_default(), mesh, root * place);
+                join(
+                    layers.of(*layer).get_or_insert_default(),
+                    mesh,
+                    root * place,
+                );
             }
         }
         Some(layers)
     }
+}
+
+/// Where every node is, caught at a share of a clip. Parents come before their children.
+fn places(nodes: &[Node], clip: Option<(&Clip, f32)>) -> Vec<Mat4> {
+    let mut places: Vec<Mat4> = Vec::with_capacity(nodes.len());
+    for node in nodes {
+        let (mut at, mut turn) = (node.at, node.turn);
+        if let Some((clip, share)) = clip {
+            let now = share * clip.seconds;
+            for channel in clip.channels.iter().filter(|c| c.node == node.name) {
+                let times = &channel.times;
+                match &channel.track {
+                    Track::At(places) => at = sample(times, places, now, Vec3::lerp),
+                    Track::Turn(turns) => {
+                        turn = sample(times, turns, now, |a, b, t| a.slerp(b, t));
+                    }
+                }
+            }
+        }
+        let above = node.parent.map_or(Mat4::IDENTITY, |parent| places[parent]);
+        places.push(above * Mat4::from_scale_rotation_translation(node.size, turn, at));
+    }
+    places
 }
 
 fn short(key: &str) -> &str {

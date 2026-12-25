@@ -2,12 +2,12 @@
 
 use dustline_sim::people::LOAD;
 use dustline_sim::rival::{Doctrine, Mind};
-use dustline_sim::world::FOUNDERS;
 use dustline_sim::{
     Attribute, Attributes, Order, Profession, Resource, Setup, Sex, Task, TribeId, World,
 };
 use glam::Vec2;
 
+const FOUNDERS: usize = 30;
 const US: TribeId = TribeId(0);
 const THEM: TribeId = TribeId(1);
 
@@ -15,6 +15,10 @@ const THEM: TribeId = TribeId(1);
 fn quiet(seed: u64) -> World {
     let mut world = World::new(&Setup::duel(seed));
     world.tribes[1].mind = None;
+    // Nobody has learned anything yet.
+    for person in &mut world.people {
+        person.profession = Profession::Hand;
+    }
     world
 }
 

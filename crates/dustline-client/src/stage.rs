@@ -13,8 +13,8 @@ use dustline_sim::combat::{BLEEDING, RIFLE};
 use dustline_sim::land::Scenery;
 use dustline_sim::people::{Fate, Place};
 use dustline_sim::{
-    Attribute, BuildingKind, Known, Person, Profession, Target, Task, TribeId, Unit, Vehicle,
-    VehicleKind, World as Sim,
+    Attribute, BuildingKind, Clan, Known, Person, Profession, Target, Task, TribeId, Unit, Vehicle,
+    World as Sim,
 };
 use library::{BLOWS, FALLS, Figure, Left, Library, Meshes, Paint, Pose, STEPS, Shape};
 use render_engine::glam::{Mat4, Quat, Vec2, Vec3, Vec4};
@@ -28,7 +28,7 @@ use std::collections::hash_map::Entry;
 pub use kit::Kit;
 #[cfg(target_arch = "wasm32")]
 pub use kit::untar;
-pub use models::{TRIBES, good_color};
+pub use models::{clan_color, good_color};
 
 /// Seconds the dead lie where they fell.
 const GRAVE: f32 = 30.0;
@@ -116,12 +116,15 @@ impl Drawn {
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Part {
     Person(u32),
+    Garb(u32),
     Load(u32),
     Vehicle(u32),
     Wheel(u32, u8),
     Gun(u32),
     Cargo(u32),
     Building(u32),
+    Dressing(u32),
+    Banner(u32),
     Scaffold(u32),
     Deposit(u32),
     Wreck(u32),
@@ -483,8 +486,11 @@ impl Stage {
 
     fn put_model(&mut self, world: &mut World, part: Part, shape: Shape, place: Mat4, look: Look) {
         let distance = place.w_axis.truncate().distance(self.eye);
-        let Meshes { body, tribe, glow } = self.library.meshes(world, shape, distance, look.size);
-        let paint = self.library.paint();
+        let meshes = self.library.meshes(world, shape, distance, look.size);
+        let paint = self.library.paint_of(&meshes);
+        let Meshes {
+            body, tribe, glow, ..
+        } = meshes;
         let shadow = if look.casts {
             ShadowCasting::ALL
         } else {
@@ -507,7 +513,7 @@ impl Stage {
         }
         if let Some(mesh) = tribe {
             // The low sun takes the blue out of everything, and a person shows little of the colour.
-            let strong = if matches!(shape, Shape::Person(..)) {
+            let strong = if matches!(shape, Shape::Person(..) | Shape::Garb(..)) {
                 2.4
             } else {
                 1.7
@@ -652,7 +658,7 @@ impl Stage {
                 let place = Mat4::from_rotation_translation(turned, foot);
                 let look = Look {
                     tint: Vec3::splat(clear),
-                    ..Look::of(vehicle.tribe)
+                    ..Look::of(sim.clan(vehicle.tribe))
                 };
                 self.put_model(
                     world,
@@ -714,7 +720,7 @@ impl Stage {
         let look = Look {
             tint: Vec3::new(shade * (1.0 + bleeds * 0.5), shade, shade),
             lit: person.is_up(),
-            ..Look::of(person.tribe)
+            ..Look::of(sim.clan(person.tribe))
         };
         let seat = match person.place {
             Place::Outside => None,
@@ -749,8 +755,14 @@ impl Stage {
             }
             _ => pose(sim, person, moved.gone / self.library.stride(person, size)),
         };
-        let shape = Shape::Person(Figure::of(person), pose);
-        self.put_model(world, Part::Person(id), shape, place, Look { size, ..look });
+        let figure = Figure::of(person);
+        let look = Look { size, ..look };
+        let shape = Shape::Person(figure, pose);
+        self.put_model(world, Part::Person(id), shape, place, look);
+        if person.is_grown() {
+            let garb = Shape::Garb(sim.clan(person.tribe), figure, pose);
+            self.put_model(world, Part::Garb(id), garb, place, look);
+        }
         if let Some((good, amount)) = person.load
             && amount > 0.5
             && person.is_up()
@@ -795,7 +807,7 @@ impl Stage {
         let look = Look {
             tint: Vec3::splat(0.45 + 0.55 * worn),
             lit: vehicle.driver.is_some(),
-            ..Look::of(vehicle.tribe)
+            ..Look::of(sim.clan(vehicle.tribe))
         };
         let shape = Shape::Vehicle(vehicle.kind);
         self.put_model(world, Part::Vehicle(id), shape, place, look);
@@ -808,7 +820,7 @@ impl Stage {
             let shape = Shape::Wheel(vehicle.kind, i);
             self.put_model(world, Part::Wheel(id, i), shape, wheel, look);
         }
-        if vehicle.kind == VehicleKind::Buggy {
+        if vehicle.kind.build().gun.is_some() {
             // Whom an enemy aims at is seen, not where that one is when it is out of sight.
             let aim = vehicle.aim.and_then(|aim| sim.target_spot(aim));
             let to = aim.map_or(turned, |aim| {
@@ -817,12 +829,12 @@ impl Stage {
             let gun = place
                 * Mat4::from_rotation_translation(
                     Quat::from_rotation_y(turned - to),
-                    self.library.pivot(),
+                    self.library.pivot(vehicle.kind),
                 );
-            self.put_model(world, Part::Gun(id), Shape::Gun, gun, look);
+            self.put_model(world, Part::Gun(id), Shape::Gun(vehicle.kind), gun, look);
         }
         if let Some(good) = vehicle.main_cargo()
-            && vehicle.kind == VehicleKind::Truck
+            && vehicle.kind.hauls()
         {
             let full = vehicle.cargo.total() / vehicle.kind.build().cargo;
             // The bed's floor stays where it is while the load grows.
@@ -857,7 +869,8 @@ impl Stage {
             let turned = Quat::from_rotation_y(-building.yaw);
             let foot = sim.land.above(building.at, 0.0);
             let spec = building.kind.spec();
-            let mut look = Look::of(building.tribe);
+            let clan = sim.clan(building.tribe);
+            let mut look = Look::of(clan);
             if building.gone {
                 // Its ruin lies there until somebody builds on it. What was never finished leaves
                 // nothing.
@@ -885,6 +898,17 @@ impl Stage {
                 look.lit = building.is_ready() && clear == 1.0;
                 let shape = Shape::Building(building.kind);
                 self.put_model(world, Part::Building(id), shape, place(1.0), look);
+                if building.kind == BuildingKind::Camp {
+                    let dressing = Shape::Dressing(clan);
+                    self.put_model(world, Part::Dressing(id), dressing, place(1.0), look);
+                }
+                if let Some(at) = flies(building.kind) {
+                    // On the ground beside it, however the land falls away there.
+                    let at = building.at + rotated(at, building.yaw);
+                    let place = Mat4::from_rotation_translation(turned, sim.land.above(at, 0.0));
+                    let banner = Shape::Banner(clan);
+                    self.put_model(world, Part::Banner(id), banner, place, look);
+                }
             } else {
                 look.lit = self.library.is_whole();
                 let place = place(0.25 + 0.75 * building.built);
@@ -977,9 +1001,9 @@ impl Look {
         size: 1.0,
     };
 
-    fn of(tribe: TribeId) -> Self {
+    fn of(clan: Clan) -> Self {
         Self {
-            tribe: tribe_color(tribe.0),
+            tribe: clan_color(clan),
             ..Self::WHOLE
         }
     }
@@ -997,8 +1021,22 @@ fn normal(slope: Vec2) -> Vec3 {
     Vec3::new(-slope.x, 1.0, -slope.y).normalize()
 }
 
-fn tribe_color(tribe: u32) -> Vec3 {
-    TRIBES[tribe as usize % TRIBES.len()]
+/// Where a clan's banner stands beside a building of this kind, if one does.
+fn flies(kind: BuildingKind) -> Option<Vec2> {
+    let half = kind.spec().half;
+    match kind {
+        BuildingKind::Camp => Some(Vec2::new(half.x + 1.4, half.z + 1.6)),
+        BuildingKind::Barracks | BuildingKind::Storehouse => {
+            Some(Vec2::new(half.x + 0.8, half.z + 0.6))
+        }
+        _ => None,
+    }
+}
+
+/// `local` of something turned by `yaw`.
+fn rotated(local: Vec2, yaw: f32) -> Vec2 {
+    let (sin, cos) = yaw.sin_cos();
+    Vec2::new(local.x * cos - local.y * sin, local.x * sin + local.y * cos)
 }
 
 /// What a body does, from its task and its way; `strides` it has walked in all.
@@ -1031,7 +1069,7 @@ fn pose(sim: &Sim, person: &Person, strides: f32) -> Pose {
         Task::Build { .. } | Task::Learn { .. } => true,
         Task::Work { building, .. } => {
             let kind = sim.buildings[building.index()].kind;
-            !matches!(kind, BuildingKind::Barracks | BuildingKind::GuardPost)
+            kind != BuildingKind::Barracks && !kind.is_post()
         }
         _ => false,
     };
@@ -1061,7 +1099,7 @@ fn pose(sim: &Sim, person: &Person, strides: f32) -> Pose {
     }
 }
 
-/// A tribe's colour on the panels.
-pub fn banner(tribe: TribeId) -> Vec4 {
-    (tribe_color(tribe.0) * 1.7).min(Vec3::ONE).extend(1.0)
+/// A clan's colour on the panels.
+pub fn banner(clan: Clan) -> Vec4 {
+    (clan_color(clan) * 1.7).min(Vec3::ONE).extend(1.0)
 }

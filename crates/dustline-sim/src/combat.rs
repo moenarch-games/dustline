@@ -9,6 +9,7 @@ use crate::family::ALARM;
 use crate::ids::{Target, TribeId, Unit};
 use crate::land::bearing;
 use crate::people::{Cause, Person, Place, Task};
+use crate::vehicle::VehicleKind;
 use crate::world::{Event, World};
 
 /// What somebody shoots with.
@@ -43,6 +44,15 @@ pub const MOUNTED_GUN: Weapon = Weapon {
     pause: 0.32,
     aim: 0.3,
 };
+/// The gun of a ram.
+pub const RAM_GUN: Weapon = Weapon {
+    range: 32.0,
+    damage: 15.0,
+    pause: 0.45,
+    aim: 0.28,
+};
+/// What a ram's gun does to a building beyond what another would.
+const BREACH: f32 = 2.2;
 /// What a rifle's butt or a tool does to somebody within arm's reach; strength decides.
 pub const BLOW: Weapon = Weapon {
     range: 2.4,
@@ -52,7 +62,10 @@ pub const BLOW: Weapon = Weapon {
 };
 /// A guard post adds to the range and takes from the chance to be hit.
 const POST_RANGE: f32 = 12.0;
+const EYRIE_RANGE: f32 = 16.0;
 const POST_COVER: f32 = 0.35;
+/// How near to a camp of their own people count as at home.
+pub const HOMELAND: f32 = 90.0;
 /// Seconds a badly wounded person bleeds before they die.
 pub const BLEEDING: f32 = 50.0;
 const EYES: f32 = 1.45;
@@ -195,7 +208,7 @@ impl World {
                                 // The camp decides; what guards it comes first.
                                 let rank =
                                     |(gap, b): &(f32, &crate::building::Building)| match b.kind {
-                                        BuildingKind::GuardPost => gap * 0.5,
+                                        kind if kind.is_post() => gap * 0.5,
                                         BuildingKind::Camp => gap * 0.6,
                                         _ => *gap,
                                     };
@@ -209,28 +222,51 @@ impl World {
 
     #[must_use]
     pub fn weapon(&self, person: &Person) -> Weapon {
-        if !person.is_soldier() {
+        if !self.bears_rifle(person) {
             return SCRAP_PISTOL;
         }
-        let post = if self.is_posted(person) {
-            POST_RANGE
-        } else {
-            0.0
+        let post = match self.post_of(person) {
+            Some(BuildingKind::Eyrie) => EYRIE_RANGE,
+            Some(_) => POST_RANGE,
+            None => 0.0,
         };
         Weapon {
-            range: RIFLE.range + post,
+            range: RIFLE.range + self.ways(person.tribe).reach + post,
             ..RIFLE
         }
     }
 
-    /// Whether `person` stands at a guard post.
-    fn is_posted(&self, person: &Person) -> bool {
+    /// Whether `person` has a rifle: a soldier, and a scout of a clan that arms its scouts.
+    #[must_use]
+    pub fn bears_rifle(&self, person: &Person) -> bool {
+        let scouts = self.ways(person.tribe).armed_scouts;
+        person.is_soldier() || scouts && person.is_scout()
+    }
+
+    /// The post `person` stands on.
+    pub(crate) fn post_of(&self, person: &Person) -> Option<BuildingKind> {
         match person.task {
-            Task::Work { building, .. } => {
-                self.buildings[building.index()].kind == BuildingKind::GuardPost
-                    && person.velocity == Vec2::ZERO
+            Task::Work { building, .. } if person.velocity == Vec2::ZERO => {
+                Some(self.buildings[building.index()].kind).filter(|kind| kind.is_post())
             }
-            _ => false,
+            _ => None,
+        }
+    }
+
+    /// Whether `at` is near a camp of `tribe`.
+    #[must_use]
+    pub fn is_at_home(&self, tribe: TribeId, at: Vec2) -> bool {
+        let mut camps = self.bases_of(tribe);
+        camps.any(|base| base.at.distance_squared(at) < HOMELAND * HOMELAND)
+    }
+
+    /// How well `tribe` shoots at the place `at`.
+    fn nerve(&self, tribe: TribeId, at: Vec2) -> f32 {
+        let ways = self.ways(tribe);
+        if self.is_at_home(tribe, at) {
+            ways.aim_at_home
+        } else {
+            ways.aim_abroad
         }
     }
 
@@ -302,11 +338,12 @@ impl World {
             };
             let hand = (0.6 + 0.5 * person.morale) * person.vigour() * sure;
             let chance = (weapon.aim
-                + 0.45 * person.skill * f32::from(u8::from(person.is_soldier())))
+                + 0.45 * person.skill * f32::from(u8::from(self.bears_rifle(person))))
                 * steady
                 * hand;
             let (at, tribe) = (person.spot(), person.tribe);
-            if self.shoot(tribe, at, aim, weapon, chance, false) {
+            let chance = chance * self.nerve(tribe, at);
+            if self.shoot(tribe, at, aim, weapon, chance, None) {
                 let person = &mut self.people[i];
                 person.reload = weapon.pause;
                 person.practise(8.0);
@@ -317,6 +354,9 @@ impl World {
         }
         for i in 0..self.vehicles.len() {
             let vehicle = &self.vehicles[i];
+            let Some(gun) = vehicle.kind.build().gun else {
+                continue;
+            };
             if vehicle.gone || !vehicle.is_manned() {
                 continue;
             }
@@ -329,7 +369,7 @@ impl World {
                 let engages = matches!(vehicle.order, Some(Order::Go { engage: true, .. }));
                 let aim = ordered
                     .filter(|target| self.sighted(tribe, *target).is_some())
-                    .or_else(|| self.pick(tribe, at, MOUNTED_GUN.range, 45.0, engages));
+                    .or_else(|| self.pick(tribe, at, gun.range, 45.0, engages));
                 self.vehicles[i].aim = aim;
             }
             let vehicle = &self.vehicles[i];
@@ -339,12 +379,14 @@ impl World {
             let Some(aim) = vehicle.aim else { continue };
             let gunner = &self.people[vehicle.riders[0].index()];
             let steady = 1.0 - 0.45 * (vehicle.speed.abs() / 13.0).min(1.0);
-            let chance = (MOUNTED_GUN.aim + 0.3 * gunner.skill)
+            let chance = (gun.aim + 0.3 * gunner.skill)
                 * steady
                 * gunner.vigour()
-                * gunner.attributes[Attribute::Steadiness];
-            if self.shoot(tribe, at, aim, MOUNTED_GUN, chance, true) {
-                self.vehicles[i].reload = MOUNTED_GUN.pause;
+                * gunner.attributes[Attribute::Steadiness]
+                * self.nerve(tribe, at);
+            let kind = vehicle.kind;
+            if self.shoot(tribe, at, aim, gun, chance, Some(kind)) {
+                self.vehicles[i].reload = gun.pause;
             }
         }
     }
@@ -383,8 +425,13 @@ impl World {
         aim: Target,
         weapon: Weapon,
         chance: f32,
-        heavy: bool,
+        from: Option<VehicleKind>,
     ) -> bool {
+        let heavy = from.is_some();
+        // Whoever was aimed at may have been taken in since.
+        if self.target_tribe(aim) == Some(tribe) {
+            return false;
+        }
         let Some((distance, to)) = self.aim_point(aim, at) else {
             return false;
         };
@@ -399,7 +446,7 @@ impl World {
                 if foe.velocity != Vec2::ZERO {
                     chance *= 0.8;
                 }
-                if self.is_posted(foe) {
+                if self.post_of(foe).is_some() {
                     chance *= POST_COVER;
                 } else if self.physics.is_blocked(
                     self.land.above(at, EYES),
@@ -419,11 +466,11 @@ impl World {
             let off = |chance: &mut crate::hash::Chance| chance.between(-1.6, 1.6);
             end += Vec3::new(off(&mut self.chance), -0.6, off(&mut self.chance));
         }
-        let from = self.land.above(at, if heavy { 2.1 } else { 1.35 });
+        let muzzle = self.land.above(at, if heavy { 2.1 } else { 1.35 });
         let against = self.target_tribe(aim).unwrap_or(tribe);
         self.flash(against, at);
         self.events.push(Event::Shot {
-            from,
+            from: muzzle,
             to: end,
             hit,
             heavy,
@@ -437,8 +484,14 @@ impl World {
                 Target::Person(id) => self.hurt(Unit::Person(id), damage, tribe),
                 Target::Vehicle(id) => self.hurt(Unit::Vehicle(id), damage * 0.7, tribe),
                 Target::Building(id) => {
+                    let walls = self.ways(against).walls;
+                    let breach = if from == Some(VehicleKind::Ram) {
+                        BREACH
+                    } else {
+                        1.0
+                    };
                     let building = &mut self.buildings[id.index()];
-                    building.health -= damage * 0.55;
+                    building.health -= damage * 0.55 * breach / walls;
                     if building.health <= 0.0 {
                         self.wreck_building(id.index());
                     }
@@ -547,7 +600,7 @@ impl World {
         let tribe = building.tribe;
         self.nav.unblock(&box_);
         self.physics.remove_building(id.0);
-        if matches!(kind, BuildingKind::Camp | BuildingKind::Shelter) && torn {
+        if kind.is_home() && torn {
             self.mourn_home(id, tribe);
         }
         for p in 0..self.people.len() {

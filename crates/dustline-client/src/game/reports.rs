@@ -34,6 +34,8 @@ pub struct Reports {
     /// The camps and the sites that were found.
     camps: Vec<BaseId>,
     sites: Vec<u32>,
+    /// The tribes whose people are known.
+    met: Vec<TribeId>,
     /// Fights between two other tribes.
     clashes: Vec<Clash>,
 }
@@ -163,12 +165,30 @@ impl Reports {
     /// Tells of camps and sites that were not known before.
     fn discover(&mut self, world: &World) {
         let first = self.sites.is_empty() && self.camps.is_empty() && world.seconds() < 3.0;
+        if first {
+            let text = format!("Only we have it. {}", world.clan(US).lore().only);
+            self.say(text, false, None);
+        }
+        for tribe in world.rivals_of(US) {
+            if let Some(clan) = world.view(US).clan(tribe)
+                && !self.met.contains(&tribe)
+            {
+                self.met.push(tribe);
+                if world.setup.fog != FogOfWar::Off {
+                    let text = format!("We met the {}. {}", clan.name(), clan.lore().fights);
+                    self.say(text, true, None);
+                }
+            }
+        }
         for camp in world.view(US).camps() {
             if !self.camps.contains(&camp.base) {
                 self.camps.push(camp.base);
                 if world.setup.fog != FogOfWar::Off {
                     let place = words::beside(world, camp.at);
-                    let text = format!("We found the camp of {} {place}", camp.tribe.name());
+                    let text = format!(
+                        "We found the camp of the {} {place}",
+                        words::people(world, US, camp.tribe)
+                    );
                     self.say(text, true, Some(camp.at));
                 }
             }
@@ -321,7 +341,7 @@ impl Reports {
                 let text = if tribe == US {
                     format!("Our {what} is destroyed")
                 } else {
-                    format!("{} loses a {what}", tribe.name())
+                    format!("The {} lose a {what}", words::people(world, US, tribe))
                 };
                 self.say(text, tribe == US, Some(at));
             }
@@ -338,13 +358,13 @@ impl Reports {
             } => self.shot(world, by, against, Vec2::new(to.x, to.z)),
             Event::Defeated { tribe, by } => {
                 let how = match world.tribes[tribe.index()].defeat {
-                    Some(Defeat::Deserted) => "has nobody left",
-                    Some(Defeat::Childless) => "has no future and gives up",
-                    _ => "is beaten",
+                    Some(Defeat::Deserted) => "have nobody left",
+                    Some(Defeat::Childless) => "have no future and give up",
+                    _ => "are beaten",
                 };
                 let by = by.filter(|by| *by != tribe);
                 let by = by.map_or(String::new(), |by| {
-                    format!(", by the hand of {}", by.name())
+                    format!(", by the hand of the {}", words::people(world, US, by))
                 });
                 let left = world.tribes.iter().filter(|t| t.defeat.is_none()).count();
                 let left = if left > 1 {
@@ -353,7 +373,7 @@ impl Reports {
                     String::new()
                 };
                 let at = world.bases.iter().find(|b| b.tribe == tribe).map(|b| b.at);
-                let text = format!("{} {how}{by}{left}", tribe.name());
+                let text = format!("The {} {how}{by}{left}", words::people(world, US, tribe));
                 self.say(text, tribe == US, at);
             }
             Event::DryAir => {
@@ -386,7 +406,8 @@ impl Reports {
             clash.told = Some(now);
             let (a, b) = between;
             let place = words::whereabouts(world, US, at);
-            let text = format!("{} and {} fight {place}", a.name(), b.name());
+            let [a, b] = [a, b].map(|tribe| words::people(world, US, tribe));
+            let text = format!("The {a} and the {b} fight {place}");
             self.say(text, false, Some(at));
         }
     }
@@ -408,22 +429,20 @@ impl Reports {
         };
         let camp = world
             .bases_of(US)
-            .find_map(|base| Some((armed(base.at, CLOSE)?, "base", base.at)));
+            .find_map(|base| Some((armed(base.at, CLOSE)?, "Base", base.at)));
         let vehicle = || {
             let mut driven = world.vehicles_of(US).filter(|v| v.driver.is_some());
-            driven.find_map(|v| {
-                let what = match v.kind {
-                    dustline_sim::VehicleKind::Truck => "truck",
-                    dustline_sim::VehicleKind::Buggy => "buggy",
-                };
-                Some((armed(v.spot(), 40.0)?, what, v.spot()))
-            })
+            driven.find_map(|v| Some((armed(v.spot(), 40.0)?, v.kind.build().name, v.spot())))
         };
         let Some((tribe, what, at)) = camp.or_else(vehicle) else {
             return false;
         };
         self.alarmed = Some(now);
-        let text = format!("Raiders of {} near the {what}", tribe.name());
+        let text = format!(
+            "Raiders of the {} near the {}",
+            words::people(world, US, tribe),
+            what.to_lowercase()
+        );
         self.say(text, true, Some(at));
         true
     }

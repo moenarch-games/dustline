@@ -5,20 +5,22 @@
 
 use crate::shape::{Dice, Shaper};
 use dustline_sim::land::Scenery;
-use dustline_sim::{BuildingKind, Profession, Resource, VehicleKind};
+use dustline_sim::{BuildingKind, Clan, Profession, Resource, VehicleKind};
 use render_engine::glam::{Mat4, Quat, Vec3};
 use render_engine::mesh::MeshData;
 
 /// The colour of each tribe's cloth and lights.
 /// Far apart in hue and in lightness, so that they differ on sand, on the map and for most who
-/// see colours differently: teal, red, violet, lime and yellow.
-pub const TRIBES: [Vec3; 5] = [
-    Vec3::new(0.02, 0.42, 0.50),
-    Vec3::new(0.62, 0.065, 0.025),
-    Vec3::new(0.26, 0.09, 0.60),
-    Vec3::new(0.30, 0.55, 0.05),
-    Vec3::new(0.80, 0.50, 0.03),
-];
+/// see colours differently: yellow, red, teal, lime and violet.
+pub const fn clan_color(clan: Clan) -> Vec3 {
+    match clan {
+        Clan::Lanternfolk => Vec3::new(0.80, 0.50, 0.03),
+        Clan::Rustmarch => Vec3::new(0.62, 0.065, 0.025),
+        Clan::Saltwalkers => Vec3::new(0.02, 0.42, 0.50),
+        Clan::Thornwell => Vec3::new(0.30, 0.55, 0.05),
+        Clan::Kestrels => Vec3::new(0.26, 0.09, 0.60),
+    }
+}
 
 pub fn good_color(good: Resource) -> Vec3 {
     match good {
@@ -398,13 +400,55 @@ pub fn vehicle(kind: VehicleKind) -> Model {
             m.cube(TRIBE, at(-0.18, 1.78, 0.0), at(0.95, 0.07, 1.20));
             m.light(CYAN * 0.7, at(-1.80, 1.02, 0.0), at(0.05, 0.08, 0.9));
         }
+        VehicleKind::Ram => {
+            for x in [-2.0, 0.0, 2.0] {
+                for z in [-1.25, 1.25] {
+                    m.wheel(at(x, 0.70, z), 0.70, 0.50);
+                }
+            }
+            m.cube(RUST, at(-0.2, 1.45, 0.0), at(5.0, 1.25, 2.2));
+            m.slab(
+                RUST * 1.3,
+                at(2.6, 1.15, 0.0),
+                at(0.5, 1.7, 2.9),
+                Quat::from_rotation_z(0.45),
+            );
+            for z in [-1.0, -0.33, 0.33, 1.0] {
+                m.rod(STEEL, at(2.7, 0.75, z), at(3.6, 0.85, z), 0.09);
+            }
+            m.cube(TRIBE, at(-0.6, 2.13, 0.0), at(2.6, 0.12, 1.8));
+            m.drum(DARK, at(-2.2, 2.0, 0.8), at(-2.2, 3.3, 0.8), (0.16, 0.13));
+        }
+        VehicleKind::Wain => {
+            for x in [-2.6, -1.4, 2.2] {
+                for z in [-1.25, 1.25] {
+                    m.wheel(at(x, 0.72, z), 0.72, 0.34);
+                }
+            }
+            m.cube(PALE * 0.7, at(2.3, 1.75, 0.0), at(1.3, 1.5, 2.1));
+            m.cube(CLOTH, at(-0.9, 1.10, 0.0), at(4.6, 0.20, 2.4));
+            for x in [-2.4, 0.4] {
+                m.rod(PALE, at(x, 1.1, 0.0), at(x, 5.4, 0.0), 0.08);
+                m.slab(
+                    TRIBE,
+                    at(x + 0.35, 3.8, 0.0),
+                    at(0.05, 2.7, 2.6),
+                    Quat::from_rotation_z(-0.18),
+                );
+            }
+        }
     }
     m.done()
 }
 
-/// The buggy's gun, turning on its own around the origin.
-pub fn gun() -> Model {
+/// The gun of a buggy or, larger, of a ram, turning on its own around the origin.
+pub fn gun(kind: VehicleKind) -> Model {
     let mut m = Maker::new(550);
+    if kind == VehicleKind::Ram {
+        m.drum(STEEL, at(0.0, 2.1, 0.0), at(0.0, 2.7, 0.0), (0.75, 0.6));
+        m.rod(DARK, at(0.4, 2.45, 0.0), at(2.7, 2.55, 0.0), 0.13);
+        return m.done();
+    }
     m.drum(STEEL, at(0.0, 1.78, 0.0), at(0.0, 2.02, 0.0), (0.32, 0.26));
     m.cube(DARK * 1.5, at(0.05, 2.14, 0.0), at(0.72, 0.24, 0.34));
     for z in [-0.09, 0.09] {
@@ -685,6 +729,156 @@ pub fn building(kind: BuildingKind) -> Model {
                 m.rod(RUST, at(x, h * 0.62, x), at(x, h, x), 0.07);
             }
             m.light(LAMP * 1.3, at(1.25, h * 0.92, 0.0), at(0.14, 0.24, 0.5));
+        }
+        BuildingKind::LanternHouse => {
+            m.drum(PALE * 0.8, Vec3::ZERO, at(0.0, h * 0.40, 0.0), (2.9, 2.6));
+            m.drum(
+                TRIBE,
+                at(0.0, h * 0.40, 0.0),
+                at(0.0, h * 0.55, 0.0),
+                (3.1, 1.0),
+            );
+            m.drum(
+                PALE,
+                at(0.0, h * 0.5, 0.0),
+                at(0.0, h * 0.78, 0.0),
+                (0.9, 0.8),
+            );
+            m.light(LAMP * 1.6, at(0.0, h * 0.88, 0.0), at(1.3, h * 0.17, 1.3));
+            m.drum(
+                RUST,
+                at(0.0, h * 0.97, 0.0),
+                at(0.0, h * 1.1, 0.0),
+                (1.2, 0.1),
+            );
+        }
+        BuildingKind::DeepWell => {
+            m.drum(PALE * 0.6, Vec3::ZERO, at(0.0, 1.0, 0.0), (2.4, 2.2));
+            for x in [-1.0, 1.0] {
+                m.rod(RUST, at(x * 2.2, 0.0, 0.0), at(0.0, h * 1.2, 0.0), 0.14);
+                m.rod(RUST, at(0.0, 0.0, x * 2.2), at(0.0, h * 1.2, 0.0), 0.14);
+            }
+            m.wheel(at(0.0, h * 0.95, 0.0), 0.8, 0.25);
+            m.cube(TRIBE, at(0.0, h * 1.22, 0.0), at(1.4, 0.1, 1.4));
+            m.light(
+                Vec3::new(0.15, 0.7, 2.0),
+                at(0.0, 1.0, 0.0),
+                at(2.4, 0.08, 2.4),
+            );
+        }
+        BuildingKind::Eyrie => {
+            for (x, z) in [(-1.0, -1.0), (1.0, -1.0), (0.0, 1.2)] {
+                m.rod(
+                    PALE,
+                    at(x * 1.6, 0.0, z * 1.6),
+                    at(x * 0.5, h * 0.8, z * 0.5),
+                    0.11,
+                );
+            }
+            m.drum(
+                CLOTH,
+                at(0.0, h * 0.76, 0.0),
+                at(0.0, h * 0.86, 0.0),
+                (1.0, 1.6),
+            );
+            m.slab(
+                TRIBE,
+                at(0.0, h * 1.02, 0.0),
+                at(3.4, 0.08, 1.6),
+                Quat::from_rotation_z(0.18),
+            );
+            m.rod(STEEL, at(0.0, h * 0.85, 0.0), at(0.0, h * 1.25, 0.0), 0.05);
+        }
+    }
+    m.done()
+}
+
+/// What a clan makes of the camp they all begin with, around and on a [`BuildingKind::Camp`].
+pub fn dressing(clan: Clan) -> Model {
+    let mut m = Maker::new(900 + clan as u32 * 20);
+    let high = BuildingKind::Camp.spec().half.y * 2.0;
+    match clan {
+        Clan::Lanternfolk => {
+            for (x, z) in [(-5.4, -4.6), (5.4, -4.6), (-5.4, 4.6), (5.4, 4.6)] {
+                m.rod(PALE, at(x, 0.0, z), at(x, 4.6, z), 0.09);
+                m.light(LAMP * 1.4, at(x, 4.8, z), Vec3::splat(0.55));
+                m.rod(DARK, at(x, 4.6, z), at(0.0, high + 2.0, 0.0), 0.03);
+            }
+        }
+        Clan::Rustmarch => {
+            for z in [-2.0, 0.0, 2.0] {
+                m.drum(RUST, at(-3.4, 2.0, z), at(-3.4, 7.2, z), (0.42, 0.32));
+            }
+            for i in 0..9_u8 {
+                let x = -4.4 + 1.1 * f32::from(i);
+                m.rod(STEEL, at(x, 0.0, 4.6), at(x, 2.0, 5.6), 0.10);
+            }
+        }
+        Clan::Saltwalkers => {
+            for (x, z) in [(-4.8, 0.0), (4.8, 0.0)] {
+                m.rod(PALE, at(x, 0.0, z), at(x, 7.4, z), 0.10);
+                m.slab(
+                    TRIBE,
+                    at(x * 0.55, 5.6, z),
+                    at(5.4, 0.06, 5.6),
+                    Quat::from_rotation_z(-x.signum() * 0.42),
+                );
+            }
+        }
+        Clan::Thornwell => {
+            for i in 0..18_u8 {
+                let turn = f32::from(i) / 18.0 * std::f32::consts::TAU;
+                if i % 9 > 1 {
+                    let foot = at(turn.cos() * 7.0, 0.7, turn.sin() * 6.4);
+                    m.slab(
+                        Vec3::new(0.09, 0.20, 0.05),
+                        foot,
+                        at(1.1, 1.7, 2.4),
+                        Quat::from_rotation_y(-turn),
+                    );
+                }
+            }
+        }
+        Clan::Kestrels => {
+            m.rod(PALE, at(3.2, 0.0, 3.0), at(3.2, 11.0, 3.0), 0.12);
+            for y in [6.0, 8.0, 10.0] {
+                m.slab(
+                    TRIBE,
+                    at(1.9, y, 3.0),
+                    at(2.6, 0.5, 0.05),
+                    Quat::from_rotation_z(0.2),
+                );
+            }
+        }
+    }
+    m.done()
+}
+
+/// A clan's mark on a pole, to be told by its outline alone.
+pub fn banner(clan: Clan) -> Model {
+    let mut m = Maker::new(1000 + clan as u32 * 20);
+    m.rod(PALE, Vec3::ZERO, at(0.0, 4.6, 0.0), 0.06);
+    let turned = |turn: f32| Quat::from_rotation_z(turn);
+    match clan {
+        // A lamp; a cog on its edge; a sail; a leaf; two wings.
+        Clan::Lanternfolk => {
+            m.light(LAMP, at(0.0, 4.2, 0.0), at(0.5, 0.7, 0.5));
+            m.cube(TRIBE, at(0.0, 3.2, 0.0), at(0.8, 1.2, 0.05));
+        }
+        Clan::Rustmarch => {
+            m.cube(TRIBE, at(0.0, 3.9, 0.0), at(1.3, 1.3, 0.08));
+            m.slab(TRIBE, at(0.0, 3.9, 0.0), at(1.3, 1.3, 0.10), turned(0.785));
+        }
+        Clan::Saltwalkers => {
+            m.slab(TRIBE, at(0.55, 3.4, 0.0), at(0.9, 2.2, 0.05), turned(0.35));
+        }
+        Clan::Thornwell => {
+            m.slab(TRIBE, at(0.0, 3.7, 0.0), at(0.9, 0.9, 0.06), turned(0.785));
+            m.cube(TRIBE, at(0.0, 2.8, 0.0), at(0.35, 1.0, 0.06));
+        }
+        Clan::Kestrels => {
+            m.slab(TRIBE, at(-0.75, 4.2, 0.0), at(1.6, 0.4, 0.05), turned(-0.5));
+            m.slab(TRIBE, at(0.75, 4.2, 0.0), at(1.6, 0.4, 0.05), turned(0.5));
         }
     }
     m.done()

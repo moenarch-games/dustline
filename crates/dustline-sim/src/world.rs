@@ -10,15 +10,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::body::{Attribute, Attributes, Sex};
 use crate::building::{Base, Building, BuildingKind};
+use crate::clan::{Clan, Ways};
 use crate::command::{Command, Order, Refusal, Source};
-use crate::family::{Carrying, GROWN, WANDERERS};
+use crate::family::{Carrying, GROWN};
 use crate::goods::{Resource, Stock};
 use crate::hash::{Chance, Hasher};
 use crate::ids::{BaseId, BuildingId, DepositId, PersonId, Target, TribeId, Unit, VehicleId};
 use crate::land::{Land, SiteKind, bearing, heading};
 use crate::nav::{Mover, Nav};
 use crate::people::{
-    self, CONTENT, Cause, DAY, DESPAIR, Fate, Person, Place, Profession, TRAINED, Task, Terms,
+    self, CONTENT, Cause, DAY, DESPAIR, Fate, Person, Place, Profession, TAUGHT_YOUNG, Task, Terms,
     Training, Way,
 };
 use crate::physics::Physics;
@@ -33,23 +34,12 @@ pub const TICK: f32 = 1.0 / TICKS_PER_SECOND as f32;
 
 /// Ways on foot searched for in one tick.
 const SEARCHES: u32 = 16;
-/// How many people a tribe starts with.
-pub const FOUNDERS: usize = 30;
-/// Couples among them, and how far on the first children are.
-const COUPLES: usize = 6;
-const FIRST: [f32; 2] = [0.2, 0.55];
 /// Beyond this many a tribe takes nobody in and has no more children.
 pub const CROWD: usize = 150;
 /// How far from its camp a base's buildings stand.
 pub const BASE_REACH: f32 = 55.0;
 /// How far people carry goods to a camp on foot.
 pub const CARRY_REACH: f32 = 80.0;
-/// How close to another camp a new one may stand.
-pub const CAMPS_APART: f32 = 80.0;
-/// What a truck takes from a camp's store to found another.
-pub const FOUNDING: Stock = Stock::new(30.0, 30.0, 0.0, 60.0);
-/// What a tribe starts with.
-pub const SUPPLIES: Stock = Stock::new(90.0, 90.0, 30.0, 130.0);
 /// Food grown for each unit of water.
 pub const FOOD_PER_WATER: f32 = 2.5;
 /// Food a farmer without skill grows in a second.
@@ -59,6 +49,13 @@ pub const CONDENSING: f32 = 15.0;
 /// The water in the air over the land for each tribe that starts there. Condensers take it, and
 /// nothing gives it back; below half of it they draw less.
 pub const MOISTURE: f32 = 1300.0;
+/// Water a deep well draws in a day, and what the ground under a tribe holds in all.
+pub const WELL: f32 = 40.0;
+pub const GROUNDWATER: f32 = 1500.0;
+/// Water the sails of a wain draw in a day while the air is still moist.
+pub const DEW: f32 = 9.0;
+/// How much sooner grief heals under a lamp.
+const COMFORT: f32 = 2.5;
 
 const HUNGER: f32 = 1.0 / DAY;
 const THIRST: f32 = 1.2 / DAY;
@@ -95,6 +92,8 @@ impl Site {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Standing {
     pub tribe: TribeId,
+    /// Which people it is, once somebody saw anything of theirs.
+    pub clan: Option<Clan>,
     pub defeat: Option<Defeat>,
     /// `None` while nobody has seen its camp.
     pub count: Option<Count>,
@@ -130,6 +129,8 @@ pub enum Defeat {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Tribe {
     pub id: TribeId,
+    /// Which people it is.
+    pub clan: Clan,
     /// Who leads it, if the simulation does.
     pub mind: Option<Mind>,
     /// What its dead take off everybody's morale; time heals it.
@@ -151,6 +152,8 @@ pub struct Tribe {
     pub born: u32,
     /// People of beaten tribes who were taken in.
     pub taken_in: u32,
+    /// The water still in the ground, for a deep well.
+    pub groundwater: f32,
 }
 
 /// What happened in a tick, for whoever shows it.
@@ -267,15 +270,19 @@ impl World {
             setup,
         };
         let places = world.land.places.clone();
-        for (start, site) in &places.starts {
-            world.add_tribe(*start);
+        let clans = world.setup.clans();
+        for ((start, site), clan) in places.starts.iter().zip(clans) {
+            world.add_tribe(clan, *start);
             world.add_site(*site, SiteKind::Home);
         }
         for (at, kind) in &places.contested {
             world.add_site(*at, *kind);
         }
-        for (i, skill) in world.setup.rivals.clone().into_iter().enumerate() {
-            world.tribes[i + 1].mind = Some(Mind::rival(skill));
+        for base in 0..world.bases.len() {
+            world.raise_first(BaseId(base as u32));
+        }
+        for (i, rival) in world.setup.rivals.clone().into_iter().enumerate() {
+            world.tribes[i + 1].mind = Some(Mind::rival(rival.skill));
         }
         for t in 0..world.tribes.len() {
             world.known.push(Knowledge::at_first(&world));
@@ -285,10 +292,12 @@ impl World {
         world
     }
 
-    fn add_tribe(&mut self, at: Vec2) {
+    fn add_tribe(&mut self, clan: Clan, at: Vec2) {
+        let ways = clan.ways();
         let id = TribeId(self.tribes.len() as u32);
         self.tribes.push(Tribe {
             id,
+            clan,
             mind: None,
             grief: 0.0,
             defeat: None,
@@ -296,23 +305,25 @@ impl World {
             left: 0,
             kills: 0,
             struck_by: None,
-            newcomer: WANDERERS,
+            newcomer: ways.wanderers,
             welcomes_children: true,
             fear: 0.0,
             fading: 0.0,
             born: 0,
             taken_in: 0,
+            groundwater: GROUNDWATER,
         });
-        let base = self.add_base(id, at, SUPPLIES);
-        for i in 0..FOUNDERS {
+        let base = self.add_base(id, at, ways.supplies);
+        let first = self.people.len();
+        for i in 0..ways.founders {
             let around = heading(i as f32 * 2.4) * (8.0 + (i as f32 * 0.35));
             let mut morale = self.chance.between(0.6, 0.8);
             morale = morale.min(CONTENT);
             let person = self.add_person(id, base, at + around, Sex::ALL[i % 2]);
             self.people[person.index()].morale = morale;
-            if i % 2 == 1 && i < 2 * COUPLES {
+            if i % 2 == 1 && i < 2 * ways.couples {
                 self.unite(PersonId(person.0 - 1), person);
-                if let Some(done) = FIRST.get(i / 2) {
+                if let Some(done) = ways.expected.get(i / 2) {
                     self.people[person.index() - 1].carrying = Some(Carrying {
                         done: *done,
                         father: person,
@@ -320,14 +331,39 @@ impl World {
                 }
             }
         }
+        // Whoever is made for it knows a trade already.
+        for trade in ways.skilled {
+            let free = self.people[first..].iter().filter(|p| {
+                p.profession == Profession::Hand
+                    && p.carrying.is_none()
+                    && self.allows(clan, p.sex, *trade)
+            });
+            let suit = |p: &Person| p.attributes.suit(*trade);
+            let best = free.max_by(|a, b| suit(a).total_cmp(&suit(b)).then(b.id.cmp(&a.id)));
+            if let Some(best) = best.map(|p| p.id.index()) {
+                self.people[best].graduate(*trade, ways.trained);
+            }
+        }
         // Behind the camp, seen from the enemy.
         let out = at.normalize_or(Vec2::X);
-        for (i, kind) in [VehicleKind::Truck, VehicleKind::Buggy]
-            .into_iter()
-            .enumerate()
-        {
+        for (i, kind) in ways.vehicles.iter().copied().enumerate() {
             let aside = out.perp() * (i as f32 * 8.0 - 4.0);
             self.add_vehicle(id, base, kind, at + out * 16.0 + aside, bearing(-out));
+        }
+    }
+
+    /// Finishes what stands beside a tribe's first camp when a match begins.
+    fn raise_first(&mut self, home: BaseId) {
+        let Base { tribe, at, .. } = self.bases[home.index()];
+        for kind in self.ways(tribe).buildings.iter().copied() {
+            // Beside the camp: its vehicles stand behind it.
+            let about = at + at.normalize_or(Vec2::X).perp() * 14.0;
+            if let Some(place) = self.find_place(home, kind, about) {
+                let id = self.add_building(tribe, home, kind, place, bearing(place - at));
+                let building = &mut self.buildings[id.index()];
+                building.built = 1.0;
+                building.health = kind.spec().toughness;
+            }
         }
     }
 
@@ -512,6 +548,67 @@ impl World {
 
     // What the rules and their readers ask.
 
+    #[must_use]
+    pub fn clan(&self, tribe: TribeId) -> Clan {
+        self.tribes[tribe.index()].clan
+    }
+
+    /// The rules `tribe` lives by.
+    #[must_use]
+    pub fn ways(&self, tribe: TribeId) -> &'static Ways {
+        self.clan(tribe).ways()
+    }
+
+    /// Whether the customs of `clan` let somebody of this sex learn `trade`.
+    fn allows(&self, clan: Clan, sex: Sex, trade: Profession) -> bool {
+        trade != Profession::Soldier || clan.ways().bear_arms.contains(&sex)
+    }
+
+    /// Whether `person` could learn `to` now, as far as it is up to them and their people.
+    ///
+    /// # Errors
+    ///
+    /// Why not.
+    pub fn may_learn(&self, person: &Person, to: Profession) -> Result<(), Refusal> {
+        let free = person.is_up() && person.training.is_none() && person.task != Task::Leave;
+        if !free || person.profession == to {
+            return Err(Refusal::NobodyFree);
+        }
+        let taught = |b: &Building| b.kind == BuildingKind::LanternHouse && b.is_ready();
+        let young = person.is_helping() && self.buildings_of(person.base).any(taught);
+        if !person.is_grown() && !young {
+            return Err(Refusal::NobodyFree);
+        }
+        if !self.allows(self.clan(person.tribe), person.sex, to) {
+            return Err(Refusal::NotOurWay);
+        }
+        Ok(())
+    }
+
+    /// What `tribe` pays for a vehicle.
+    #[must_use]
+    pub fn price(&self, tribe: TribeId, kind: VehicleKind) -> Stock {
+        let build = kind.build();
+        let scrap = build.scrap * self.ways(tribe).vehicle_scrap;
+        Stock::new(0.0, 0.0, build.fuel, scrap)
+    }
+
+    /// Whether `tribe` could build a `kind`, if it had the scrap and a place.
+    ///
+    /// # Errors
+    ///
+    /// Why not.
+    pub fn may_build(&self, tribe: TribeId, kind: BuildingKind) -> Result<(), Refusal> {
+        if kind.owner().is_some_and(|clan| clan != self.clan(tribe)) {
+            return Err(Refusal::NotOurs);
+        }
+        let stands = |b: &Building| b.tribe == tribe && b.kind == kind && !b.gone;
+        if kind.is_single() && self.buildings.iter().any(stands) {
+            return Err(Refusal::OnlyOne);
+        }
+        Ok(())
+    }
+
     /// Seconds played.
     #[must_use]
     pub fn seconds(&self) -> f32 {
@@ -563,7 +660,7 @@ impl World {
     pub fn capacity(&self, base: BaseId) -> f32 {
         self.buildings_of(base)
             .filter(|b| b.is_ready())
-            .map(|b| b.kind.spec().store)
+            .map(|b| b.kind.spec().store * self.ways(b.tribe).store)
             .sum()
     }
 
@@ -688,6 +785,7 @@ impl World {
                 let alive = other.defeat.is_none();
                 Standing {
                     tribe: id,
+                    clan: view.clan(id),
                     defeat: other.defeat,
                     count: alive.then(|| view.count(id)).flatten(),
                     bases: if id == tribe {
@@ -730,7 +828,11 @@ impl World {
     #[must_use]
     pub fn terms(&self, person: PersonId, to: Profession) -> Terms {
         let person = &self.people[person.index()];
-        people::terms(person.profession, person.skill, to)
+        let terms = people::terms(person.profession, person.skill, to);
+        Terms {
+            seconds: terms.seconds * self.ways(person.tribe).schooling,
+            ..terms
+        }
     }
 
     /// Whether `kind` fits at `at` beside `base`.
@@ -797,10 +899,13 @@ impl World {
         if self.known(tribe, at) == Known::No {
             return Err(Refusal::Unexplored);
         }
+        let Some((_, apart)) = self.ways(tribe).founding else {
+            return Err(Refusal::NotOurWay);
+        };
         let own = self.bases_of(tribe).map(|base| base.at);
         let theirs = self.view(tribe);
         let mut camps = own.chain(theirs.camps().map(|camp| camp.at));
-        if camps.any(|camp| camp.distance(at) < CAMPS_APART) {
+        if camps.any(|camp| camp.distance(at) < apart) {
             return Err(Refusal::TooNear);
         }
         self.check_ground(tribe, BuildingKind::Camp, at)
@@ -846,6 +951,7 @@ impl World {
                 if *kind == BuildingKind::Camp || !yaw.is_finite() {
                     return Err(Refusal::Nonsense);
                 }
+                self.may_build(tribe, *kind)?;
                 self.check_place(*base, *kind, finite(*at)?)?;
                 let stock = &mut self.bases[base.index()].stock;
                 if stock[Resource::Scrap] < kind.spec().scrap {
@@ -862,12 +968,16 @@ impl World {
                     .get(building.index())
                     .filter(|b| b.tribe == tribe && !b.gone && b.kind != BuildingKind::Camp)
                     .ok_or(Refusal::NotYours)?;
-                let (base, scrap) = (found.base, found.kind.spec().scrap / 2.0);
+                let salvage = self.ways(tribe).salvage * found.built.max(0.5);
+                let (base, scrap) = (found.base, found.kind.spec().scrap * salvage);
                 self.wreck_building(building.index());
                 self.store(base, Resource::Scrap, scrap);
                 Ok(())
             }
             Command::Make { workshop, kind } => {
+                if kind.owner().is_some_and(|clan| clan != self.clan(tribe)) {
+                    return Err(Refusal::NotOurs);
+                }
                 let found = self
                     .buildings
                     .get(workshop.index())
@@ -879,8 +989,7 @@ impl World {
                 if found.making.is_some() {
                     return Err(Refusal::Busy);
                 }
-                let build = kind.build();
-                let cost = Stock::new(0.0, 0.0, build.fuel, build.scrap);
+                let cost = self.price(tribe, *kind);
                 let stock = &mut self.bases[found.base.index()].stock;
                 if !stock.covers(&cost) {
                     return Err(Refusal::TooExpensive);
@@ -955,7 +1064,7 @@ impl World {
             }
             Command::Found { vehicle, at } => {
                 let found = self.own_vehicle(tribe, *vehicle)?;
-                if found.kind != VehicleKind::Truck {
+                if !found.kind.hauls() {
                     return Err(Refusal::NotATruck);
                 }
                 self.check_founding(tribe, finite(*at)?)?;
@@ -1058,13 +1167,19 @@ impl World {
         if to == Profession::Hand {
             return Err(Refusal::Nonsense);
         }
-        let units: Vec<Unit> = people.iter().map(|id| Unit::Person(*id)).collect();
+        let mut learners = people.to_vec();
+        learners.sort_unstable();
+        learners.dedup();
         let mut trained = 0;
         let mut poor = false;
-        for unit in self.own_units(tribe, &units)? {
-            let Unit::Person(id) = unit else { continue };
-            let person = &self.people[id.index()];
-            if person.training.is_some() || person.profession == to {
+        let mut barred = false;
+        for id in learners {
+            let person = self.people.get(id.index());
+            let Some(person) = person.filter(|p| p.tribe == tribe) else {
+                continue;
+            };
+            if let Err(why) = self.may_learn(person, to) {
+                barred |= why == Refusal::NotOurWay;
                 continue;
             }
             let terms = self.terms(id, to);
@@ -1084,6 +1199,7 @@ impl World {
             }
             person.training = Some(Training {
                 to,
+                young: !person.is_grown(),
                 seconds: terms.seconds,
                 left: terms.seconds,
             });
@@ -1093,6 +1209,7 @@ impl World {
         }
         match (trained, poor) {
             (0, true) => Err(Refusal::TooExpensive),
+            (0, false) if barred => Err(Refusal::NotOurWay),
             (0, false) => Err(Refusal::NobodyFree),
             _ => Ok(()),
         }
@@ -1376,9 +1493,10 @@ impl World {
         let (id, tribe) = (person.id, person.tribe);
         self.physics.remove(Unit::Person(id));
         self.mourn(i);
+        let weight = self.ways(tribe).grief;
         let tribe = &mut self.tribes[tribe.index()];
         tribe.dead += 1;
-        tribe.grief = (tribe.grief + 0.025).min(0.2);
+        tribe.grief = (tribe.grief + 0.025 * weight).min(0.2 * weight);
         self.events.push(Event::Died(id));
     }
 
@@ -1406,6 +1524,7 @@ impl World {
         for vehicle in self.vehicles.iter().filter(|v| !v.gone) {
             wants.push((Unit::Vehicle(vehicle.id), vehicle.stride(TICK)));
         }
+        let tribes = &self.tribes;
         let (people, vehicles) = (&mut self.people, &mut self.vehicles);
         self.physics.shift(&wants, |unit, feet| match unit {
             Unit::Person(id) => {
@@ -1427,7 +1546,8 @@ impl World {
                 let vehicle = &mut vehicles[id.index()];
                 let got = Vec2::new(feet.x, feet.z) - vehicle.spot();
                 vehicle.at = feet;
-                vehicle.fuel = (vehicle.fuel - got.length() / METRES_PER_FUEL).max(0.0);
+                let burns = tribes[vehicle.tribe.index()].clan.ways().thirst_of_engines;
+                vehicle.fuel = (vehicle.fuel - burns * got.length() / METRES_PER_FUEL).max(0.0);
                 let along = got.dot(heading(vehicle.heading)) / TICK;
                 if vehicle.speed.abs() > 1.0 && along * vehicle.speed.signum() < 0.3 {
                     vehicle.way.stuck += TICK;
@@ -1451,6 +1571,16 @@ impl World {
                 if !self.bases[base.index()].lost && room > 0.0 {
                     self.store(base, Resource::Water, drawn);
                     self.moisture -= drawn;
+                }
+            }
+            let building = &self.buildings[i];
+            if building.is_ready() && building.kind == BuildingKind::DeepWell {
+                let (base, tribe) = (building.base, building.tribe.index());
+                let room = self.capacity(base) - self.bases[base.index()].stock[Resource::Water];
+                if !self.bases[base.index()].lost && room > 0.0 {
+                    let drawn = (WELL * TICK / DAY).min(self.tribes[tribe].groundwater);
+                    self.store(base, Resource::Water, drawn);
+                    self.tribes[tribe].groundwater -= drawn;
                 }
             }
             if let Some((kind, done)) = self.buildings[i].making
@@ -1477,8 +1607,16 @@ impl World {
     /// Wanderers, grief and defeat.
     fn settle_tribes(&mut self) {
         for t in 0..self.tribes.len() {
+            let lamp = |b: &Building| {
+                b.kind == BuildingKind::LanternHouse && b.is_ready() && b.tribe.index() == t
+            };
+            let comfort = if self.tribes[t].grief > 0.0 && self.buildings.iter().any(lamp) {
+                COMFORT
+            } else {
+                1.0
+            };
             let tribe = &mut self.tribes[t];
-            tribe.grief = (tribe.grief - 0.12 * TICK / DAY).max(0.0);
+            tribe.grief = (tribe.grief - comfort * 0.12 * TICK / DAY).max(0.0);
             tribe.fear = (tribe.fear - TICK).max(0.0);
             if tribe.defeat.is_some() {
                 continue;
@@ -1490,7 +1628,7 @@ impl World {
             if let Some(base) = self.welcoming(id) {
                 self.tribes[t].newcomer -= 1.0;
                 if self.tribes[t].newcomer <= 0.0 {
-                    self.tribes[t].newcomer = WANDERERS;
+                    self.tribes[t].newcomer = self.ways(id).wanderers;
                     let at = self.bases[base.index()].at;
                     let from = at + at.normalize_or(Vec2::X) * 34.0;
                     let sex = Sex::ALL[self.chance.below(2)];
@@ -1573,7 +1711,14 @@ impl World {
             h.real(p.rations);
         }
         for tribe in &self.tribes {
-            for value in [tribe.grief, tribe.fear, tribe.fading, tribe.newcomer] {
+            h.word(tribe.clan as u64);
+            for value in [
+                tribe.grief,
+                tribe.fear,
+                tribe.fading,
+                tribe.newcomer,
+                tribe.groundwater,
+            ] {
                 h.real(value);
             }
         }
@@ -1615,11 +1760,15 @@ impl Person {
         self.skill = (self.skill + PRACTICE * share * TICK).min(1.0);
     }
 
-    /// Ends the training.
-    pub(crate) fn graduate(&mut self, to: Profession) {
-        self.training = None;
+    /// Ends the training with `skill`.
+    pub(crate) fn graduate(&mut self, to: Profession, skill: f32) {
+        let young = self.training.take().is_some_and(|t| t.young);
         self.profession = to;
-        self.skill = TRAINED;
+        self.skill = if young {
+            skill.max(TAUGHT_YOUNG)
+        } else {
+            skill
+        };
         self.task = Task::Idle;
     }
 }

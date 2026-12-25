@@ -3,6 +3,8 @@
 use glam::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
+use crate::clan::Clan;
+use crate::combat::{MOUNTED_GUN, RAM_GUN, Weapon};
 use crate::command::{Order, Route};
 use crate::goods::{Resource, Stock};
 use crate::ids::{BaseId, PersonId, Target, TribeId, VehicleId};
@@ -15,6 +17,10 @@ pub enum VehicleKind {
     Truck,
     /// Fast, with a gun that somebody has to man.
     Buggy,
+    /// Only the Rustmarch: slow, armoured, with a gun that breaks walls.
+    Ram,
+    /// Only the Saltwalkers: a truck of a wagon that draws water from the air.
+    Wain,
 }
 
 /// What a kind of vehicle is and does.
@@ -31,11 +37,29 @@ pub struct Build {
     /// Seats beside the driver's.
     pub seats: usize,
     pub cargo: f32,
-    pub armed: bool,
+    /// What whoever mans it shoots with.
+    pub gun: Option<Weapon>,
+    pub purpose: &'static str,
 }
 
 impl VehicleKind {
-    pub const ALL: [Self; 2] = [Self::Truck, Self::Buggy];
+    pub const ALL: [Self; 4] = [Self::Truck, Self::Buggy, Self::Ram, Self::Wain];
+
+    /// The only clan that can make it; `None` if everybody can.
+    #[must_use]
+    pub const fn owner(self) -> Option<Clan> {
+        match self {
+            Self::Ram => Some(Clan::Rustmarch),
+            Self::Wain => Some(Clan::Saltwalkers),
+            _ => None,
+        }
+    }
+
+    /// Whether it is made for goods, and can carry a camp.
+    #[must_use]
+    pub const fn hauls(self) -> bool {
+        matches!(self, Self::Truck | Self::Wain)
+    }
 
     #[must_use]
     pub const fn build(self) -> Build {
@@ -49,7 +73,8 @@ impl VehicleKind {
                 speed: 9.5,
                 seats: 6,
                 cargo: 60.0,
-                armed: false,
+                gun: None,
+                purpose: "Hauls 60 units, carries 6 people and founds bases.",
             },
             Self::Buggy => Build {
                 name: "Buggy",
@@ -60,7 +85,32 @@ impl VehicleKind {
                 speed: 13.0,
                 seats: 1,
                 cargo: 10.0,
-                armed: true,
+                gun: Some(MOUNTED_GUN),
+                purpose: "Fast, with a gun. Needs a driver and a gunner.",
+            },
+            Self::Ram => Build {
+                name: "Ram",
+                scrap: 105.0,
+                fuel: 14.0,
+                labour: 95.0,
+                toughness: 520.0,
+                speed: 8.0,
+                seats: 3,
+                cargo: 10.0,
+                gun: Some(RAM_GUN),
+                purpose: "Armoured, with a gun that breaks walls. Needs a driver and a gunner.",
+            },
+            Self::Wain => Build {
+                name: "Salt wain",
+                scrap: 60.0,
+                fuel: 5.0,
+                labour: 60.0,
+                toughness: 360.0,
+                speed: 8.5,
+                seats: 8,
+                cargo: 90.0,
+                gun: None,
+                purpose: "Hauls 90 units, carries 8, founds bases, and draws water from the air as it goes.",
             },
         }
     }
@@ -167,7 +217,7 @@ impl Vehicle {
     /// Whether its gun has somebody to fire it.
     #[must_use]
     pub fn is_manned(&self) -> bool {
-        self.kind.build().armed && !self.riders.is_empty()
+        self.kind.build().gun.is_some() && !self.riders.is_empty()
     }
 
     /// The good it carries most of.

@@ -4,7 +4,8 @@ use dustline_sim::command::Order;
 use dustline_sim::people::Cause;
 use dustline_sim::vehicle::Leg;
 use dustline_sim::{
-    Person, PersonId, Resource, Sex, Source, Target, Task, TribeId, Unit, Vehicle, World,
+    Person, PersonId, Profession, Resource, Sex, Source, Target, Task, TribeId, Unit, Vehicle,
+    World,
 };
 use render_engine::glam::Vec2;
 
@@ -54,6 +55,30 @@ pub fn site(world: &World, site: u32) -> String {
     }
 }
 
+/// Which people `tribe` is, as far as `us` know.
+pub fn people(world: &World, us: TribeId, tribe: TribeId) -> &'static str {
+    let clan = world.view(us).clan(tribe);
+    clan.map_or("strangers", dustline_sim::Clan::name)
+}
+
+/// What is special about `clan` when somebody learns `trade`.
+pub fn lesson(clan: dustline_sim::Clan, trade: Profession) -> Option<&'static str> {
+    let ways = clan.ways();
+    if trade == Profession::Soldier && ways.bear_arms.len() < Sex::ALL.len() {
+        Some("Only the men of our people bear arms.")
+    } else if trade == Profession::Scout && ways.armed_scouts {
+        Some("Our scouts carry rifles, and train twice as long to be masters.")
+    } else if ways.schooling > 1.0 {
+        Some("Our people train almost twice as long, and begin half masters.")
+    } else if trade == Profession::Farmer && ways.farming > 1.0 {
+        Some("Our farmers grow almost a third more than others.")
+    } else if trade == Profession::Farmer && ways.farming < 1.0 {
+        Some("Our farmers grow a quarter less than others.")
+    } else {
+        None
+    }
+}
+
 /// Where `at` is, by the camp or the site beside it.
 pub fn whereabouts(world: &World, us: TribeId, at: Vec2) -> String {
     let ours = world.bases_of(us).map(|base| (base.at, us));
@@ -61,7 +86,7 @@ pub fn whereabouts(world: &World, us: TribeId, at: Vec2) -> String {
     let camps = ours.chain(theirs);
     let camp = camps.min_by(|a, b| a.0.distance(at).total_cmp(&b.0.distance(at)));
     if let Some((_, tribe)) = camp.filter(|camp| camp.0.distance(at) < 55.0) {
-        return format!("at the camp of {}", tribe.name());
+        return format!("at the camp of the {}", people(world, us, tribe));
     }
     beside(world, at)
 }

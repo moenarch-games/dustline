@@ -287,7 +287,11 @@ impl Game {
         // Fighters first: a rectangle over a mixed crowd means them.
         let fights = |unit: &Unit| match unit {
             Unit::Person(id) => self.play.world.people[id.index()].is_soldier(),
-            Unit::Vehicle(id) => self.play.world.vehicles[id.index()].kind.build().armed,
+            Unit::Vehicle(id) => self.play.world.vehicles[id.index()]
+                .kind
+                .build()
+                .gun
+                .is_some(),
         };
         if units.iter().any(&fights) && !shift {
             units.retain(fights);

@@ -11,7 +11,6 @@ use crate::command::{Command, Order, Source};
 use crate::ids::{BaseId, PersonId, TribeId, Unit};
 use crate::people::{Person, Profession};
 use crate::sight::{HOME, Memory, power};
-use crate::vehicle::VehicleKind;
 use crate::world::{BASE_REACH, World};
 
 /// Seconds raiders wait at the place they were sent to.
@@ -259,7 +258,9 @@ impl Mind {
             0
         };
         let sent = &fresh[..fresh.len().saturating_sub(guards)];
-        let ours: f32 = sent.iter().map(|p| power(p)).sum();
+        let guns = world.vehicles_of(tribe).filter(|v| v.is_manned());
+        let ours = sent.iter().map(|p| power(p)).sum::<f32>()
+            + guns.map(|v| crate::sight::gun(v.kind)).sum::<f32>();
         // The longer it lasts and the drier the land, the more it dares.
         let late = ((now - 900.0) / 300.0).max(0.0) + 3.0 * (1.0 - world.humidity());
         let view = world.view(tribe);
@@ -333,7 +334,7 @@ impl Mind {
         }
         let buggies: Vec<Unit> = world
             .vehicles_of(tribe)
-            .filter(|v| v.kind == VehicleKind::Buggy && v.is_manned())
+            .filter(|v| v.is_manned())
             .map(|v| Unit::Vehicle(v.id))
             .collect();
         if !buggies.is_empty() {
@@ -378,12 +379,14 @@ impl Mind {
             let ours_there = world.vehicles_of(tribe).filter(hauls).count() as f32;
             let trucks = view
                 .vehicles()
-                .filter(|(_, at)| at.distance(site.at) < 60.0);
+                .filter(|(_, at)| at.distance(site.at) < 60.0)
+                // Whose people are known is known by what hurts them.
+                .map(|(of, _)| view.clan(of).map_or(1.0, |clan| clan.ways().raid_hurts));
             let gather = view.unarmed().filter(|at| at.distance(site.at) < 40.0);
             let camp = view
                 .nearest_camp(site.at)
                 .is_some_and(|camp| camp.at.distance(site.at) < BASE_REACH);
-            let mut worth = 3.0 * trucks.count() as f32 + 0.12 * gather.count().min(12) as f32;
+            let mut worth = 3.0 * trucks.sum::<f32>() + 0.12 * gather.count().min(12) as f32;
             if camp {
                 worth += 0.6;
             } else if site.is_contested() {

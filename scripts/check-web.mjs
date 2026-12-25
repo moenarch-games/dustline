@@ -1,7 +1,7 @@
-// Opens the built page (or --url) in headless Chromium and saves pictures of two visits. In the
+// Opens the built page (or --url) in headless Chromium and saves pictures of three visits. In the
 // first it sets a skirmish up, plays, leaves, loads the page again and goes on; a save of an older
 // version is refused. In the second it trains farmers and a scout, sees the scout explore, places a shelter, selects people and sends
-// them somewhere with the mouse.
+// them somewhere with the mouse. In the third it leads another people and builds what only that has.
 //
 //   scripts/build-web.sh && node scripts/check-web.mjs OUT [--url URL] [--renderer webgl2]
 //
@@ -84,7 +84,11 @@ try {
   await press("MoreRivals");
   await until("a third enemy", (s) => s.setup.rivals.length === 3);
   await press("Skill(0, Hard)");
-  await until("a hard one", (s) => s.setup.rivals[0] === "Hard");
+  await until("a hard one", (s) => s.setup.rivals[0].skill === "Hard");
+  await press("Lead(Kestrels)");
+  await until("another people", (s) => s.setup.clan === "Kestrels");
+  await press("Against(1)");
+  await until("a chosen enemy", (s) => s.setup.rivals[1].clan);
   await press("Fog(Mapped)");
   await until("the known land", (s) => s.setup.fog === "Mapped");
   await press("Fog(Unknown)");
@@ -204,6 +208,29 @@ try {
   await picture("scout");
   delete now.buttons;
   console.log(JSON.stringify(now));
+
+  await page.goto(url);
+  await until("the setup screen", (s) => s.menu);
+  await press("Lead(Thornwell)");
+  await until("Thornwell", (s) => s.setup.clan === "Thornwell");
+  await page.waitForTimeout(4000);
+  await picture("tribes");
+  await press("Begin");
+  await until("their match", (s) => s.menu === null && s.help);
+  await press("Help");
+  const first = (await until("their camp", (s) => s.us)).us;
+  same("the people led", first.clan, "Thornwell");
+  await press("Build(DeepWell)");
+  await until("the well at the pointer", (s) => s.placing);
+  for (const at of [[620, 330], [700, 200], [420, 330], [560, 130], [360, 220]]) {
+    await page.mouse.click(...at, { delay: 30 });
+    await page.waitForTimeout(3000);
+    if (!(await state()).placing) break;
+  }
+  await until("the well's site", (s) => s.us.buildings === first.buildings + 1);
+  await press("Speed(4)");
+  await until("the well draws water", (s) => s.us.own === 1, 600);
+  await picture("well");
 } catch (error) {
   problems.push(String(error));
   await picture("failed").catch(() => {});

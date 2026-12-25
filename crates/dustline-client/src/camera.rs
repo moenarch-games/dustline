@@ -35,6 +35,8 @@ pub struct Camera {
     shown: Aim,
     /// How far from the land's middle it goes.
     edge: f32,
+    /// Where in the frame it shows what it looks at, from the middle and in halves of its height.
+    aside: Vec2,
 }
 
 impl Camera {
@@ -52,6 +54,7 @@ impl Camera {
             aim,
             shown: aim,
             edge: size / 2.0 - 8.0,
+            aside: Vec2::ZERO,
         }
     }
 
@@ -110,7 +113,17 @@ impl Camera {
     pub fn eye(&self) -> (Vec3, Vec3) {
         let forward = self.shown.forward();
         let focus = Vec3::new(self.shown.focus.x, self.shown.height, self.shown.focus.y);
-        (focus - forward * self.shown.distance, forward)
+        let right = self.right();
+        let off = self.aside * (FOV_Y / 2.0).tan() * self.shown.distance;
+        let eye = focus - forward * self.shown.distance;
+        (eye - right * off.x + right.cross(forward) * off.y, forward)
+    }
+
+    /// Shows what it looks at in the middle of a part of the frame, or of all of it.
+    pub fn put_aside(&mut self, part: Option<(Vec2, Vec2)>, size: Vec2) {
+        self.aside = part.map_or(Vec2::ZERO, |(at, of)| {
+            (at + of / 2.0 - size / 2.0) / (size.y.max(1.0) / 2.0)
+        });
     }
 
     pub fn right(&self) -> Vec3 {

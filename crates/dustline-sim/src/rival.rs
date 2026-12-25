@@ -1,8 +1,10 @@
 //! Tribes led by the simulation. A [`Mind`] knows of the others what its tribe has seen, reads it
 //! through [`World::view`] alone and answers with the same [`Command`]s as a player; it gets
 //! nothing for free. Its [`Doctrine`] says what kind of leader it is
-//! and how good a one: the levels of difficulty are doctrines.
+//! and how good a one: the levels of difficulty are doctrines. Its [`Bent`] is what it makes of the
+//! clan it leads, on every level alike.
 
+mod bent;
 mod economy;
 mod war;
 
@@ -13,6 +15,7 @@ use crate::ids::TribeId;
 use crate::people::Person;
 use crate::setup::Difficulty;
 use crate::world::World;
+pub use bent::Bent;
 use war::Party;
 
 /// Ticks between two thoughts of the quickest.
@@ -213,6 +216,14 @@ impl Mind {
 
     /// The commands `tribe` gives now. To be asked every [`THINKS_EVERY`] ticks.
     pub fn think(&mut self, world: &World, tribe: TribeId) -> Vec<Command> {
+        let doctrine = self.doctrine;
+        self.doctrine = doctrine.suited(world.clan(tribe));
+        let orders = self.decide(world, tribe);
+        self.doctrine = doctrine;
+        orders
+    }
+
+    fn decide(&mut self, world: &World, tribe: TribeId) -> Vec<Command> {
         let mut orders = Vec::new();
         self.thoughts += 1;
         if !self.thoughts.is_multiple_of(self.doctrine.tempo.max(1)) {
@@ -224,6 +235,7 @@ impl Mind {
             .map(|base| base.id);
         if let Some(home) = home {
             self.train(world, tribe, home, &mut orders);
+            self.teach_the_young(world, home, &mut orders);
             for base in world.bases_of(tribe) {
                 self.build(world, base.id, base.id == home, &mut orders);
             }

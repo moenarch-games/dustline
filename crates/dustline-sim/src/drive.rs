@@ -8,10 +8,10 @@ use crate::goods::Resource;
 use crate::ids::{BaseId, Unit};
 use crate::land::heading;
 use crate::nav::Mover;
-use crate::people::{Place, Task};
+use crate::people::{DAY, Place, Task};
 use crate::sight::Known;
-use crate::vehicle::{Halt, Leg, TANK, TURNING_RADIUS};
-use crate::world::{Event, FOUNDING, TICK, World};
+use crate::vehicle::{Halt, Leg, TANK, TURNING_RADIUS, VehicleKind};
+use crate::world::{DEW, Event, TICK, World};
 
 /// Units loaded and unloaded in a second, and fuel filled up.
 const LOADING: f32 = 5.0;
@@ -35,6 +35,7 @@ impl World {
             .is_some_and(|d| self.people[d.index()].is_up());
         self.vehicles[i].reload = (self.vehicles[i].reload - TICK).max(0.0);
         self.fill_up(i);
+        self.catch_dew(i);
         self.vehicles[i].halt = None;
         let to = if manned {
             self.errand(i)
@@ -69,6 +70,28 @@ impl World {
         for id in crew {
             self.people[id.index()].at = at;
         }
+    }
+
+    /// The sails of a wain draw water: beside a camp of its own into its store, else onto its bed.
+    fn catch_dew(&mut self, i: usize) {
+        let vehicle = &self.vehicles[i];
+        if vehicle.kind != VehicleKind::Wain {
+            return;
+        }
+        let drawn = (DEW * self.humidity() * TICK / DAY).min(self.moisture);
+        let (at, tribe) = (vehicle.spot(), vehicle.tribe);
+        let near =
+            |base: &crate::Base| self.buildings[base.camp.index()].footprint().gap(at) < 24.0;
+        let camp = self.bases_of(tribe).find(|base| near(base));
+        let room = camp.map_or(vehicle.room(), |base| {
+            self.capacity(base.id) - base.stock[Resource::Water]
+        });
+        let drawn = drawn.min(room.max(0.0));
+        match camp.map(|base| base.id) {
+            Some(base) => self.store(base, Resource::Water, drawn),
+            None => self.vehicles[i].cargo[Resource::Water] += drawn,
+        }
+        self.moisture -= drawn;
     }
 
     /// Beside a camp of its own a standing vehicle is refuelled, and mended by a workshop there.
@@ -238,7 +261,11 @@ impl World {
                 .min_by(|a, b| a.at.distance(at).total_cmp(&b.at.distance(at)))
                 .map(|d| d.id)
         };
-        let begun = self.vehicles[i].main_cargo();
+        // A little dew on the bed is no load yet.
+        let vehicle = &self.vehicles[i];
+        let begun = vehicle
+            .main_cargo()
+            .filter(|good| vehicle.cargo[*good] > 6.0);
         let wanted = |good: &Resource| {
             route.good.is_none_or(|only| only == *good) && there(*good, self).is_some()
         };
@@ -320,6 +347,7 @@ impl World {
     fn found(&mut self, i: usize) -> Option<Vec2> {
         let mut founding = self.vehicles[i].founding?;
         let home = self.vehicles[i].base;
+        let (needs, _) = self.ways(self.vehicles[i].tribe).founding?;
         if !founding.loaded {
             if self.bases[home.index()].lost {
                 self.vehicles[i].founding = None;
@@ -329,11 +357,11 @@ impl World {
                 return Some(self.bases[home.index()].at);
             }
             let stock = &mut self.bases[home.index()].stock;
-            if !stock.covers(&FOUNDING) {
+            if !stock.covers(&needs) {
                 self.vehicles[i].halt = Some(Halt::NotEnough);
                 return None;
             }
-            stock.subtract(&FOUNDING);
+            stock.subtract(&needs);
             founding.loaded = true;
             self.vehicles[i].founding = Some(founding);
             self.vehicles[i].way.clear();
@@ -355,7 +383,7 @@ impl World {
                 return None;
             }
             self.vehicles[i].founding = None;
-            let mut stock = FOUNDING;
+            let mut stock = needs;
             stock[Resource::Scrap] = 0.0;
             let base = self.add_base(tribe, founding.at, stock);
             self.vehicles[i].base = base;
@@ -372,9 +400,12 @@ impl World {
     pub(crate) fn unpack(&mut self, i: usize) {
         let founding = self.vehicles[i].founding.take();
         let home = self.vehicles[i].base;
-        if founding.is_some_and(|f| f.loaded) && !self.bases[home.index()].lost {
+        if let Some((needs, _)) = self.ways(self.vehicles[i].tribe).founding
+            && founding.is_some_and(|f| f.loaded)
+            && !self.bases[home.index()].lost
+        {
             for good in Resource::ALL {
-                self.store(home, good, FOUNDING[good]);
+                self.store(home, good, needs[good]);
             }
         }
     }

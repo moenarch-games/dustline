@@ -32,7 +32,7 @@ pub struct Args {
 }
 
 const USAGE: &str = "usage: dustline-client [--seed N] [--land small|medium|large] \
-    [--rivals easy|normal|hard,...] [--fog unknown|mapped|off] [--autoplay] \
+    [--clan TRIBE] [--rivals easy|normal|hard[-TRIBE],...] [--fog unknown|mapped|off] [--autoplay] \
     [--frames TICKS [--until-fight|--until-clash] [--screenshot FILE [--every N]] \
     [--look base|middle|fight|clash|enemy|scout|X,Y] \
     [--distance M] [--turn DEGREES] [--pitch DEGREES] \
@@ -64,7 +64,7 @@ impl Args {
             let number = || value.parse::<u32>().map_err(|_| USAGE.to_owned());
             match name.as_str() {
                 "--frames" => parsed.frames = Some(number()?),
-                "--seed" | "--land" | "--rivals" | "--fog" => {
+                "--seed" | "--land" | "--rivals" | "--fog" | "--clan" => {
                     setup.push((name[2..].to_owned(), value))
                 }
                 "--every" => parsed.every = Some(number()?.max(1)),

@@ -3,6 +3,7 @@
 use glam::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
+use crate::clan::Clan;
 use crate::goods::{Resource, Stock};
 use crate::ids::{BaseId, BuildingId, TribeId};
 use crate::land::turned;
@@ -22,6 +23,12 @@ pub enum BuildingKind {
     Barracks,
     Infirmary,
     GuardPost,
+    /// Only the Lanternfolk: a school under a lamp.
+    LanternHouse,
+    /// Only the Thornwell: water from the ground.
+    DeepWell,
+    /// Only the Kestrels: a guard post for two, taller than any other.
+    Eyrie,
 }
 
 /// What a kind of building is and does.
@@ -44,7 +51,7 @@ pub struct Spec {
 }
 
 impl BuildingKind {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 12] = [
         Self::Camp,
         Self::Shelter,
         Self::Greenhouse,
@@ -54,19 +61,39 @@ impl BuildingKind {
         Self::Barracks,
         Self::Infirmary,
         Self::GuardPost,
+        Self::LanternHouse,
+        Self::DeepWell,
+        Self::Eyrie,
     ];
 
-    /// What can be built beside a camp.
-    pub const BUILDABLE: [Self; 8] = [
-        Self::Shelter,
-        Self::Greenhouse,
-        Self::Condenser,
-        Self::Workshop,
-        Self::Storehouse,
-        Self::Barracks,
-        Self::Infirmary,
-        Self::GuardPost,
-    ];
+    /// The only clan that can build it; `None` if everybody can.
+    #[must_use]
+    pub const fn owner(self) -> Option<Clan> {
+        match self {
+            Self::LanternHouse => Some(Clan::Lanternfolk),
+            Self::DeepWell => Some(Clan::Thornwell),
+            Self::Eyrie => Some(Clan::Kestrels),
+            _ => None,
+        }
+    }
+
+    /// Whether soldiers stand on it, shoot farther and are hard to hit.
+    #[must_use]
+    pub const fn is_post(self) -> bool {
+        matches!(self, Self::GuardPost | Self::Eyrie)
+    }
+
+    /// Whether a tribe has only one of it at a time.
+    #[must_use]
+    pub const fn is_single(self) -> bool {
+        matches!(self, Self::DeepWell)
+    }
+
+    /// Whether children live and are kept safe in it.
+    #[must_use]
+    pub const fn is_home(self) -> bool {
+        matches!(self, Self::Camp | Self::Shelter | Self::LanternHouse)
+    }
 
     #[must_use]
     pub const fn spec(self) -> Spec {
@@ -169,6 +196,36 @@ impl BuildingKind {
                 labour: 28.0,
                 half: Vec3::new(1.3, 2.4, 1.3),
                 places: 1,
+                trade: Some(Profession::Soldier),
+                ..none
+            },
+            Self::LanternHouse => Spec {
+                name: "Lantern house",
+                purpose: "Children from ten on learn a trade in it; its lamp is seen from afar and heals grief",
+                scrap: 38.0,
+                labour: 44.0,
+                half: Vec3::new(3.0, 3.6, 3.0),
+                toughness: 520.0,
+                beds: 4,
+                ..none
+            },
+            Self::DeepWell => Spec {
+                name: "Deep well",
+                purpose: "Draws water from the ground, however dry the air; one for the tribe",
+                scrap: 42.0,
+                labour: 60.0,
+                half: Vec3::new(2.6, 2.2, 2.6),
+                toughness: 700.0,
+                ..none
+            },
+            Self::Eyrie => Spec {
+                name: "Eyrie",
+                purpose: "Two soldiers on it see and shoot farther than anybody and are hard to hit",
+                scrap: 40.0,
+                labour: 46.0,
+                half: Vec3::new(1.7, 4.2, 1.7),
+                toughness: 420.0,
+                places: 2,
                 trade: Some(Profession::Soldier),
                 ..none
             },

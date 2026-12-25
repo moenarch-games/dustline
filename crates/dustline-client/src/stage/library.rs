@@ -6,7 +6,7 @@ use super::kit::{Kit, Layers, Take, point};
 use super::models::{self, LARGER, Model};
 use dustline_sim::family::HELPING;
 use dustline_sim::land::Scenery;
-use dustline_sim::{BuildingKind, Person, Profession, Resource, Sex, VehicleKind};
+use dustline_sim::{BuildingKind, Clan, Person, Profession, Resource, Sex, VehicleKind};
 use render_engine::glam::{Mat4, Quat, Vec3, Vec4};
 use render_engine::material::StandardMaterial;
 use render_engine::world::{MaterialId, MeshId, World};
@@ -154,9 +154,14 @@ pub enum Shape {
     /// Without its wheels and its gun, if the kit has them apart.
     Vehicle(VehicleKind),
     Wheel(VehicleKind, u8),
-    Gun,
+    Gun(VehicleKind),
     Cargo(Resource),
     Building(BuildingKind),
+    /// What a clan makes of its camp, and its mark on a pole.
+    Dressing(Clan),
+    Banner(Clan),
+    /// What somebody of a clan wears, on a figure in this pose.
+    Garb(Clan, Figure, Pose),
     /// What stands of a building while it is being built.
     Frame(BuildingKind),
     Deposit(Resource, Left),
@@ -183,6 +188,9 @@ fn building(kind: BuildingKind) -> &'static str {
         BuildingKind::Barracks => "barracks",
         BuildingKind::Infirmary => "infirmary",
         BuildingKind::GuardPost => "guard-post",
+        BuildingKind::LanternHouse => "lantern-house",
+        BuildingKind::DeepWell => "deep-well",
+        BuildingKind::Eyrie => "eyrie",
     }
 }
 
@@ -190,6 +198,18 @@ fn vehicle(kind: VehicleKind) -> &'static str {
     match kind {
         VehicleKind::Truck => "truck",
         VehicleKind::Buggy => "buggy",
+        VehicleKind::Ram => "ram",
+        VehicleKind::Wain => "wain",
+    }
+}
+
+fn clan(clan: Clan) -> &'static str {
+    match clan {
+        Clan::Lanternfolk => "lanternfolk",
+        Clan::Rustmarch => "rustmarch",
+        Clan::Saltwalkers => "saltwalkers",
+        Clan::Thornwell => "thornwell",
+        Clan::Kestrels => "kestrels",
     }
 }
 
@@ -220,8 +240,18 @@ impl Shape {
         match self {
             Self::Person(figure, _) => figure.piece(),
             Self::Pack(what) => format!("pack.{}", good(what)),
-            Self::Vehicle(kind) | Self::Wheel(kind, _) => format!("vehicle.{}", vehicle(kind)),
-            Self::Gun => "vehicle.buggy".to_owned(),
+            Self::Vehicle(kind) | Self::Wheel(kind, _) | Self::Gun(kind) => {
+                format!("vehicle.{}", vehicle(kind))
+            }
+            Self::Dressing(of) => format!("camp.{}", clan(of)),
+            Self::Banner(of) => format!("banner.{}", clan(of)),
+            Self::Garb(of, figure, _) => {
+                let sex = match figure.sex {
+                    Sex::Woman => "woman",
+                    Sex::Man => "man",
+                };
+                format!("garb.{}.{sex}", clan(of))
+            }
             Self::Cargo(what) => format!("load.{}", good(what)),
             Self::Building(kind) => format!("building.{}", building(kind)),
             Self::Frame(kind) => format!("frame.{}", building(kind)),
@@ -266,7 +296,9 @@ impl Shape {
             }
             Self::Pack(good) => models::load(good),
             Self::Vehicle(kind) => models::vehicle(kind),
-            Self::Gun => models::gun(),
+            Self::Gun(kind) => models::gun(kind),
+            Self::Dressing(clan) => models::dressing(clan),
+            Self::Banner(clan) => models::banner(clan),
             Self::Cargo(good) => models::cargo(good),
             Self::Building(kind) | Self::Frame(kind) => models::building(kind),
             Self::Deposit(good, _) => models::deposit(good),
@@ -275,7 +307,12 @@ impl Shape {
                 let (kind, half) = halves.get(i as usize)?;
                 models::scenery(*kind, *half, i)
             }
-            Self::Wheel(..) | Self::Wreck(_) | Self::Ruin(_) | Self::Scrub(_) | Self::Road => {
+            Self::Wheel(..)
+            | Self::Garb(..)
+            | Self::Wreck(_)
+            | Self::Ruin(_)
+            | Self::Scrub(_)
+            | Self::Road => {
                 return None;
             }
         })
@@ -289,6 +326,8 @@ pub struct Meshes {
     /// To be tinted with a tribe's colour.
     pub tribe: Option<MeshId>,
     pub glow: Option<MeshId>,
+    /// Made in code: the kit does not have it, or there is none.
+    pub plain: bool,
 }
 
 /// The materials of a shape.
@@ -368,6 +407,21 @@ impl Library {
         self.kit.as_ref().map_or(self.plain, |(_, paint)| *paint)
     }
 
+    /// The materials that go with `meshes`.
+    pub fn paint_of(&self, meshes: &Meshes) -> Paint {
+        if meshes.plain {
+            self.plain
+        } else {
+            self.paint()
+        }
+    }
+
+    /// Whether the kit has a piece for `shape`; an older one lacks what is new here.
+    fn has(&self, shape: Shape) -> bool {
+        let kit = self.kit.as_ref();
+        kit.is_some_and(|(kit, _)| kit.has(&shape.piece()))
+    }
+
     /// How much somebody's figure is enlarged. People are drawn larger than life; the ones made in
     /// code already are, and are all of one height, while the kit's have their own.
     pub fn person_size(&self, person: &Person) -> f32 {
@@ -397,7 +451,8 @@ impl Library {
 
     /// The meshes of `shape` as seen from `distance` metres when enlarged by `size`.
     pub fn meshes(&mut self, world: &mut World, shape: Shape, distance: f32, size: f32) -> Meshes {
-        let Some((kit, _)) = &self.kit else {
+        let known = shape.known();
+        let Some((kit, _)) = self.kit.as_ref().filter(|_| self.has(known)) else {
             let halves = &self.halves;
             return *self.made.entry((shape, 0)).or_insert_with(|| {
                 let model = shape.plain(halves);
@@ -405,10 +460,11 @@ impl Library {
                     body: Some(world.add_mesh(&model.body)),
                     tribe: model.tribe.as_ref().map(|mesh| world.add_mesh(mesh)),
                     glow: model.glow.as_ref().map(|mesh| world.add_mesh(mesh)),
+                    plain: true,
                 })
             });
         };
-        let shape = shape.known();
+        let shape = known;
         let piece = shape.piece();
         let level = kit.level(&piece, distance, VIEW, size);
         *self.made.entry((shape, level)).or_insert_with(|| {
@@ -418,6 +474,7 @@ impl Library {
                 body: add(&layers.body),
                 tribe: add(&layers.tribe),
                 glow: add(&layers.glow),
+                plain: false,
             }
         })
     }
@@ -433,10 +490,10 @@ impl Library {
         middles.collect()
     }
 
-    /// What the buggy's gun turns on.
-    pub fn pivot(&self) -> Vec3 {
+    /// What the gun of a `kind` turns on.
+    pub fn pivot(&self, kind: VehicleKind) -> Vec3 {
         let kit = self.kit.as_ref();
-        let pivot = kit.and_then(|(kit, _)| kit.origin("vehicle.buggy", "gun"));
+        let pivot = kit.and_then(|(kit, _)| kit.origin(&Shape::Gun(kind).piece(), "gun"));
         pivot.unwrap_or(Vec3::ZERO)
     }
 
@@ -445,7 +502,7 @@ impl Library {
         let Some((kit, _)) = &self.kit else {
             return Vec::new();
         };
-        if kind == VehicleKind::Truck {
+        if kind.hauls() {
             return Vec::new();
         }
         let seats = kit.about(&Shape::Vehicle(kind).piece())["seats"].as_array();
@@ -511,7 +568,8 @@ fn layers(kit: &Kit, shape: Shape, piece: &str, level: usize) -> Option<Layers> 
             let name = *wheels(kit, piece).get(usize::from(which))?;
             kit.layers(piece, level, Take::Only(name), None)
         }
-        Shape::Gun => kit.layers(piece, level, Take::Only("gun"), None),
+        Shape::Gun(_) => kit.layers(piece, level, Take::Only("gun"), None),
+        Shape::Garb(_, figure, pose) => kit.worn(piece, level, &figure.piece(), pose.moment()),
         _ => kit.layers(piece, level, Take::All, None),
     }
 }

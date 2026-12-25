@@ -94,8 +94,8 @@ impl Profession {
 pub const RETRAINING: f32 = 4.0;
 /// Scrap a second profession costs beside its gear.
 pub const RETRAINING_SCRAP: f32 = 10.0;
-/// The skill somebody leaves training with.
-pub const TRAINED: f32 = 0.25;
+/// The skill of somebody who learned a trade while growing up.
+pub const TAUGHT_YOUNG: f32 = 0.5;
 
 /// What a training costs.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -106,7 +106,8 @@ pub struct Terms {
     pub lost_skill: f32,
 }
 
-/// What it costs to make somebody of `from` with `skill` a `to`.
+/// What it usually costs to make somebody of `from` with `skill` a `to`; a clan may take longer, see
+/// [`crate::World::terms`].
 #[must_use]
 pub fn terms(from: Profession, skill: f32, to: Profession) -> Terms {
     let (seconds, scrap) = to.schooling();
@@ -291,6 +292,8 @@ impl fmt::Display for Grievance {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Training {
     pub to: Profession,
+    /// Begun as a child: they are what they learned on the day they are grown.
+    pub young: bool,
     pub seconds: f32,
     pub left: f32,
 }
