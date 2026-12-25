@@ -160,8 +160,8 @@ const USUAL: Ways = Ways {
 
 const LANTERNFOLK: Ways = Ways {
     skilled: &[Profession::Medic],
-    wanderers: 130.0,
-    grief: 1.8,
+    wanderers: 100.0,
+    grief: 1.6,
     raid_hurts: 1.3,
     ..USUAL
 };
@@ -209,8 +209,8 @@ const THORNWELL: Ways = Ways {
     founding: None,
     bear_arms: &[Sex::Man],
     wait: 0.7,
-    aim_at_home: 1.2,
-    aim_abroad: 0.85,
+    aim_at_home: 1.25,
+    aim_abroad: 0.9,
     stands_firm: 1.35,
     ..USUAL
 };
@@ -222,10 +222,10 @@ const KESTRELS: Ways = Ways {
     skilled: &[Profession::Scout, Profession::Scout],
     building: 0.85,
     schooling: 1.8,
-    trained: 0.5,
+    trained: 0.4,
     wait: 1.4,
     childhood: 1.25,
-    reach: 5.0,
+    reach: 4.0,
     sight: 1.15,
     armed_scouts: true,
     stands_firm: 1.15,

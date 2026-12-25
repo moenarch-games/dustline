@@ -147,7 +147,15 @@ impl Mind {
                 .iter()
                 .filter(|p| may(p.sex, to))
                 .filter(|p| p.sex == Sex::Man || !men_only && p.carrying.is_none())
-                .max_by(|a, b| suit(a).total_cmp(&suit(b)).then(b.id.cmp(&a.id)));
+                // Where only some may bear arms, the others do what else there is to do.
+                .max_by(|a, b| {
+                    let free =
+                        |p: &Person| to != Profession::Soldier && !may(p.sex, Profession::Soldier);
+                    free(a)
+                        .cmp(&free(b))
+                        .then(suit(a).total_cmp(&suit(b)))
+                        .then(b.id.cmp(&a.id))
+                });
             if let Some(best) = best {
                 orders.push(Command::Train {
                     people: vec![best.id],
@@ -322,7 +330,9 @@ impl Mind {
         if let Some(workshop) = workshop {
             let next = if haulers().count() < self.doctrine.trucks.min(1) {
                 Some(VehicleKind::Truck)
-            } else if guns().count() < self.doctrine.buggies {
+            } else if guns().count() < self.doctrine.buggies
+                || self.doctrine.buggies > 0 && !guns().any(|v| v.kind == bent.gun)
+            {
                 Some(bent.gun)
             } else if haulers().count() < self.doctrine.trucks {
                 Some(bent.hauler)

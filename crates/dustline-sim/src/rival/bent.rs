@@ -72,10 +72,9 @@ const SALTWALKERS: Bent = Bent {
 
 /// They sit tight, grow, and march when they are many.
 const THORNWELL: Bent = Bent {
-    soldiers: 1.1,
+    soldiers: 1.35,
     mouths: 7,
-    strike_size: 1.15,
-    advantage: 1.1,
+    strike_size: 0.9,
     posts: 1,
     own_after: BuildingKind::Shelter,
     ..PLAIN

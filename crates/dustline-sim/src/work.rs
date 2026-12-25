@@ -139,7 +139,10 @@ impl World {
             let vehicle = &self.vehicles[vehicle.index()];
             let drives = vehicle.driver == Some(person.id);
             let still = vehicle.speed.abs() < 0.5;
-            let breather = home && still && (served || tired) && !self.in_danger(person, 60.0);
+            // Whoever rides along does not get off when it is about to go somewhere.
+            let leaves = !drives && vehicle.order.is_some();
+            let breather =
+                home && still && !leaves && (served || tired) && !self.in_danger(person, 60.0);
             let done = drives && !vehicle.is_wanted() || !drives && person.order.is_none();
             if still && (done || breather) {
                 return Task::Idle;

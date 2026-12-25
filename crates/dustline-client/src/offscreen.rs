@@ -34,7 +34,7 @@ pub struct Args {
 const USAGE: &str = "usage: dustline-client [--seed N] [--land small|medium|large] \
     [--clan TRIBE] [--rivals easy|normal|hard[-TRIBE],...] [--fog unknown|mapped|off] [--autoplay] \
     [--frames TICKS [--until-fight|--until-clash] [--screenshot FILE [--every N]] \
-    [--look peoples|base|middle|fight|clash|enemy|scout|X,Y] \
+    [--look peoples|own|base|middle|fight|clash|enemy|scout|X,Y] \
     [--distance M] [--turn DEGREES] [--pitch DEGREES] \
     [--open menu|people|choose|help|soldier|soldiers|scout|mother|child|truck|workshop|camp]... [--size WxH]]";
 
@@ -96,6 +96,14 @@ fn place(world: &World, look: &str) -> Option<Vec2> {
         "base" => world.bases_of(US).next().map(|b| b.at),
         "middle" => Some(Vec2::ZERO),
         "scout" => world.folk(US).find(|p| p.is_scout()).map(|p| p.spot()),
+        "own" => {
+            // Where it is used, if it is anywhere.
+            let vehicles = world.vehicles_of(US).filter(|v| v.kind.owner().is_some());
+            let vehicle = vehicles.max_by_key(|v| (v.aim.is_some(), v.riders.len()));
+            let mut buildings = world.buildings.iter();
+            let building = buildings.find(|b| b.tribe == US && !b.gone && b.kind.owner().is_some());
+            vehicle.map(|v| v.spot()).or_else(|| building.map(|b| b.at))
+        }
         "enemy" => world.bases.iter().find(|b| b.tribe != US).map(|b| b.at),
         "fight" | "clash" => {
             let ours_too = look == "fight";

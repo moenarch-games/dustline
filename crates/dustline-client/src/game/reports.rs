@@ -377,7 +377,9 @@ impl Reports {
                 self.say(text, tribe == US, at);
             }
             Event::DryAir => {
-                let text = "The air grows dry: condensers draw less from now on".to_owned();
+                let text =
+                    "The air grows dry: condensers draw less, and fewer dare to have children"
+                        .to_owned();
                 self.say(text, true, None);
             }
             Event::Placed(_) | Event::Delivered(_) => {}

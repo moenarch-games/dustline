@@ -197,26 +197,21 @@ fn an_eyrie_reaches_far_and_a_ram_breaks_walls() {
     let broken = |kind: VehicleKind| {
         let mut world = quiet(Clan::Rustmarch);
         let camp = world.bases[1].camp;
-        let at = world.bases[1].at + Vec2::X * 20.0;
         let gun = world.vehicles_of(US).find(|v| v.kind.build().gun.is_some());
         let gun = gun.unwrap().id;
         let vehicle = &mut world.vehicles[gun.index()];
         vehicle.kind = kind;
-        (vehicle.at.x, vehicle.at.z) = (at.x, at.y);
-        for seat in 0..2 {
-            let id = world.recruit(US, HOME, at + Vec2::X * (3.0 + seat as f32));
-            world.people[id.index()].profession = Profession::Soldier;
-            let people = vec![id];
-            let _ = world.apply(
-                US,
-                &Command::Board {
-                    people,
-                    vehicle: gun,
-                },
-            );
-        }
+        let at = vehicle.spot();
+        // A gunner; their driver comes by itself.
+        let gunner = world.recruit(US, HOME, at + Vec2::X * 3.0);
+        world.people[gunner.index()].profession = Profession::Soldier;
+        let people = vec![gunner];
+        let board = Command::Board {
+            people,
+            vehicle: gun,
+        };
+        world.apply(US, &board).unwrap();
         play(&mut world, 6.0);
-        let before = world.buildings[camp.index()].health;
         let attack = Command::Order {
             units: vec![Unit::Vehicle(gun)],
             order: Order::Attack {
@@ -224,7 +219,13 @@ fn an_eyrie_reaches_far_and_a_ram_breaks_walls() {
             },
         };
         world.apply(US, &attack).unwrap();
-        play(&mut world, 15.0);
+        // It drives there first.
+        let whole = world.buildings[camp.index()].health;
+        while world.buildings[camp.index()].health >= whole && world.seconds() < 200.0 {
+            play(&mut world, 0.5);
+        }
+        let before = world.buildings[camp.index()].health;
+        play(&mut world, 8.0);
         before - world.buildings[camp.index()].health
     };
     let (buggy, ram) = (broken(VehicleKind::Buggy), broken(VehicleKind::Ram));
@@ -239,7 +240,12 @@ fn every_leader_uses_what_only_its_people_have() {
             for doctrine in [Doctrine::DRIFTERS, Doctrine::RAIDERS, Doctrine::WARLORDS] {
                 scope.spawn(move || {
                     let mut world = quiet(clan);
-                    world.tribes[0].mind = Some(Mind::new(doctrine));
+                    // It arms, but wins no match before it has built anything.
+                    world.tribes[0].mind = Some(Mind::new(Doctrine {
+                        raids: None,
+                        strike_size: usize::MAX,
+                        ..doctrine
+                    }));
                     let has = |world: &World| {
                         world.buildings.iter().any(|b| b.kind.owner() == Some(clan))
                             || world.vehicles.iter().any(|v| v.kind.owner() == Some(clan))

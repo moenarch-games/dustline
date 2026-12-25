@@ -1159,7 +1159,9 @@ mod tests {
                 ..shown(&world, &selection, &settings)
             };
             let all = choosing::candidates(&list, trade);
-            let suits: Vec<f32> = all.iter().map(|p| p.attributes.suit(trade)).collect();
+            // Whoever has a trade already comes after those who have none.
+            let hands = all.iter().filter(|p| p.profession == Profession::Hand);
+            let suits: Vec<f32> = hands.map(|p| p.attributes.suit(trade)).collect();
             assert!(suits.is_sorted_by(|a, b| a >= b), "{trade:?}: {suits:?}");
             for sex in Sex::ALL {
                 assert!(all.iter().any(|p| p.sex == sex));

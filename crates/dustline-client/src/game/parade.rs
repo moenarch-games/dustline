@@ -17,7 +17,14 @@ fn level_place(world: &World) -> Vec2 {
         let steep: f32 = spots
             .map(|off| world.land.gradient(at + off, 2.0).length())
             .sum();
+        let bare = world.deposits.iter().all(|d| d.at.distance(at) > 70.0)
+            && world
+                .land
+                .obstacles
+                .iter()
+                .all(|o| (o.at - at).abs().cmpgt(Vec2::new(58.0, 24.0)).any());
         steep
+            + if bare { 0.0 } else { 1e3 }
             + if world.buildings.iter().all(clear) {
                 0.0
             } else {
