@@ -161,7 +161,7 @@ const USUAL: Ways = Ways {
 const LANTERNFOLK: Ways = Ways {
     skilled: &[Profession::Medic],
     wanderers: 100.0,
-    grief: 1.6,
+    grief: 1.4,
     raid_hurts: 1.3,
     ..USUAL
 };
@@ -221,9 +221,9 @@ const KESTRELS: Ways = Ways {
     expected: &[0.4],
     skilled: &[Profession::Scout, Profession::Scout],
     building: 0.85,
-    schooling: 1.8,
+    schooling: 2.0,
     trained: 0.35,
-    wait: 1.4,
+    wait: 1.6,
     childhood: 1.25,
     reach: 3.0,
     sight: 1.15,
