@@ -301,10 +301,10 @@ impl Clan {
                 idea: "They keep a lamp burning, and nobody is left out in the dark.",
                 strength: [
                     "Children learn a trade from ten on and grow up skilled.",
-                    "Wanderers join them twice as often.",
+                    "Wanderers join them more than twice as often.",
                 ],
                 price: [
-                    "Every death weighs almost twice as much on all of them.",
+                    "Every death weighs far more on all of them, and grief drives them away.",
                     "Nothing they have makes a soldier better than others.",
                 ],
                 only: "Lantern house: a school under a lamp that is seen from afar and heals grief",
@@ -356,7 +356,7 @@ impl Clan {
             Self::Kestrels => Lore {
                 idea: "Few, and none of them wasted. They see you long before you see them.",
                 strength: [
-                    "They see and shoot farther, and leave training half masters.",
+                    "They see and shoot farther, and leave training better than others.",
                     "Their scouts carry rifles.",
                 ],
                 price: [

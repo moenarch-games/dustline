@@ -22,6 +22,7 @@ pub struct Bent {
     pub gun: VehicleKind,
     /// What it makes to haul with after the first truck.
     pub hauler: VehicleKind,
+    /// Scouts it has at least.
     pub scouts: usize,
     /// Seconds after which it founds a second camp at the latest.
     pub expands: Option<f32>,
@@ -84,8 +85,8 @@ const THORNWELL: Bent = Bent {
 const KESTRELS: Bent = Bent {
     soldiers: 1.1,
     armed_women: 0.3,
-    strike_size: 0.9,
-    scouts: 1,
+    strike_size: 1.1,
+    scouts: 2,
     own_after: BuildingKind::Barracks,
     ..PLAIN
 };
@@ -133,7 +134,7 @@ impl Doctrine {
                     0
                 },
             buggies: self.buggies.max(if fights { bent.guns } else { 0 }),
-            scouts: self.scouts + bent.scouts,
+            scouts: self.scouts.max(bent.scouts),
             expands: expands.filter(|_| settles && clan.ways().founding.is_some()),
             ..self
         }

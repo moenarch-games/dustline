@@ -7,7 +7,8 @@
 //! * `crowd`: all five at once on the large land, each in every place.
 //!
 //! `… --example tribes -- table FILE…` sums such lines up as Markdown. SCRIPT is `easy`, `normal`
-//! (the default), `hard` or `steady`. `JOBS` is how many matches run at once.
+//! (the default), `hard` or `steady`. `JOBS` is how many matches run at once;
+//! with `CLAN` only those are played whose first side is that clan.
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -406,7 +407,10 @@ fn main() {
     }
     let first = range.first().copied().unwrap_or(1);
     let seeds: Vec<u64> = (first..=range.get(1).copied().unwrap_or(first)).collect();
-    let plans = plans(kind, land, script, &seeds);
+    let mut plans = plans(kind, land, script, &seeds);
+    if let Ok(only) = std::env::var("CLAN") {
+        plans.retain(|plan| plan.setup.clan.name().eq_ignore_ascii_case(&only));
+    }
     let jobs = std::env::var("JOBS")
         .ok()
         .and_then(|jobs| jobs.parse().ok());

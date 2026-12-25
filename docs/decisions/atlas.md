@@ -112,7 +112,7 @@ this milestone and open to correction.
   of the rules is refused with a message, not converted. *Recommendation:* keep one; add named saves
   when somebody misses them.
 - **Q4.i12** What may stop a match that nobody wins? *Interim:* the land itself. Every site runs dry for
-  good, and the air does too: condensers draw on a store the whole land shares, 1300 water for each
+  good, and the air does too: condensers draw on a store the whole land shares, 900 water for each
   tribe, and give less and less once half of it is gone. The drier it gets, the more tribes arm and
   dare. In the scripted matches every one now ends, on the largest land after 45 to 80 minutes; before,
   five tribes on it never settled it in 90. *Recommendation:* keep it instead of a time limit; tune
@@ -199,7 +199,7 @@ this milestone and open to correction.
 - **Q1.m4** What is each of the five? *Interim:* a way of surviving from which both its strength and its
   price follow, never a bonus by itself:
   - *Lanternfolk* keep a lamp burning: nobody is left out. The young learn early and wanderers come
-    twice as often, but every death weighs almost twice as much.
+    more than twice as often, but every death weighs 1.4 times as much.
   - *Rustmarch* trust in engines: cheap, quick, armoured vehicles, but a third more fuel, which nobody can make, poor
     harvests and few children, born at a higher risk.
   - *Saltwalkers* own what they can carry: camps for next to nothing, quick feet, quick building, but walls of
@@ -222,13 +222,13 @@ this milestone and open to correction.
   - *Lanternfolk:* women and men share every trade and every danger. Children from ten on learn in the
     lantern house instead of only lending a hand, and are what they learned on the day they are grown.
   - *Rustmarch:* a mother is spared 18 s instead of 60 after a birth, and childhood is a tenth shorter; births
-    go wrong 1.6 times as often, and couples wait 1.35 times as long.
+    go wrong 1.6 times as often, and couples wait 1.3 times as long.
   - *Saltwalkers:* children are born on the road as safely as at home, and a march never costs a child.
   - *Thornwell:* the well passes from mother to daughter; women hold it, men stand guard. Women cannot
     become soldiers. This is the one place where a trade is closed to a sex, against Q1.m3, and it is told as
     the tribe's price: half of its people cannot fight. Couples wait 0.7 times as long.
   - *Kestrels:* daughters and sons are raised long, by both parents: childhood lasts a quarter longer and
-    couples wait 1.4 times as long, but whoever learns a trade leaves half a master.
+    couples wait 1.5 times as long, but whoever learns a trade starts it better than others.
 
   *Recommendation:* keep them. Each costs something, none closes the game to women or men. Say so if Thornwell's
   should be the other way round, or go.
@@ -246,3 +246,8 @@ this milestone and open to correction.
   second set of signs.
 - **Q7.m4** How even must the five be? *Interim:* BAND *Recommendation:* tune against
   people who play once the owner has; scripts do not use what is special as well as a person can.
+- **Q8.m4** What keeps well matched tribes from outliving each other for ever? *Interim:* the drying air also
+  takes heart: from the moment condensers draw less, couples have fewer children, down to a twentieth, and
+  the news says so. Thornwell's couples trust in their well until the ground is empty too. Before, up to one in ten
+  matches between two led tribes was undecided after 90 minutes; now none is after 120. *Recommendation:* keep it; it is
+  what the settlers of such a land would do, and it is felt only late.
