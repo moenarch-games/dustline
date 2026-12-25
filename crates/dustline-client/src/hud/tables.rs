@@ -688,6 +688,10 @@ impl Hud {
                 Side::Left,
             );
         }
+        if let (Some(text), true) = (in_use(world, building), building.is_ready()) {
+            let place = at + Vec2::new(14.0, 84.0) * s;
+            self.text(&text, place, 14.0, GOLD, Side::Left);
+        }
         let key = Vec2::new(150.0, 38.0) * s;
         let gap = 6.0 * s;
         let mut place = at + Vec2::new(14.0, 84.0) * s;
@@ -1031,4 +1035,31 @@ impl Hud {
         let place = Vec2::new(at.x + panel.x - 24.0 * s, y + key.y / 2.0);
         self.text(&seed, place, 13.0, FADED, Side::Right);
     }
+}
+
+/// What a building that only one people has is doing just now.
+fn in_use(world: &World, building: &Building) -> Option<String> {
+    let tribe = building.tribe;
+    Some(match building.kind {
+        BuildingKind::LanternHouse => {
+            let young = world.residents(building.base).filter(|p| !p.is_grown());
+            let learners = young.filter_map(|p| Some((p, p.training?.to)));
+            let names: Vec<String> = learners
+                .map(|(p, to)| format!("{} ({})", p.name, to.name().to_lowercase()))
+                .collect();
+            match names.len() {
+                0 => "No child of ten or older learns here now".to_owned(),
+                n if n > 3 => format!(
+                    "{n} children learn here: {} and more",
+                    names[..3].join(", ")
+                ),
+                _ => format!("Learning here: {}", names.join(", ")),
+            }
+        }
+        BuildingKind::DeepWell => {
+            let left = world.tribes[tribe.index()].groundwater;
+            format!("{left:.0} water left in the ground")
+        }
+        _ => return None,
+    })
 }

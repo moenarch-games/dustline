@@ -24,7 +24,7 @@ fn level_place(world: &World) -> Vec2 {
         let rocks = world.land.obstacles.iter().filter(within);
         steep
             + sites.count() as f32 * 10.0
-            + rocks.count() as f32 * 0.5
+            + rocks.count() as f32 * 3.0
             + if world.buildings.iter().all(clear) {
                 0.0
             } else {
