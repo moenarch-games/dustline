@@ -21,9 +21,19 @@ A real-time strategy game about a tribe of survivors, for desktop and browser. T
 
 ## Checks
 
-- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, `cargo test --workspace --locked`
-- `scripts/cross-build-hashes.sh` after a change to the simulation
+Before a push, run here:
+
+- `cargo fmt --all -- --check`
+- `cargo clippy` and `cargo test --locked` for what changed: `-p dustline-sim` or `-p dustline-client`, and a test's name where one covers it
+
+CI (`Validate`) runs these on every pull request. Run one here only to reproduce a failure, with `heavy` in front:
+
+- `rust`: `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, `cargo test --workspace --all-features --locked`, and `scripts/cross-build-hashes.sh`, the same match on native and wasm32
+- `wasm`: `cargo check --workspace --lib --target wasm32-unknown-unknown --locked`
+- `page` and `browser`: `scripts/build-web.sh`, then `node scripts/check-web.mjs OUT` (needs Playwright; `--visit skirmish`, `people` or `tribe` for one part): a skirmish is set up, left and gone on with, people are trained and sent about, and Thornwell sinks its deep well, in headless Chromium on the WebGL 2 path. `window.dustline` has the state and the buttons' places as JSON. Its pictures are the run's artifacts `web-check-*`: `gh run download RUN -p 'web-check-*'`. Look at them after a change to the page
+
+Tools for looking at a result, started with `heavy` here:
+
 - `cargo run --release -p dustline-sim --example play -- [PLAYER] [LAND] [SKILL…] SEED…` plays whole matches (`QUIET=1` for a line each): `steady` should win against `easy` and `normal`, `learning` lose to `hard`, `idle` lose. Run it after changing numbers, with a dozen seeds: single matches turn on little. `FOG=off` and `FOG=mapped` play with less fog.
 - After changing what a people is or how it is led, measure who beats whom: push a branch `balance/…` or start the *Balance* workflow, and read the table in its summary. The band is in Q7.m4 of the Atlas.
 - After a change to what is seen, look at it: `dustline-client --frames … --screenshot` (README) draws with a software Vulkan driver too (`WGPU_FORCE_FALLBACK_ADAPTER=1`).
-- After a change to the page or the input, `scripts/build-web.sh && node scripts/check-web.mjs OUT` (needs Playwright). `window.dustline` has the state and the buttons' places as JSON.
