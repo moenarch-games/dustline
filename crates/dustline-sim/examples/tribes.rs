@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 /// Matches that last longer count as undecided.
 const LONGEST: f32 = 5400.0;
 /// The minutes at which people are counted.
-const COUNTED: [u32; 6] = [0, 5, 10, 15, 20, 30];
+const COUNTED: [u32; 8] = [0, 5, 10, 15, 20, 30, 45, 60];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Side {
@@ -132,6 +132,9 @@ fn play(plan: &Plan) -> Played {
                     side.made += 1;
                     side.own_made += u32::from(vehicle.kind.owner().is_some());
                 }
+                Event::Joined(id) => {
+                    sides[world.people[id.index()].tribe.index()].joined += 1;
+                }
                 Event::Defeated { tribe, .. } => {
                     let how = world.tribes[tribe.index()].defeat;
                     let how = how.map_or(String::new(), |how| format!("{how:?}"));
@@ -144,7 +147,7 @@ fn play(plan: &Plan) -> Played {
     for (side, tribe) in sides.iter_mut().zip(&world.tribes) {
         side.won = world.winner == Some(tribe.id);
         side.camps = world.bases.iter().filter(|b| b.tribe == tribe.id).count() as u32;
-        (side.born, side.joined) = (tribe.born, tribe.taken_in);
+        side.born = tribe.born;
         (side.dead, side.left, side.kills) = (tribe.dead, tribe.left, tribe.kills);
     }
     Played {
@@ -314,7 +317,7 @@ fn tables(files: &[String]) {
             lengths[lengths.len() - 1],
         );
         println!(
-            "| each match, on average | minutes | people at 0/5/10/15/20/30 | born | joined | dead | left | kills | buildings (own) | vehicles (own) | camps | minutes without water/food/fuel/scrap | how it lost |"
+            "| each match, on average | minutes | people at 0/5/10/15/20/30/45/60 | born | wanderers | dead | left | kills | buildings (own) | vehicles (own) | camps | minutes without water/food/fuel/scrap | how it lost |"
         );
         println!("|---|{}", "---|".repeat(12));
         for clan in Clan::ALL {

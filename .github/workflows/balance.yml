@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: 12
+      max-parallel: 6
       matrix:
         part: ${{ fromJSON(inputs.parts || '[0,1,2]') }}
         plays: ${{ fromJSON(inputs.plays || '["pairs small normal","pairs medium normal","levels small"]') }}

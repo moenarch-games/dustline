@@ -221,7 +221,7 @@ impl World {
         if draws && self.buildings.iter().any(well) {
             1.0
         } else {
-            self.humidity().max(0.08)
+            (self.humidity() * self.humidity()).max(0.05)
         }
     }
 
