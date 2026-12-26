@@ -347,11 +347,7 @@ fn a_glimpse_does_not_undo_a_count() {
     send(&mut world, PersonId(1), home);
     let awake = |p: &&dustline_sim::Person| p.is_up() && p.is_grown() && p.id != PersonId(1);
     let other = world.folk(US).find(awake).unwrap().id;
-    send(
-        &mut world,
-        other,
-        camp + (home - camp).normalize() * 38.0,
-    );
+    send(&mut world, other, camp + (home - camp).normalize() * 38.0);
     play(&mut world, 110.0);
     let since = *world.knowledge(US).report(BaseId(1)).unwrap();
     assert!(since.soldiers >= counted.soldiers, "{since:?}");

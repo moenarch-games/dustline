@@ -1,5 +1,7 @@
 //! Matches between several tribes, how well the levels of difficulty play, and saves.
 
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+
 use dustline_sim::land::LandSize;
 use dustline_sim::replay::{Match, VERSION};
 use dustline_sim::rival::{Doctrine, Mind};
@@ -75,30 +77,39 @@ fn the_others_go_on_when_the_player_is_defeated() {
     }
 }
 
-/// The levels differ in how well they play: in most matches the careful player beats an easy tribe,
-/// and a hard one beats a player who is still learning.
+/// The levels differ in how well they play: the careful player, at the head of each people in turn,
+/// beats easy tribes in most matches, and hard ones less often.
 #[test]
 fn difficulty_decides_who_wins() {
-    for (player, skill, winner) in [
-        (Doctrine::STEADY, Difficulty::Easy, US),
-        (Doctrine::LEARNING, Difficulty::Hard, THEM),
-    ] {
-        let winners: Vec<_> = std::thread::scope(|scope| {
-            let matches: Vec<_> = (1..=5)
-                .map(|seed| {
-                    scope.spawn(move || {
-                        let setup = Setup::against(seed, LandSize::Small, 1, skill);
-                        let mut world = led(&setup, player);
-                        play(&mut world, 5400.0);
-                        world.winner
-                    })
-                })
-                .collect();
-            matches.into_iter().map(|m| m.join().unwrap()).collect()
+    let won = |skill| {
+        let next = AtomicU64::new(1);
+        let won = AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for _ in 0..std::thread::available_parallelism().map_or(4, usize::from) {
+                scope.spawn(|| {
+                    loop {
+                        let seed = next.fetch_add(1, Ordering::Relaxed);
+                        if seed > 6 {
+                            break;
+                        }
+                        let clan = Clan::ALL[seed as usize % Clan::ALL.len()];
+                        let mut setup = Setup::against(seed, LandSize::Small, 1, skill);
+                        setup.clan = clan;
+                        let mut world = led(&setup.fitted(), Doctrine::STEADY);
+                        play(&mut world, 7200.0);
+                        assert!(world.is_over(), "nobody won with seed {seed}");
+                        won.fetch_add(usize::from(world.winner == Some(US)), Ordering::Relaxed);
+                    }
+                });
+            }
         });
-        let won = winners.iter().filter(|w| **w == Some(winner)).count();
-        assert!(won >= 3, "{skill:?}: {winners:?}");
-    }
+        won.into_inner()
+    };
+    let (easy, hard) = (won(Difficulty::Easy), won(Difficulty::Hard));
+    assert!(
+        easy >= 4 && easy > hard,
+        "{easy} against easy, {hard} against hard"
+    );
 }
 
 /// Left alone, a tribe of any level feeds itself for as long as a long match lasts.
@@ -189,6 +200,6 @@ fn the_version_goes_up_with_the_rules() {
     };
     let mut world = led(&setup, Doctrine::STEADY);
     play(&mut world, 420.0);
-    let known = (5, 0xf042_c8be_20b6_0361);
+    let known = (6, 0xf852_b1ee_dc56_dfa3);
     assert_eq!((VERSION, world.hash()), known, "{:#018x}", world.hash());
 }

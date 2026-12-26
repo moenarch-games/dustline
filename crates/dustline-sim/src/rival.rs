@@ -97,15 +97,16 @@ impl Doctrine {
     };
 
     /// Arms early and spends nothing on guns on wheels but what its people are made for. It meets an
-    /// attack with everybody together, holds the sites it hauls from, raids late, and once it goes for
-    /// a camp, the nearest, it sees that through: who turns back is shot on the way.
+    /// attack with everybody together, holds the sites it hauls from, raids late, and waits
+    /// until it is twice as strong as a camp, for people at home beat as many who come. Then it sees
+    /// that through: who turns back is shot on the way.
     pub const WARLORDS: Self = Self {
         soldiers: 0.5,
         armed_women: 0.3,
         raids: Some((700.0, 400.0)),
         raid_size: 4,
-        strike_size: 20,
-        advantage: 1.25,
+        strike_size: 26,
+        advantage: 2.0,
         guard: 0.25,
         posts: 2,
         trucks: 1,

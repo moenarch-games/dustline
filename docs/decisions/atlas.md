@@ -84,8 +84,9 @@ this milestone and open to correction.
 - **Q8** How do the other tribes behave, and what makes one difficult? *Interim:* every enemy tribe
   has its own difficulty, and none gets anything for free: the levels are doctrines (`rival.rs`) that
   differ in how quickly they decide, how many they arm, whether they look at the odds, whether they
-  guard their haulers and how early they strike. *Easy* loses to a careful player, *hard* beats one
-  who is still learning and is an even match for a careful one. They go for whoever holds what they
+  guard their haulers and how early they strike. In scripted matches of all five peoples (small land, 60 each) a careful
+  leader beats *easy* in 67 %, *normal* in 63 % and *hard* in 45 %; one who is still learning in 82, 68 and
+  40 %. *Hard* waits until it is twice as strong as a camp, since people at home beat as many who come. They go for whoever holds what they
   need, the player or not. *Recommendation:* keep three levels and tune them once the owner has
   played against each, not before.
 - **Q9** Does the player see the whole map? *Interim:* no. A tribe sees what its people, vehicles and
@@ -114,8 +115,8 @@ this milestone and open to correction.
 - **Q4.i12** What may stop a match that nobody wins? *Interim:* the land itself. Every site runs dry for
   good, and the air does too: condensers draw on a store the whole land shares, 900 water for each
   tribe, and give less and less once half of it is gone. The drier it gets, the more tribes arm and
-  dare. In the scripted matches every one now ends, on the largest land after 45 to 80 minutes; before,
-  five tribes on it never settled it in 90. *Recommendation:* keep it instead of a time limit; tune
+  dare. In the scripted matches every one now ends, two tribes on the largest land after 66 minutes in the
+  middle and 102 at most, five after 76 and 106; before, five never settled it in 90. *Recommendation:* keep it instead of a time limit; tune
   the store of water once the owner has felt how long a match should last.
 - **Q1.m3** Which attributes do people have, and how do men and women differ in them? *Interim:* the
   table below; 100 is usual. Everybody is drawn around the average of their sex, so the sexes overlap
@@ -198,8 +199,8 @@ this milestone and open to correction.
   look at the review pictures of the kit and say whether that is the look; the parts are exchangeable.
 - **Q1.m4** What is each of the five? *Interim:* a way of surviving from which both its strength and its
   price follow, never a bonus by itself:
-  - *Lanternfolk* keep a lamp burning: nobody is left out. The young learn early and wanderers come
-    more than twice as often, but every death weighs 1.4 times as much.
+  - *Lanternfolk* keep a lamp burning: nobody is left out. The young learn early, wanderers come
+    twice as often and they share water, but every death weighs 1.4 times as much.
   - *Rustmarch* trust in engines: cheap, quick, armoured vehicles, but a third more fuel, which nobody can make, poor
     harvests and few children, born at a higher risk.
   - *Saltwalkers* own what they can carry: camps for next to nothing, quick feet, quick building, but walls of
@@ -244,7 +245,30 @@ this milestone and open to correction.
 - **Q6.m4** Who leads which tribe in a match? *Interim:* the player picks any of the five; each enemy is one the player names, or
   drawn by the seed. No tribe is in a match twice. *Recommendation:* keep it. Two of one people would need a
   second set of signs.
-- **Q7.m4** How even must the five be? *Interim:* BAND *Recommendation:* tune against
+- **Q7.m4** How even must the five be? *Interim:* over all lands each people wins between 40 and 60 of a
+  hundred matches when an ordinary leader leads both sides, and no pairing is decided in the setup (none beyond
+  90 to 10). The land may favour some: many neighbours close by suit the Rustmarch, wide land the Kestrels. Measured on
+  2026-12-26, 240 matches on each land (12 seeds, each pairing from both places), won in %:
+
+  | | Small | Medium | Large | all |
+  | --- | ---: | ---: | ---: | ---: |
+  | Lanternfolk | 54 | 35 | 47 | 45 |
+  | Rustmarch | 60 | 55 | 32 | 49 |
+  | Saltwalkers | 35 | 49 | 52 | 45 |
+  | Thornwell | 55 | 59 | 57 | 57 |
+  | Kestrels | 45 | 51 | 61 | 52 |
+
+  | won in % against | Lanternfolk | Rustmarch | Saltwalkers | Thornwell | Kestrels |
+  | --- | ---: | ---: | ---: | ---: | ---: |
+  | Lanternfolk |  | 39 | 53 | 46 | 44 |
+  | Rustmarch | 61 |  | 50 | 43 | 43 |
+  | Saltwalkers | 47 | 50 |  | 36 | 49 |
+  | Thornwell | 54 | 57 | 64 |  | 54 |
+  | Kestrels | 56 | 57 | 51 | 46 |  |
+
+  All lands together are within the band. On single lands four of fifteen are not: the Lanternfolk on medium land, the
+  Rustmarch and, by one, the Kestrels on large, the Saltwalkers on small. Each figure is of 96 matches and may be off by five either
+  way. *Recommendation:* keep the band over all lands and let the land favour some. Tune against
   people who play once the owner has; scripts do not use what is special as well as a person can.
 - **Q8.m4** What keeps well matched tribes from outliving each other for ever? *Interim:* the drying air also
   takes heart: from the moment condensers draw less, couples have fewer children, down to a twentieth, and
