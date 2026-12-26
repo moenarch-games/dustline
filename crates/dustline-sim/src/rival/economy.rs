@@ -2,7 +2,7 @@
 
 use glam::Vec2;
 
-use super::{DESPERATE, Doctrine, Mind, is_frail, is_fresh};
+use super::{Bent, DESPERATE, Doctrine, Mind, is_frail, is_fresh};
 use crate::body::Sex;
 use crate::building::{Base, BuildingKind};
 use crate::command::{Command, Order, Route, Source};
@@ -30,7 +30,7 @@ impl Mind {
     /// Whether the tribe lost its last truck: nothing else is bought until there is a new one,
     /// for without one it lives on what lies around the camp.
     fn is_stranded(&self, world: &World, tribe: TribeId) -> bool {
-        let is_truck = |v: &crate::vehicle::Vehicle| v.kind == VehicleKind::Truck;
+        let is_truck = |v: &crate::vehicle::Vehicle| v.kind.hauls();
         self.doctrine.trucks > 0
             && !world.vehicles_of(tribe).any(is_truck)
             && world
@@ -51,10 +51,16 @@ impl Mind {
         let count = |trade: Profession| {
             world
                 .folk(tribe)
+                .filter(|p| p.is_grown())
                 .filter(|p| p.training.map_or(p.profession, |t| t.to) == trade)
                 .count()
         };
-        let learning = world.folk(tribe).filter(|p| p.training.is_some()).count();
+        let learning = world
+            .folk(tribe)
+            .filter(|p| p.is_grown() && p.training.is_some())
+            .count();
+        let ways = world.ways(tribe);
+        let may = |sex: Sex, to| to != Profession::Soldier || ways.bear_arms.contains(&sex);
         let hands: Vec<&Person> = world
             .residents(home)
             .filter(|p| p.is_up() && p.is_grown() && p.profession == Profession::Hand)
@@ -139,11 +145,45 @@ impl Mind {
             let suit = |p: &Person| p.attributes.suit(to);
             let best = hands
                 .iter()
+                .filter(|p| may(p.sex, to))
                 .filter(|p| p.sex == Sex::Man || !men_only && p.carrying.is_none())
-                .max_by(|a, b| suit(a).total_cmp(&suit(b)).then(b.id.cmp(&a.id)));
+                // Where only some may bear arms, the others do what else there is to do.
+                .max_by(|a, b| {
+                    let free =
+                        |p: &Person| to != Profession::Soldier && !may(p.sex, Profession::Soldier);
+                    free(a)
+                        .cmp(&free(b))
+                        .then(suit(a).total_cmp(&suit(b)))
+                        .then(b.id.cmp(&a.id))
+                });
             if let Some(best) = best {
                 orders.push(Command::Train {
                     people: vec![best.id],
+                    to,
+                });
+                return;
+            }
+        }
+    }
+
+    /// Has children who already lend a hand learn a trade where somebody teaches them: half of them
+    /// to fight, the others what they are best at.
+    pub(super) fn teach_the_young(&self, world: &World, home: BaseId, orders: &mut Vec<Command>) {
+        for child in world.residents(home).filter(|p| p.is_helping()) {
+            let fights = self.doctrine.soldiers > 0.0 && child.id.0.is_multiple_of(2);
+            let trades = [Profession::Mechanic, Profession::Farmer, Profession::Medic];
+            let suit = |trade: &Profession| child.attributes.suit(*trade);
+            let best = trades
+                .into_iter()
+                .max_by(|a, b| suit(a).total_cmp(&suit(b)));
+            let to = if fights {
+                Profession::Soldier
+            } else {
+                best.unwrap_or(Profession::Farmer)
+            };
+            if world.may_learn(child, to).is_ok() {
+                orders.push(Command::Train {
+                    people: vec![child.id],
                     to,
                 });
                 return;
@@ -176,8 +216,13 @@ impl Mind {
             .filter(|d| d.good == Resource::Water && d.at.distance(base.at) < CARRY_REACH)
             .map(|d| world.view(base.tribe).left_of(d.id))
             .sum();
+        let deep = count(BuildingKind::DeepWell) > 0
+            && world.tribes[base.tribe.index()].groundwater > 100.0;
         let condensers = if well < 130.0 {
-            people.div_ceil(13) + 1
+            // A deep well does the work of two.
+            (people.div_ceil(13) + 1)
+                .saturating_sub(if deep { 2 } else { 0 })
+                .max(1)
         } else {
             1
         };
@@ -203,12 +248,34 @@ impl Mind {
             (B::Shelter, usize::from(beds < people + coming)),
             (B::GuardPost, 1),
         ];
-        let goals = if main { &goals[..] } else { &modest[..] };
+        // What only they build comes as soon as it is any use.
+        let mut goals = if main {
+            goals.to_vec()
+        } else {
+            modest.to_vec()
+        };
+        let clan = world.clan(base.tribe);
+        if let (true, Some(own)) = (main, clan.own_building()) {
+            let after = Bent::of(clan).own_after;
+            let place = goals.iter().position(|(kind, _)| *kind == after);
+            goals.insert(place.map_or(goals.len(), |i| i + 1), (own, 1));
+        }
+        // A vehicle only they make comes before what is not needed yet.
+        if let (true, Some(own)) = (main && self.doctrine.buggies > 0, clan.own_vehicle()) {
+            let after = Bent::of(clan).own_after;
+            let has = world.vehicles_of(base.tribe).any(|v| v.kind == own);
+            if !has && own.build().gun.is_some() && count(B::Workshop) > 0 {
+                let place = goals.iter().position(|(kind, _)| *kind == after);
+                goals.truncate(place.map_or(goals.len(), |i| i + 1));
+            }
+        }
         let Some((kind, _)) = goals.iter().find(|(kind, goal)| count(*kind) < *goal) else {
             return;
         };
         let kind = *kind;
-        if self.is_stranded(world, base.tribe) && !matches!(kind, B::Greenhouse | B::Condenser) {
+        if self.is_stranded(world, base.tribe)
+            && !matches!(kind, B::Greenhouse | B::Condenser | B::DeepWell)
+        {
             return;
         }
         // Something is always kept back for rifles.
@@ -220,6 +287,7 @@ impl Mind {
         let foe = foe.map_or(Vec2::ZERO, |camp| camp.at);
         let ahead = (foe - base.at).normalize_or(Vec2::X);
         let about = match kind {
+            B::Eyrie => base.at + ahead * 16.0,
             B::GuardPost => {
                 // Beside each other, the later ones farther out.
                 let before = count(kind);
@@ -246,22 +314,30 @@ impl Mind {
         orders: &mut Vec<Command>,
     ) {
         let base = &world.bases[home.index()];
-        let of = |kind| world.vehicles_of(tribe).filter(move |v| v.kind == kind);
+        let haulers = || world.vehicles_of(tribe).filter(|v| v.kind.hauls());
+        let guns = || {
+            world
+                .vehicles_of(tribe)
+                .filter(|v| v.kind.build().gun.is_some())
+        };
+        let bent = Bent::of(world.clan(tribe));
         let workshop = world
             .buildings_of(home)
             .find(|b| b.kind == BuildingKind::Workshop && b.is_ready() && b.making.is_none());
         if let Some(workshop) = workshop {
-            let next = if of(VehicleKind::Truck).count() < self.doctrine.trucks.min(1) {
+            let next = if haulers().count() < self.doctrine.trucks.min(1) {
                 Some(VehicleKind::Truck)
-            } else if of(VehicleKind::Buggy).count() < self.doctrine.buggies {
-                Some(VehicleKind::Buggy)
-            } else if of(VehicleKind::Truck).count() < self.doctrine.trucks {
-                Some(VehicleKind::Truck)
+            } else if guns().count() < self.doctrine.buggies
+                || self.doctrine.buggies > 0 && !guns().any(|v| v.kind == bent.gun)
+            {
+                Some(bent.gun)
+            } else if haulers().count() < self.doctrine.trucks {
+                Some(bent.hauler)
             } else {
                 None
             };
             if let Some(kind) = next
-                && base.stock[Resource::Scrap] > kind.build().scrap + 15.0
+                && base.stock[Resource::Scrap] > world.price(tribe, kind)[Resource::Scrap] + 15.0
             {
                 orders.push(Command::Make {
                     workshop: workshop.id,
@@ -272,7 +348,7 @@ impl Mind {
         // Trucks haul once the walls of the base stand.
         let mut hauler: Option<VehicleId> = None;
         let mut hauled = Vec::new();
-        for truck in of(VehicleKind::Truck) {
+        for truck in haulers() {
             if let Some((route, leg)) = truck.route {
                 // Whoever looks ahead does not send an empty truck into a fight.
                 if self.doctrine.weighs
@@ -306,7 +382,7 @@ impl Mind {
             }
         }
         // A buggy with a gunner goes with them.
-        for buggy in of(VehicleKind::Buggy) {
+        for buggy in guns() {
             let crew = Order::Man { vehicle: buggy.id };
             let has_gunner = world
                 .folk(tribe)
@@ -418,11 +494,10 @@ impl Mind {
         }
         let truck = world
             .vehicles_of(tribe)
-            .find(|v| v.kind == VehicleKind::Truck);
+            .find(|v| v.kind.hauls() && !v.is_wanted());
         let sites = self.sites_for(world, tribe, home);
-        if world.bases[home.index()]
-            .stock
-            .covers(&crate::world::FOUNDING)
+        if let Some((needs, _)) = &world.ways(tribe).founding
+            && world.bases[home.index()].stock.covers(needs)
             && let Some(truck) = truck
             && let Some(at) = sites
                 .into_iter()

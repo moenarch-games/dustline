@@ -6,6 +6,7 @@
 
 pub mod body;
 pub mod building;
+pub mod clan;
 pub mod combat;
 pub mod command;
 mod drive;
@@ -28,12 +29,13 @@ pub mod world;
 
 pub use body::{Attribute, Attributes, Sex};
 pub use building::{Base, Building, BuildingKind};
+pub use clan::{Clan, Lore, Ways};
 pub use command::{Command, Order, Refusal, Route, Source};
 pub use goods::{Resource, Stock};
 pub use ids::{BaseId, BuildingId, DepositId, PersonId, Target, TribeId, Unit, VehicleId};
 pub use land::{Land, LandSize, SiteKind};
 pub use people::{Person, Profession, Task};
-pub use setup::{Difficulty, Setup};
+pub use setup::{Difficulty, Rival, Setup};
 pub use sight::{FogOfWar, Known};
 pub use vehicle::{Vehicle, VehicleKind};
 pub use world::{Deposit, Event, TICK, TICKS_PER_SECOND, World};

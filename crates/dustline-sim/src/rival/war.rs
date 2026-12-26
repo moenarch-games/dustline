@@ -11,18 +11,17 @@ use crate::command::{Command, Order, Source};
 use crate::ids::{BaseId, PersonId, TribeId, Unit};
 use crate::people::{Person, Profession};
 use crate::sight::{HOME, Memory, power};
-use crate::vehicle::VehicleKind;
 use crate::world::{BASE_REACH, World};
 
 /// Seconds raiders wait at the place they were sent to.
 const LURKING: f32 = 95.0;
 /// Metres a party covers in a second, with a margin.
 const MARCH: f32 = 3.0;
-/// Metres before a camp a strike gathers: out of sight of most who live there.
-const MUSTER: f32 = 85.0;
-/// How near to each other the gathered are, and seconds they wait for the last.
-const TOGETHER: f32 = 24.0;
-const WAITING: f32 = 45.0;
+/// How near to a camp enemies are met, how strong they have to be for that, and how far before the
+/// camp the defenders gather.
+const APPROACH: f32 = 125.0;
+const ALARMING: f32 = 3.0;
+const AHEAD: f32 = 22.0;
 /// How far around raiders those they fight are counted.
 const SKIRMISH: f32 = 48.0;
 
@@ -33,6 +32,8 @@ enum Aim {
     Strike(TribeId),
     /// Back to the camp, to defend it or to get away.
     Home(BaseId),
+    /// Together before the camp, while enemies come near.
+    Stand(BaseId),
 }
 
 /// Soldiers sent out together.
@@ -41,8 +42,6 @@ pub(super) struct Party {
     people: Vec<PersonId>,
     sent: usize,
     aim: Aim,
-    /// Where a strike gathers before it attacks, and until when it waits there.
-    muster: Option<(Vec2, f32)>,
 }
 
 /// The armed of `foe` that `tribe` saw a short while ago: where they were, and what each is worth.
@@ -52,6 +51,22 @@ fn armed(world: &World, tribe: TribeId, foe: TribeId) -> impl Iterator<Item = (V
         .foes()
         .filter(move |s| s.tribe == foe && s.power > 0.0)
         .map(|s| (s.at, s.power))
+}
+
+/// Where to meet those who come near `camp`, if they are enough to be met.
+fn post_before(world: &World, tribe: TribeId, camp: Vec2) -> Option<Vec2> {
+    let foes = world.view(tribe).foes();
+    let near: Vec<(Vec2, f32)> = foes
+        .filter(|s| s.power > 0.0 && s.at.distance(camp) < APPROACH)
+        .map(|s| (s.at, s.power))
+        .collect();
+    let power: f32 = near.iter().map(|(_, power)| power).sum();
+    if power < ALARMING {
+        return None;
+    }
+    let middle = near.iter().map(|(at, power)| *at * *power).sum::<Vec2>() / power;
+    let ahead = middle - camp;
+    Some(camp + ahead.clamp_length_max(AHEAD))
 }
 
 fn go(units: Vec<Unit>, to: Vec2) -> Command {
@@ -79,6 +94,11 @@ impl Mind {
             if let Some(party) = self.keep_up(world, tribe, home, party, orders) {
                 self.parties.push(party);
             }
+        }
+        if self.doctrine.covers
+            && let Some(home) = home
+        {
+            self.stand(world, tribe, home, orders);
         }
         let strikes = |party: &Party| matches!(party.aim, Aim::Strike(_));
         if had_strike && !self.parties.iter().any(strikes) {
@@ -111,6 +131,35 @@ impl Mind {
         }
     }
 
+    /// Wakes and gathers whoever can fight where enemies come from: one by one they would fall.
+    fn stand(&mut self, world: &World, tribe: TribeId, home: BaseId, orders: &mut Vec<Command>) {
+        let camp = world.bases[home.index()].at;
+        let Some(at) = post_before(world, tribe, camp) else {
+            return;
+        };
+        let near = |p: &&Person| p.is_soldier() && p.is_up() && p.spot().distance(camp) < HOME;
+        let ready = world.folk(tribe).filter(near);
+        let people: Vec<PersonId> = ready
+            .filter(|p| p.order.is_none() && p.carrying.is_none() && p.health > 40.0)
+            .map(|p| p.id)
+            .collect();
+        if people.is_empty() {
+            return;
+        }
+        orders.push(go(units(&people), at));
+        let standing = |party: &&mut Party| matches!(party.aim, Aim::Stand(_));
+        if let Some(party) = self.parties.iter_mut().find(standing) {
+            party.people.extend(people);
+            party.sent = party.people.len();
+        } else {
+            self.parties.push(Party {
+                sent: people.len(),
+                people,
+                aim: Aim::Stand(home),
+            });
+        }
+    }
+
     /// Looks after a party that is out; `None` when it is over.
     fn keep_up(
         &mut self,
@@ -128,6 +177,24 @@ impl Mind {
         if alive == 0 {
             self.rest(world);
             return None;
+        }
+        if let Aim::Stand(home) = party.aim {
+            let home = &world.bases[home.index()];
+            let Some(at) = post_before(world, tribe, home.at).filter(|_| !home.lost) else {
+                orders.push(Command::Release {
+                    units: units(&party.people),
+                });
+                return None;
+            };
+            let astray = |id: &&PersonId| match world.people[id.index()].order {
+                Some(Order::Go { to, .. }) => to.distance(at) > 18.0,
+                _ => false,
+            };
+            let astray: Vec<PersonId> = party.people.iter().filter(astray).copied().collect();
+            if !astray.is_empty() {
+                orders.push(go(units(&astray), at));
+            }
+            return Some(party);
         }
         let person = |id: &PersonId| &world.people[id.index()];
         let middle = party
@@ -157,6 +224,7 @@ impl Mind {
                 over |= base.lost || base.at.distance(middle) < 30.0;
             }
             Aim::Strike(foe) => over |= world.tribes[foe.index()].defeat.is_some(),
+            Aim::Stand(_) => {}
         }
         if over {
             orders.push(Command::Release {
@@ -189,16 +257,8 @@ impl Mind {
             let camps = view.camps().filter(|camp| camp.tribe == foe);
             let camp = camps.map(|camp| camp.at).min_by(near);
             let last = || armed(world, tribe, foe).map(|(at, _)| at).min_by(near);
-            if let Some((at, until)) = party.muster {
-                let there = party.people.iter().map(|id| person(id).spot());
-                let there = there.filter(|spot| spot.distance(at) < TOGETHER).count();
-                let met = view.threat(middle, SKIRMISH) > 0.0;
-                if met || there * 5 >= alive * 4 || world.seconds() > until {
-                    party.muster = None;
-                }
-            }
             let next = camp.or_else(last);
-            if let Some(next) = party.muster.map(|(at, _)| at).or(next) {
+            if let Some(next) = next {
                 let astray = |id: &&PersonId| match person(id).order {
                     Some(Order::Go { to, .. }) => to.distance(next) > 30.0,
                     _ => true,
@@ -259,7 +319,9 @@ impl Mind {
             0
         };
         let sent = &fresh[..fresh.len().saturating_sub(guards)];
-        let ours: f32 = sent.iter().map(|p| power(p)).sum();
+        let guns = world.vehicles_of(tribe).filter(|v| v.is_manned());
+        let ours = sent.iter().map(|p| power(p)).sum::<f32>()
+            + guns.map(|v| crate::sight::gun(v.kind)).sum::<f32>();
         // The longer it lasts and the drier the land, the more it dares.
         let late = ((now - 900.0) / 300.0).max(0.0) + 3.0 * (1.0 - world.humidity());
         let view = world.view(tribe);
@@ -309,19 +371,7 @@ impl Mind {
         }
         let people: Vec<PersonId> = sent.iter().map(|p| p.id).collect();
         let first = Unit::Person(people[0]);
-        // The careful gather before they attack; the others arrive one after another.
-        let muster = at + (home.at - at).normalize_or(Vec2::X) * MUSTER;
-        let march = muster.distance(home.at);
-        let gathers = self.doctrine.gathers && at.distance(home.at) > 1.5 * MUSTER;
-        self.send(
-            people,
-            if gathers { muster } else { at },
-            Aim::Strike(foe),
-            orders,
-        );
-        if let (true, Some(party)) = (gathers, self.parties.last_mut()) {
-            party.muster = Some((muster, now + march / MARCH + WAITING));
-        }
+        self.send(people, at, Aim::Strike(foe), orders);
         let medic = world.folk(tribe).find(|p| {
             p.profession == Profession::Medic && p.training.is_none() && p.is_up() && p.thirst < 0.6
         });
@@ -333,7 +383,7 @@ impl Mind {
         }
         let buggies: Vec<Unit> = world
             .vehicles_of(tribe)
-            .filter(|v| v.kind == VehicleKind::Buggy && v.is_manned())
+            .filter(|v| v.is_manned())
             .map(|v| Unit::Vehicle(v.id))
             .collect();
         if !buggies.is_empty() {
@@ -378,12 +428,14 @@ impl Mind {
             let ours_there = world.vehicles_of(tribe).filter(hauls).count() as f32;
             let trucks = view
                 .vehicles()
-                .filter(|(_, at)| at.distance(site.at) < 60.0);
+                .filter(|(_, at)| at.distance(site.at) < 60.0)
+                // Whose people are known is known by what hurts them.
+                .map(|(of, _)| view.clan(of).map_or(1.0, |clan| clan.ways().raid_hurts));
             let gather = view.unarmed().filter(|at| at.distance(site.at) < 40.0);
             let camp = view
                 .nearest_camp(site.at)
                 .is_some_and(|camp| camp.at.distance(site.at) < BASE_REACH);
-            let mut worth = 3.0 * trucks.count() as f32 + 0.12 * gather.count().min(12) as f32;
+            let mut worth = 3.0 * trucks.sum::<f32>() + 0.12 * gather.count().min(12) as f32;
             if camp {
                 worth += 0.6;
             } else if site.is_contested() {
@@ -434,7 +486,6 @@ impl Mind {
             sent: people.len(),
             people,
             aim,
-            muster: None,
         });
     }
 }

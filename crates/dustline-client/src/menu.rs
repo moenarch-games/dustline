@@ -4,7 +4,7 @@
 use crate::store::{self, Kept};
 use dustline_sim::land::LandSize;
 use dustline_sim::save::{self, Outline};
-use dustline_sim::{Difficulty, FogOfWar, Setup};
+use dustline_sim::{Clan, Difficulty, FogOfWar, Setup};
 
 /// A seed has at most so many digits: short enough to read out to somebody.
 const DIGITS: u32 = 6;
@@ -47,7 +47,8 @@ impl Menu {
         Setup {
             seed,
             land: LandSize::Medium,
-            rivals: vec![Difficulty::Normal, Difficulty::Easy],
+            clan: Clan::ALL[seed as usize % Clan::ALL.len()],
+            rivals: vec![Difficulty::Normal.into(), Difficulty::Easy.into()],
             fog: FogOfWar::default(),
         }
     }
@@ -59,7 +60,28 @@ impl Menu {
 
     pub fn set_skill(&mut self, rival: usize, skill: Difficulty) {
         if let Some(known) = self.setup.rivals.get_mut(rival) {
-            *known = skill;
+            known.skill = skill;
+        }
+    }
+
+    /// Chooses whom the player leads. An enemy who was that one is drawn again.
+    pub fn lead(&mut self, clan: Clan) {
+        self.setup.clan = clan;
+        for rival in &mut self.setup.rivals {
+            if rival.clan == Some(clan) {
+                rival.clan = None;
+            }
+        }
+    }
+
+    /// Lets an enemy be the next clan nobody has yet, and after the last of them a drawn one.
+    pub fn next_clan(&mut self, rival: usize) {
+        let taken: Vec<Clan> = self.setup.rivals.iter().filter_map(|r| r.clan).collect();
+        let ours = self.setup.clan;
+        if let Some(rival) = self.setup.rivals.get_mut(rival) {
+            let after = rival.clan.map_or(0, |clan| clan as usize + 1);
+            let mut later = Clan::ALL.into_iter().skip(after);
+            rival.clan = later.find(|clan| *clan != ours && !taken.contains(clan));
         }
     }
 
@@ -69,8 +91,9 @@ impl Menu {
 
     pub fn add_rival(&mut self) {
         if self.has_room() {
-            let like = self.setup.rivals.last().copied();
-            self.setup.rivals.push(like.unwrap_or(Difficulty::Normal));
+            let like = self.setup.rivals.last().map(|rival| rival.skill);
+            let like = like.unwrap_or(Difficulty::Normal);
+            self.setup.rivals.push(like.into());
         }
     }
 
@@ -115,6 +138,27 @@ mod tests {
             menu.drop_rival();
         }
         assert_eq!(menu.setup.rivals.len(), 1);
+    }
+
+    #[test]
+    fn nobody_is_chosen_twice() {
+        let mut menu = Menu::new(Menu::first(3), Left::Nothing);
+        menu.lead(Clan::Rustmarch);
+        for expected in [
+            Some(Clan::Lanternfolk),
+            Some(Clan::Saltwalkers),
+            Some(Clan::Thornwell),
+            Some(Clan::Kestrels),
+            None,
+            Some(Clan::Lanternfolk),
+        ] {
+            menu.next_clan(0);
+            assert_eq!(menu.setup.rivals[0].clan, expected);
+        }
+        menu.next_clan(1);
+        assert_eq!(menu.setup.rivals[1].clan, Some(Clan::Saltwalkers));
+        menu.lead(Clan::Lanternfolk);
+        assert_eq!(menu.setup.rivals[0].clan, None);
     }
 
     #[test]

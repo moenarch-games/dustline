@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 
 use crate::body::{Attribute, Attributes, Sex};
-use crate::building::BuildingKind;
+use crate::building::{Building, BuildingKind};
 use crate::goods::Resource;
 use crate::ids::{BaseId, BuildingId, PersonId, TribeId, Unit};
 use crate::people::{Cause, DAY, Fate, Person, Place, Profession, Task};
@@ -37,8 +37,6 @@ const WAIT: f32 = 110.0;
 pub const BIRTH_RISKS: [f32; 3] = [0.10, 0.05, 0.015];
 /// How near a medic has to be to help.
 const CALL: f32 = 70.0;
-/// Seconds between wanderers who join a tribe that does well.
-pub const WANDERERS: f32 = 240.0;
 /// Seconds a tribe without a future lasts before the last of them give up.
 pub const FADING: f32 = 340.0;
 /// How long nobody dares to have a child after shots at the camp, and after a home fell.
@@ -212,6 +210,21 @@ impl World {
         })
     }
 
+    /// How much the couples of `tribe` trust in the days to come, 0 to 1: as the air dries, fewer
+    /// dare to have a child, but for those who drink from a well of their own.
+    #[must_use]
+    pub fn hope(&self, tribe: TribeId) -> f32 {
+        let well = |b: &Building| {
+            b.tribe == tribe && !b.gone && b.kind == BuildingKind::DeepWell && b.is_ready()
+        };
+        let draws = self.tribes[tribe.index()].groundwater > 0.0;
+        if draws && self.buildings.iter().any(well) {
+            1.0
+        } else {
+            (self.humidity() * self.humidity()).max(0.05)
+        }
+    }
+
     /// Whether she could conceive now, as far as it is up to her and her partner.
     fn can_conceive(&self, woman: &Person) -> bool {
         let well = |p: &Person| {
@@ -238,7 +251,8 @@ impl World {
     #[must_use]
     pub fn birth_risk(&self, mother: &Person) -> f32 {
         let home = self.bases[mother.base.index()].at;
-        let away = mother.spot().distance(home) > CALL;
+        let ways = self.ways(mother.tribe);
+        let away = mother.spot().distance(home) > CALL && !ways.born_on_the_road;
         // The best of the medics who can come.
         let medic = self
             .folk(mother.tribe)
@@ -260,11 +274,12 @@ impl World {
         if away {
             risk *= 1.5;
         }
-        risk.min(0.6)
+        (risk * ways.birth_risk).min(0.6)
     }
 
     /// What a tick does to a child, a couple and a woman who expects.
     pub(crate) fn grow(&mut self, i: usize) {
+        let ways = self.ways(self.people[i].tribe);
         let person = &mut self.people[i];
         if !person.is_up() {
             return;
@@ -275,7 +290,7 @@ impl World {
             // A hungry child does not grow.
             if person.hunger < 1.0 {
                 let before = person.years;
-                person.years += TICK / YEAR;
+                person.years += TICK / (YEAR * ways.childhood);
                 let (id, now) = (person.id, person.years);
                 if before < INFANCY && now >= INFANCY {
                     self.get_out(i);
@@ -301,13 +316,17 @@ impl World {
         let mother = &self.people[i];
         // Marching so late can cost the child.
         let marches = mother.task == Task::March && mother.velocity != glam::Vec2::ZERO;
-        if marches && mother.is_spared() && self.chance.unit() < 1.0 / 180.0 {
+        if marches
+            && mother.is_spared()
+            && !ways.born_on_the_road
+            && self.chance.unit() < 1.0 / 180.0
+        {
             self.miscarry(i);
         }
         let mother = &self.people[i];
         if self.can_conceive(mother)
             && self.hindrance(mother.base).is_none()
-            && self.chance.unit() < 1.0 / WAIT
+            && self.chance.unit() < self.hope(mother.tribe) / (WAIT * ways.wait)
         {
             let mother = &mut self.people[i];
             mother.carrying = mother.partner.map(|father| Carrying { done: 0.0, father });
@@ -372,8 +391,8 @@ impl World {
         let Some(carrying) = mother.carrying.take() else {
             return;
         };
-        mother.recovery = RECOVERY;
         let (id, tribe, base) = (mother.id, mother.tribe, mother.base);
+        self.people[i].recovery = RECOVERY * self.ways(tribe).recovery;
         if self.chance.unit() < risk {
             // She bleeds, and a medic can still save her.
             self.get_out(i);
@@ -424,7 +443,7 @@ impl World {
         let far = |at: glam::Vec2| at.distance_squared(person.spot());
         self.buildings_of(person.base)
             .filter(|b| b.is_ready())
-            .filter(|b| matches!(b.kind, BuildingKind::Camp | BuildingKind::Shelter))
+            .filter(|b| b.kind.is_home())
             .min_by(|a, b| far(a.at).total_cmp(&far(b.at)))
             .map(|b| b.id)
     }
@@ -452,9 +471,10 @@ impl World {
                 self.die(i, Cause::Ruins);
             }
         }
+        let weight = self.ways(tribe).grief;
         let tribe = &mut self.tribes[tribe.index()];
         tribe.fear = TERROR;
-        tribe.grief = (tribe.grief + 0.08).min(0.25);
+        tribe.grief = (tribe.grief + 0.08 * weight).min(0.25 * weight);
     }
 
     /// Those close to `i` mourn more than the others.

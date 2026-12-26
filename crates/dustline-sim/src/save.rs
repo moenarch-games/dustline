@@ -173,6 +173,10 @@ impl Match {
         {
             return Err(damaged(&"its tribes do not fit its land"));
         }
+        let clans = state.tribes.iter().map(|tribe| tribe.clan);
+        if !clans.eq(setup.clans()) {
+            return Err(damaged(&"its tribes are not those it began with"));
+        }
         let land = Land::generate(setup.seed, setup.land, setup.tribes());
         let bodies = BASE64
             .decode(&state.bodies)

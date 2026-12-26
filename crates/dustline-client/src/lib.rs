@@ -25,7 +25,7 @@ mod web;
 mod words;
 
 use dustline_sim::land::LandSize;
-use dustline_sim::{Difficulty, FogOfWar, Setup};
+use dustline_sim::{Clan, Difficulty, FogOfWar, Rival, Setup};
 use winit::event_loop::EventLoop;
 
 /// How a match is started.
@@ -39,11 +39,12 @@ pub struct Start {
 
 impl Start {
     /// From what the command line or the page's address says: `seed` a number, `land` a size,
-    /// `rivals` the enemies' skills with commas between them and `fog` how much is hidden. One of them is enough.
+    /// `clan` whom the player leads, `rivals` the enemies with commas between them, each a skill, a
+    /// clan or both (`hard-kestrels`), and `fog` how much is hidden. One of them is enough.
     fn read(option: impl Fn(&str) -> Option<String>, autoplay: bool) -> Result<Self, String> {
         let (seed, land, rivals) = (option("seed"), option("land"), option("rivals"));
-        let fog = option("fog");
-        let chosen = [&seed, &land, &rivals, &fog];
+        let (fog, clan) = (option("fog"), option("clan"));
+        let chosen = [&seed, &land, &rivals, &fog, &clan];
         if !autoplay && chosen.iter().all(|option| option.is_none()) {
             return Ok(Self::default());
         }
@@ -65,18 +66,36 @@ impl Start {
             };
         }
         if let Some(names) = rivals {
-            let skill = |name: &str| {
-                let mut all = Difficulty::ALL.into_iter();
-                all.find(|skill| skill.name().eq_ignore_ascii_case(name))
-                    .ok_or_else(|| format!("no difficulty: {name}"))
-            };
-            setup.rivals = names.split(',').map(skill).collect::<Result<_, _>>()?;
+            setup.rivals = names.split(',').map(rival).collect::<Result<_, _>>()?;
+        }
+        if let Some(name) = clan {
+            setup.clan = find_clan(&name).ok_or_else(|| format!("no tribe: {name}"))?;
         }
         Ok(Self {
             setup: Some(setup.fitted()),
             autoplay,
         })
     }
+}
+
+fn find_clan(name: &str) -> Option<Clan> {
+    let mut all = Clan::ALL.into_iter();
+    all.find(|clan| clan.name().eq_ignore_ascii_case(name))
+}
+
+/// An enemy from `hard`, `kestrels` or `hard-kestrels`.
+fn rival(text: &str) -> Result<Rival, String> {
+    let mut rival = Rival::from(Difficulty::Normal);
+    for name in text.split('-') {
+        let mut all = Difficulty::ALL.into_iter();
+        if let Some(skill) = all.find(|skill| skill.name().eq_ignore_ascii_case(name)) {
+            rival.skill = skill;
+        } else {
+            let clan = find_clan(name).ok_or_else(|| format!("no such enemy: {name}"))?;
+            rival.clan = Some(clan);
+        }
+    }
+    Ok(rival)
 }
 
 /// Opens the window (or the page's canvas) and plays until it closes; with `--frames` it plays
@@ -165,11 +184,21 @@ mod tests {
         let whole = [
             ("seed", "7"),
             ("land", "large"),
-            ("rivals", "hard,easy,easy"),
+            ("rivals", "hard-kestrels,easy,thornwell"),
+            ("clan", "saltwalkers"),
         ];
         let setup = read(&whole).unwrap().unwrap();
         assert_eq!((setup.seed, setup.land), (7, LandSize::Large));
-        assert_eq!(setup.rivals[..2], [Difficulty::Hard, Difficulty::Easy]);
+        assert_eq!(setup.clan, Clan::Saltwalkers);
+        let [first, second, third] = setup.rivals[..] else {
+            panic!("{:?}", setup.rivals);
+        };
+        assert_eq!(first.clan, Some(Clan::Kestrels));
+        assert_eq!(
+            (first.skill, second.skill),
+            (Difficulty::Hard, Difficulty::Easy)
+        );
+        assert_eq!((second.clan, third.clan), (None, Some(Clan::Thornwell)));
         assert!(read(&[("land", "flat")]).is_err());
     }
 }

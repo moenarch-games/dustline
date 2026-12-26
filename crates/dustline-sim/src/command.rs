@@ -131,6 +131,11 @@ pub enum Refusal {
     NotATruck,
     AChild,
     Unexplored,
+    /// Another clan's building or vehicle.
+    NotOurs,
+    /// Against the customs of the clan.
+    NotOurWay,
+    OnlyOne,
     Nonsense,
 }
 
@@ -147,9 +152,12 @@ impl fmt::Display for Refusal {
             Self::Unready => "Not finished yet",
             Self::Busy => "Already making a vehicle",
             Self::NoSeat => "No free seat",
-            Self::NotATruck => "Only a truck can carry a camp",
+            Self::NotATruck => "Only a truck or a wain can carry a camp",
             Self::AChild => "Nobody raises a weapon against a child",
             Self::Unexplored => "Nobody of ours has been there yet",
+            Self::NotOurs => "Our people do not know how to make that",
+            Self::NotOurWay => "That is not the way of our people",
+            Self::OnlyOne => "The tribe has one already",
             Self::Nonsense => "That cannot be done",
         })
     }

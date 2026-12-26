@@ -28,6 +28,8 @@ const NIGHT: f32 = 42.0;
 /// Needs beyond which people stop working and see to them.
 const PECKISH: f32 = 0.55;
 const SLEEPY: f32 = 0.8;
+/// How near to a post its guard still climbs up when enemies come.
+const TO_ARMS: f32 = 14.0;
 /// Within this of a camp somebody under orders goes to eat by themselves.
 const NEAR_HOME: f32 = 70.0;
 /// How close to a building's wall its door is.
@@ -139,7 +141,10 @@ impl World {
             let vehicle = &self.vehicles[vehicle.index()];
             let drives = vehicle.driver == Some(person.id);
             let still = vehicle.speed.abs() < 0.5;
-            let breather = home && still && (served || tired) && !self.in_danger(person, 60.0);
+            // Whoever rides along does not get off when it is about to go somewhere.
+            let leaves = !drives && vehicle.order.is_some();
+            let breather =
+                home && still && !leaves && (served || tired) && !self.in_danger(person, 60.0);
             let done = drives && !vehicle.is_wanted() || !drives && person.order.is_none();
             if still && (done || breather) {
                 return Task::Idle;
@@ -186,6 +191,14 @@ impl World {
                     .flatten()
             });
             if foe.is_some() && !person.is_wounded() {
+                // Who guards from a post stays up there: it is what the post is for.
+                if let Task::Work { building, .. } = person.task {
+                    let post = &self.buildings[building.index()];
+                    let near = post.at.distance(person.spot()) < TO_ARMS;
+                    if post.kind.is_post() && post.is_ready() && near {
+                        return person.task;
+                    }
+                }
                 self.people[i].aim = foe;
                 return Task::Fight;
             }
@@ -265,14 +278,20 @@ impl World {
             self.people[i].lack = Some(Lack::Homeless);
             return Task::Idle;
         }
-        if let Some(training) = person.training {
-            let barracks = (training.to == Profession::Soldier)
-                .then(|| self.nearest_ready(person.base, BuildingKind::Barracks))
-                .flatten();
+        // Whoever learned a trade as a child lends a hand until they are grown.
+        if let Some(training) = person.training
+            && (training.left > 0.0 || person.is_grown())
+        {
+            let school = if training.young {
+                Some(BuildingKind::LanternHouse)
+            } else {
+                (training.to == Profession::Soldier).then_some(BuildingKind::Barracks)
+            };
+            let school = school.and_then(|kind| self.nearest_ready(person.base, kind));
             let camp = self.bases[person.base.index()].camp;
             self.people[i].lack = None;
             return Task::Learn {
-                building: barracks.unwrap_or(camp),
+                building: school.unwrap_or(camp),
             };
         }
         if !person.is_grown() && !person.is_helping() {
@@ -560,7 +579,8 @@ impl World {
 
     /// A guard post, the drill ground, or a round about the camp.
     fn watch(&self, i: usize) -> Task {
-        self.free_place(i, BuildingKind::GuardPost)
+        self.free_place(i, BuildingKind::Eyrie)
+            .or_else(|| self.free_place(i, BuildingKind::GuardPost))
             .or_else(|| {
                 (self.people[i].skill < 0.6)
                     .then(|| self.free_place(i, BuildingKind::Barracks))
@@ -576,9 +596,7 @@ impl World {
         // Without a truck, and without the scrap for one, people walk to the far site: slow and
         // dangerous, but the way out of ruin.
         let stranded = base.stock[Resource::Scrap] < VehicleKind::Truck.build().scrap + 20.0
-            && !self
-                .vehicles_of(person.tribe)
-                .any(|v| v.kind == VehicleKind::Truck);
+            && !self.vehicles_of(person.tribe).any(|v| v.kind.hauls());
         let view = self.view(person.tribe);
         let within = |good: Resource| {
             self.deposits.iter().filter(move |d| {
@@ -644,6 +662,7 @@ impl World {
         let base = person.base;
         let camp = self.bases[base.index()].camp;
         let home = self.bases[base.index()].at;
+        let load = self.ways(person.tribe).load;
         match person.task {
             Task::Idle | Task::Guard => {
                 let round = if person.task == Task::Guard {
@@ -689,7 +708,8 @@ impl World {
                     self.people[i].task = Task::Gather { deposit, done };
                     if done >= GATHERING {
                         let found = &mut self.deposits[deposit.index()];
-                        let amount = self.people[i].load_limit().min(found.amount);
+                        let limit = self.people[i].load_limit() * load;
+                        let amount = limit.min(found.amount);
                         found.amount -= amount;
                         if found.amount <= 0.0 {
                             self.events.push(Event::Dry(deposit));
@@ -731,8 +751,9 @@ impl World {
                 {
                     training.left -= TICK * if quick { 2.0 } else { 1.0 };
                     self.people[i].training = Some(training);
-                    if training.left <= 0.0 {
-                        self.people[i].graduate(training.to);
+                    if training.left <= 0.0 && self.people[i].is_grown() {
+                        let trained = self.ways(self.people[i].tribe).trained;
+                        self.people[i].graduate(training.to, trained);
                         self.events.push(Event::Trained(id));
                     }
                 }
@@ -831,7 +852,8 @@ impl World {
         let worker = &self.people[i];
         match kind {
             BuildingKind::Greenhouse => {
-                let grown = FARMING * worker.craft(Attribute::Care, 0.6) * TICK;
+                let ways = self.ways(worker.tribe);
+                let grown = ways.farming * FARMING * worker.craft(Attribute::Care, 0.6) * TICK;
                 let water = self.bases[base.index()]
                     .stock
                     .take(Resource::Water, grown / FOOD_PER_WATER);
@@ -840,7 +862,8 @@ impl World {
             }
             BuildingKind::Workshop => {
                 if let Some((made, done)) = self.buildings[building.index()].making {
-                    let craft = worker.craft(Attribute::Steadiness, 1.0);
+                    let craft = worker.craft(Attribute::Steadiness, 1.0)
+                        * self.ways(worker.tribe).vehicle_making;
                     let share = craft * TICK / made.build().labour;
                     self.buildings[building.index()].making = Some((made, done + share));
                     self.people[i].practise(1.0);
@@ -863,6 +886,7 @@ impl World {
             let child = if person.is_grown() { 1.0 } else { 0.4 };
             0.35 * child * person.vigour() * person.attributes.share(Attribute::Strength, 0.6)
         };
+        let share = share * self.tribes[person.tribe.index()].clan.ways().building;
         let building = &mut self.buildings[id.index()];
         let spec = building.kind.spec();
         person.facing = bearing(building.at - person.spot());
@@ -1118,7 +1142,8 @@ impl World {
             * if person.is_spared() { 0.75 } else { 1.0 }
             * if person.is_grown() { 1.0 } else { 0.9 }
             * if person.is_scout() { 1.2 } else { 1.0 };
-        let legs = person.attributes.share(Attribute::Stamina, 0.4);
+        let ways = self.tribes[person.tribe.index()].clan.ways();
+        let legs = ways.pace * person.attributes.share(Attribute::Stamina, 0.4);
         let pace = speed * slow * legs * (0.7 + 0.3 * person.vigour());
         let climb = self.land.gradient(at, 1.0).dot(off.normalize_or_zero());
         person.velocity = off.normalize_or_zero() * pace * (1.0 - 0.6 * climb.clamp(0.0, 0.8));

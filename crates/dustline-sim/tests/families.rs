@@ -19,6 +19,10 @@ const HOME: BaseId = BaseId(0);
 fn quiet(seed: u64) -> World {
     let mut world = World::new(&Setup::duel(seed).under(FogOfWar::Off));
     world.tribes[1].mind = None;
+    // Nobody has learned anything yet.
+    for person in &mut world.people {
+        person.profession = Profession::Hand;
+    }
     world
 }
 
@@ -157,6 +161,13 @@ fn a_child_grows_up_and_learns_a_profession() {
     assert_eq!(world.people[parents[0].index()].sex, Sex::Woman);
     let events = play(&mut world, GROWN * YEAR + 1.0, true);
     assert!(events.contains(&Event::Grown(child)));
+    // Perhaps asleep on the day.
+    let up = |world: &World| world.people[child.index()].is_outside();
+    for _ in 0..60 {
+        if !up(&world) {
+            play(&mut world, 1.0, true);
+        }
+    }
     let grown = &world.people[child.index()];
     assert!(grown.is_here() && grown.is_grown() && grown.is_outside());
     world.apply(US, &teach).unwrap();

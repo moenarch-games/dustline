@@ -1,16 +1,18 @@
 //! Plays whole matches and prints how they go:
-//! `cargo run --release -p dustline-sim --example play -- [PLAYER] [LAND] [SKILL…] SEED…`.
+//! `cargo run --release -p dustline-sim --example play -- [PLAYER] [CLAN…] [LAND] [SKILL…] SEED…`.
 //!
 //! PLAYER leads the first tribe: `steady` (a careful scripted player, the default), `learning` (one
 //! who is new to it), `expand`, `idle` (nobody), or `led-easy`, `led-normal`, `led-hard` as the
-//! simulation leads tribes. LAND is `small`, `medium` or `large`, and each SKILL (`easy`, `normal`,
+//! simulation leads tribes. The first CLAN (`lanternfolk`, `rustmarch`, `saltwalkers`, `thornwell`,
+//! `kestrels`) is the player's, the others those of the enemies in turn; who is not named is drawn.
+//! LAND is `small`, `medium` or `large`, and each SKILL (`easy`, `normal`,
 //! `hard`) is one enemy; by default it is one ordinary enemy on the small land. With `QUIET=1` only
 //! a line for each match is printed. `FOG=off` and `FOG=mapped` play with less fog.
 use dustline_sim::land::LandSize;
 use dustline_sim::rival::{Doctrine, Mind};
 use dustline_sim::{
-    BuildingKind, Difficulty, Event, FogOfWar, Profession, Resource, Setup, TICKS_PER_SECOND,
-    TribeId, World,
+    BuildingKind, Clan, Difficulty, Event, FogOfWar, Profession, Resource, Rival, Setup,
+    TICKS_PER_SECOND, TribeId, World,
 };
 
 fn line(world: &World, tribe: TribeId) -> String {
@@ -57,7 +59,8 @@ fn line(world: &World, tribe: TribeId) -> String {
 fn main() {
     let mut player = Some(Doctrine::STEADY);
     let mut land = LandSize::Small;
-    let mut rivals = Vec::new();
+    let mut skills = Vec::new();
+    let mut clans = Vec::new();
     let mut seeds = Vec::new();
     for arg in std::env::args().skip(1) {
         let named = |name: &str| arg.eq_ignore_ascii_case(name);
@@ -66,7 +69,9 @@ fn main() {
         } else if let Some(size) = LandSize::ALL.into_iter().find(|size| named(size.name())) {
             land = size;
         } else if let Some(skill) = Difficulty::ALL.into_iter().find(|s| named(s.name())) {
-            rivals.push(skill);
+            skills.push(skill);
+        } else if let Some(clan) = Clan::ALL.into_iter().find(|c| named(c.name())) {
+            clans.push(clan);
         } else {
             player = match arg.as_str() {
                 "steady" => Some(Doctrine::STEADY),
@@ -89,15 +94,25 @@ fn main() {
         Ok("mapped") => FogOfWar::Mapped,
         _ => FogOfWar::Unknown,
     };
+    let enemies = skills.len().max(clans.len().saturating_sub(1)).max(1);
+    let rivals: Vec<Rival> = (0..enemies)
+        .map(|i| Rival {
+            clan: clans.get(i + 1).copied(),
+            skill: skills.get(i).copied().unwrap_or(Difficulty::Normal),
+        })
+        .collect();
     for seed in seeds {
         let setup = Setup {
             seed,
             land,
+            clan: clans.first().copied().unwrap_or(Clan::Lanternfolk),
             rivals: rivals.clone(),
             fog,
         };
         let mut world = World::new(&setup.fitted());
         world.tribes[0].mind = player.map(Mind::new);
+        let clans: Vec<Clan> = world.tribes.iter().map(|tribe| tribe.clan).collect();
+        let name = |tribe: TribeId| clans[tribe.index()].name();
         let tribes = || (0..=rivals.len().max(1)).map(|i| TribeId(i as u32));
         let start = std::time::Instant::now();
         // Who shot at whom, how often.
@@ -112,7 +127,7 @@ fn main() {
                 if !quiet {
                     println!("{:4.0}s", world.seconds());
                     for tribe in tribes() {
-                        println!("  {:12} {}", tribe.name(), line(&world, tribe));
+                        println!("  {:12} {}", name(tribe), line(&world, tribe));
                     }
                 }
             }
@@ -127,10 +142,10 @@ fn main() {
                     Event::Shot { by, against, .. } => shots[by.index()][against.index()] += 1,
                     Event::Defeated { tribe, by } => ends.push(format!(
                         "{} at {:.0} s ({:?}{})",
-                        tribe.name(),
+                        name(tribe),
                         world.seconds(),
                         world.tribes[tribe.index()].defeat.unwrap(),
-                        by.map_or(String::new(), |by| format!(" by {}", by.name()))
+                        by.map_or(String::new(), |by| format!(" by {}", name(by)))
                     )),
                     _ => {}
                 }
@@ -141,7 +156,7 @@ fn main() {
                 let (census, info) = (world.census(tribe), &world.tribes[tribe.index()]);
                 format!(
                     "{} {}w {}m {}c, {} born, {} taken in, {} dead, {} left",
-                    tribe.name(),
+                    name(tribe),
                     census.women,
                     census.men,
                     census.children(),
@@ -154,7 +169,7 @@ fn main() {
             .collect();
         println!(
             "seed {seed}: {} after {:.0} s, at most {most} people, {:.2} ms a tick; out: {}; people: {}; enemy found at {found:?}; {:.0} % humid; shots {shots:?}",
-            world.winner.map_or("nobody won", TribeId::name),
+            world.winner.map_or("nobody won", name),
             world.seconds(),
             start.elapsed().as_secs_f64() * 1000.0 / world.tick as f64,
             ends.join(", "),
@@ -163,7 +178,7 @@ fn main() {
         );
         if !quiet {
             for tribe in tribes() {
-                println!("  {:12} {}", tribe.name(), line(&world, tribe));
+                println!("  {:12} {}", name(tribe), line(&world, tribe));
             }
         }
     }

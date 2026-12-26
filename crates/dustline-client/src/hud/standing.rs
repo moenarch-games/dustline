@@ -36,12 +36,12 @@ impl Hud {
             let line = at + Vec2::new(0.0, 21.0 * s + row.y * i as f32);
             let y = line.y + row.y / 2.0 - s;
             let put = |x: f32| Vec2::new(at.x + x * s, y);
-            let color = banner(standing.tribe);
+            let color = standing.clan.map_or(FADED, banner);
             if self.is_over(line, row) {
                 let inside = Vec2::new(row.x - 8.0 * s, row.y - 2.0 * s);
                 self.rect(line + Vec2::X * 4.0 * s, inside, 4.0, LIT);
             }
-            let name = standing.tribe.name();
+            let name = standing.clan.map_or("Strangers", |clan| clan.name());
             if standing.defeat.is_some() {
                 let dim = color * Vec4::new(0.35, 0.35, 0.35, 1.0);
                 self.dot(put(17.0), 9.0, dim);
@@ -78,8 +78,9 @@ impl Hud {
                 i.checked_sub(1).and_then(|i| world.setup.rivals.get(i)),
             ) {
                 (true, _) | (_, None) => "Your tribe".to_owned(),
-                (false, Some(skill)) => {
-                    format!("{name} plays at the level {}", skill.name().to_lowercase())
+                (false, Some(rival)) => {
+                    let level = rival.skill.name().to_lowercase();
+                    format!("{name}, led at the level {level}")
                 }
             };
             let camps = match standing.bases {
@@ -105,7 +106,19 @@ impl Hud {
                 let names: Vec<String> = held.iter().map(|i| words::site(world, *i)).collect();
                 format!("Holds {}", names.join(", "))
             };
-            self.hint(line, row, &[&who, &count, &holds]);
+            let mut lines = vec![who.as_str(), &count, &holds];
+            let lore = standing.clan.map(|clan| clan.lore());
+            match &lore {
+                Some(lore) => {
+                    lines.extend([lore.idea, lore.strength[0], lore.strength[1]]);
+                    lines.extend([lore.price[0], lore.price[1], lore.only]);
+                    if !ours {
+                        lines.push(lore.fights);
+                    }
+                }
+                None => lines.push("Who they are is learned by seeing something of theirs."),
+            }
+            self.hint(line, row, &lines);
             let camp = if ours {
                 world.bases_of(shown.us).next().map(|base| base.at)
             } else {

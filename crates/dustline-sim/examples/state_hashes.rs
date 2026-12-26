@@ -3,7 +3,7 @@
 use dustline_sim::hash::Hasher;
 use dustline_sim::land::{Land, LandSize};
 use dustline_sim::rival::{Doctrine, Mind};
-use dustline_sim::{Difficulty, FogOfWar, Setup, TribeId, World};
+use dustline_sim::{Clan, Difficulty, FogOfWar, Setup, TribeId, World};
 
 fn main() {
     let ticks = std::env::args()
@@ -24,11 +24,12 @@ fn main() {
     let mut crowd = World::new(&Setup {
         seed: 3,
         land: LandSize::Large,
+        clan: Clan::Saltwalkers,
         rivals: vec![
-            Difficulty::Hard,
-            Difficulty::Easy,
-            Difficulty::Normal,
-            Difficulty::Hard,
+            Difficulty::Hard.into(),
+            Difficulty::Easy.into(),
+            Difficulty::Normal.into(),
+            Difficulty::Hard.into(),
         ],
         fog: FogOfWar::Unknown,
     });

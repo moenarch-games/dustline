@@ -15,8 +15,9 @@ use crate::ui::{Item, advance};
 use dustline_sim::land::LandSize;
 use dustline_sim::people::Place;
 use dustline_sim::{
-    BaseId, BuildingId, BuildingKind, DepositId, Difficulty, FogOfWar, Known, Person, PersonId,
-    Profession, Refusal, Resource, Sex, Target, TribeId, Unit, VehicleId, VehicleKind, World,
+    BaseId, BuildingId, BuildingKind, Clan, DepositId, Difficulty, FogOfWar, Known, Person,
+    PersonId, Profession, Refusal, Resource, Sex, Target, TribeId, Unit, VehicleId, VehicleKind,
+    World,
 };
 use render_engine::glam::{Vec2, Vec3, Vec4};
 
@@ -71,6 +72,9 @@ pub enum Button {
     MoreRivals,
     FewerRivals,
     Skill(u8, Difficulty),
+    /// Whom the player leads, and the next people for an enemy.
+    Lead(Clan),
+    Against(u8),
     Fog(FogOfWar),
     NewSeed,
     Begin,
@@ -177,6 +181,8 @@ pub struct Hud {
     tip: Option<(Vec2, Vec2, Vec<String>)>,
     scale: f32,
     pointer: Vec2,
+    /// The part of the frame left open for the land behind the panels, if not all of it is.
+    window: Option<(Vec2, Vec2)>,
 }
 
 const INK: Vec4 = Vec4::new(0.88, 0.85, 0.78, 1.0);
@@ -241,6 +247,10 @@ impl Hud {
         &self.items
     }
 
+    pub fn window(&self) -> Option<(Vec2, Vec2)> {
+        self.window
+    }
+
     /// The button under `at`, topmost first.
     pub fn button(&self, at: Vec2) -> Option<Button> {
         let hit = |r: &&Region| at.cmpge(r.from).all() && at.cmplt(r.to).all();
@@ -260,6 +270,7 @@ impl Hud {
         self.items.clear();
         self.regions.clear();
         self.tip = None;
+        self.window = None;
         self.pointer = shown.pointer;
         // The layout is made for 1280×720 and shrinks on a small screen, down to what can be read.
         let room = (size.x / density / 1280.0).min(size.y / density / 720.0);
@@ -434,9 +445,24 @@ impl Hud {
         let left = at.x + 12.0 * s;
         let right = at.x + wide - 10.0 * s;
         let mut y = at.y + 17.0 * s;
-        let color = banner(shown.us);
-        let name = shown.us.name().to_uppercase();
+        let clan = world.clan(shown.us);
+        let color = banner(clan);
+        let name = clan.name().to_uppercase();
         self.text(&name, Vec2::new(left, y), 16.0, color, Side::Left);
+        let lore = clan.lore();
+        let title = Vec2::new(at.x, at.y + 4.0 * s);
+        self.hint(
+            title,
+            Vec2::new(150.0, 26.0) * s,
+            &[
+                lore.idea,
+                lore.strength[0],
+                lore.strength[1],
+                lore.price[0],
+                lore.price[1],
+                lore.custom,
+            ],
+        );
         let button = Vec2::new(86.0, 24.0) * s;
         let place = Vec2::new(right - button.x, y - button.y / 2.0);
         self.push(
@@ -550,7 +576,8 @@ impl Hud {
         let grown = people
             .iter()
             .filter(|p| !p.is_grown())
-            .map(|p| (dustline_sim::family::GROWN - p.years) * dustline_sim::family::YEAR);
+            .map(|p| (dustline_sim::family::GROWN - p.years) * dustline_sim::family::YEAR)
+            .map(|left| left * shown.world.ways(shown.us).childhood);
         let next = grown.fold(f32::INFINITY, f32::min);
         let next = if next.is_finite() {
             format!("The next child is grown in {next:.0} s.")
@@ -622,19 +649,18 @@ impl Hud {
             let place = Vec2::new(at.x + size.x - key.x - 10.0 * s, at.y + 1.0 * s);
             let on = shown.choosing == Some(trade);
             self.push("+", place, key, on, true, Button::Choose(trade));
+            let clan = shown.world.clan(shown.us);
             let terms = dustline_sim::people::terms(Profession::Hand, 0.0, trade);
             let cost = format!(
                 "Choose who learns it: {:.0} s for a first one",
-                terms.seconds
+                terms.seconds * clan.ways().schooling
             );
-            self.hint(
-                place,
-                key,
-                &[
-                    &cost,
-                    "Changing the profession later is slow and expensive.",
-                ],
-            );
+            let mut lines = vec![
+                cost.as_str(),
+                "Changing the profession later is slow and expensive.",
+            ];
+            lines.extend(crate::words::lesson(clan, trade));
+            self.hint(place, key, &lines);
         }
     }
 
@@ -684,9 +710,13 @@ impl Hud {
 
     fn builder(&mut self, shown: &Shown, size: Vec2) {
         let s = self.scale;
-        let key = Vec2::new(98.0, 42.0) * s;
         let gap = 5.0 * s;
-        let wide = 4.0 * key.x + 5.0 * gap;
+        let wide = 417.0 * s;
+        let clan = shown.world.clan(shown.us);
+        let all: Vec<BuildingKind> = clan.buildings().collect();
+        let columns = all.len().div_ceil(2);
+        let across = (wide - gap * (columns + 1) as f32) / columns as f32;
+        let key = Vec2::new(across, 42.0 * s);
         let high = 2.0 * key.y + 3.0 * gap + 20.0 * s;
         let at = Vec2::new(EDGE * s, size.y - high - EDGE * s);
         self.panel(at, Vec2::new(wide, high));
@@ -698,26 +728,36 @@ impl Hud {
             Side::Left,
         );
         let stock = shown.world.bases[shown.base.index()].stock;
-        for (i, kind) in BuildingKind::BUILDABLE.into_iter().enumerate() {
+        for (i, kind) in all.into_iter().enumerate() {
             let spec = kind.spec();
-            let (column, row) = ((i % 4) as f32, (i / 4) as f32);
+            let (column, row) = ((i % columns) as f32, (i / columns) as f32);
             let place =
                 at + Vec2::new(gap + column * (key.x + gap), 22.0 * s + row * (key.y + gap));
-            let enough = stock[Resource::Scrap] >= spec.scrap;
+            let may = shown.world.may_build(shown.us, kind).is_ok();
+            let enough = may && stock[Resource::Scrap] >= spec.scrap;
             self.push("", place, key, false, enough, Button::Build(kind));
             let ink = if enough { INK } else { FADED };
             let middle = place + Vec2::new(key.x / 2.0, 14.0 * s);
-            self.text(spec.name, middle, 14.0, ink, Side::Middle);
+            let small = |size: &f32| advance(spec.name, (size * s).round()) < key.x - 6.0 * s;
+            let sizes = [14.0, 13.0, 12.0, 11.0];
+            let size = sizes.into_iter().find(small).unwrap_or(10.0);
+            self.text(spec.name, middle, size, ink, Side::Middle);
+            let own = kind.owner().is_some();
+            if own {
+                self.outline(place, key, banner(clan));
+            }
             let cost = format!("{:.0} scrap", spec.scrap);
             let ink = if enough { FADED } else { BAD };
             self.text(&cost, middle + Vec2::Y * 17.0 * s, 12.0, ink, Side::Middle);
             let stands = shown.world.buildings_of(shown.base);
             let stands = stands.filter(|b| b.kind == kind).count();
-            self.hint(
-                place,
-                key,
-                &[spec.purpose, &format!("You have {stands} here.")],
-            );
+            let stands = format!("You have {stands} here.");
+            let only = format!("Only the {} build this.", clan.name());
+            let mut lines = vec![spec.purpose, &stands];
+            if own {
+                lines.push(&only);
+            }
+            self.hint(place, key, &lines);
         }
     }
 
@@ -765,7 +805,7 @@ impl Hud {
                     continue;
                 }
                 let holder = world.holder(shown.us, i as u32);
-                let color = holder.map_or(FADED, banner);
+                let color = holder.map_or(FADED, |tribe| banner(world.clan(tribe)));
                 let wide = Vec2::splat(18.0 * s);
                 self.outline((place(site.at) - wide / 2.0).round(), wide, color);
             }
@@ -790,19 +830,19 @@ impl Hud {
             self.dot(
                 place(building.at),
                 big,
-                banner(building.tribe) * Vec3::splat(shade).extend(1.0),
+                banner(world.clan(building.tribe)) * Vec3::splat(shade).extend(1.0),
             );
         }
         // Where somebody was seen a short while ago.
         for sighting in &known.units {
-            let color = banner(sighting.tribe) * Vec3::splat(0.35).extend(1.0);
+            let color = banner(world.clan(sighting.tribe)) * Vec3::splat(0.35).extend(1.0);
             self.dot(place(sighting.at), 3.0, color);
         }
         for person in world.people.iter().filter(|p| p.is_here()) {
             let seen = world.sees(shown.us, Target::Person(person.id));
             if seen && matches!(person.place, Place::Outside) {
                 let big = if person.is_soldier() { 3.4 } else { 2.0 };
-                self.dot(place(person.spot()), big, banner(person.tribe));
+                self.dot(place(person.spot()), big, banner(world.clan(person.tribe)));
             }
         }
         for vehicle in world.vehicles.iter().filter(|v| !v.gone) {
@@ -810,7 +850,11 @@ impl Hud {
                 continue;
             }
             self.dot(place(vehicle.spot()), 4.4, INK);
-            self.dot(place(vehicle.spot()), 3.2, banner(vehicle.tribe));
+            self.dot(
+                place(vehicle.spot()),
+                3.2,
+                banner(world.clan(vehicle.tribe)),
+            );
         }
         // The frame's corners, joined by dots.
         for i in 0..4 {
@@ -889,11 +933,11 @@ impl Hud {
                 .tribes
                 .iter()
                 .filter(|t| t.id != shown.us)
-                .map(|t| t.id.name())
+                .map(|t| t.clan.name())
                 .collect();
             let (are, names) = match beaten.as_slice() {
-                [one] => ("is", (*one).to_owned()),
-                [first @ .., last] => ("are", format!("{} and {last}", first.join(", "))),
+                [one] => ("are", format!("The {one}")),
+                [first @ .., last] => ("are", format!("The {} and {last}", first.join(", "))),
                 [] => ("is", "Nobody".to_owned()),
             };
             let line = format!("{names} {are} beaten after {minutes:.0} minutes.");
@@ -1019,7 +1063,9 @@ mod tests {
             hud.lay_out(&shown(&world, &selection, &settings), size, density);
             let haul = tables::nearest_site(&world, TribeId(0), world.bases[0].at).unwrap();
             let trades = Profession::TRADES.map(Button::Choose);
-            let buildings = BuildingKind::BUILDABLE.map(Button::Build);
+            let clan = world.clan(TribeId(0));
+            let buildings: Vec<Button> = clan.buildings().map(Button::Build).collect();
+            assert_eq!(buildings.len(), 9);
             let orders = [
                 Button::Haul(haul),
                 Button::Found,
@@ -1071,6 +1117,10 @@ mod tests {
             let full = look(&menu);
             assert!(full.contains(&Button::Begin) && full.contains(&Button::NewSeed));
             assert!(full.contains(&Button::Skill(3, Difficulty::Easy)));
+            assert!(full.contains(&Button::Against(3)));
+            for clan in Clan::ALL {
+                assert!(full.contains(&Button::Lead(clan)));
+            }
             assert!(full.contains(&Button::Fog(FogOfWar::Off)));
             assert!(!full.contains(&Button::Continue) && !full.contains(&Button::MoreRivals));
             menu.drop_rival();
@@ -1109,7 +1159,9 @@ mod tests {
                 ..shown(&world, &selection, &settings)
             };
             let all = choosing::candidates(&list, trade);
-            let suits: Vec<f32> = all.iter().map(|p| p.attributes.suit(trade)).collect();
+            // Whoever has a trade already comes after those who have none.
+            let hands = all.iter().filter(|p| p.profession == Profession::Hand);
+            let suits: Vec<f32> = hands.map(|p| p.attributes.suit(trade)).collect();
             assert!(suits.is_sorted_by(|a, b| a >= b), "{trade:?}: {suits:?}");
             for sex in Sex::ALL {
                 assert!(all.iter().any(|p| p.sex == sex));

@@ -79,13 +79,13 @@ jobs:
 
   # The page played in headless Chromium, one job for each of the check's visits. The runner has no
   # GPU either: the WebGL 2 path is drawn on the CPU. The pictures are in the run's artifacts
-  # `web-check-skirmish` and `web-check-people`.
+  # `web-check-skirmish`, `web-check-people` and `web-check-tribe`.
   browser:
     needs: page
     strategy:
       fail-fast: false
       matrix:
-        visit: [skirmish, people]
+        visit: [skirmish, people, tribe]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:

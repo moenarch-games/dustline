@@ -1,8 +1,10 @@
 //! Tribes led by the simulation. A [`Mind`] knows of the others what its tribe has seen, reads it
 //! through [`World::view`] alone and answers with the same [`Command`]s as a player; it gets
 //! nothing for free. Its [`Doctrine`] says what kind of leader it is
-//! and how good a one: the levels of difficulty are doctrines.
+//! and how good a one: the levels of difficulty are doctrines. Its [`Bent`] is what it makes of the
+//! clan it leads, on every level alike.
 
+mod bent;
 mod economy;
 mod war;
 
@@ -13,6 +15,7 @@ use crate::ids::TribeId;
 use crate::people::Person;
 use crate::setup::Difficulty;
 use crate::world::World;
+pub use bent::Bent;
 use war::Party;
 
 /// Ticks between two thoughts of the quickest.
@@ -50,11 +53,9 @@ pub struct Doctrine {
     /// Whether it looks before it leaps: it goes for the enemy it can beat instead of the nearest,
     /// raids where few defend, breaks a losing fight off and keeps trucks out of one.
     pub weighs: bool,
-    /// Whether it calls its raiders back when its camp is attacked, guards where it hauls, and
-    /// keeps raiders from places that are guarded.
+    /// Whether it meets an attack with everybody together, calls its raiders back for that, guards
+    /// where it hauls, and keeps raiders from places that are guarded.
     pub covers: bool,
-    /// Whether a strike gathers before it attacks.
-    pub gathers: bool,
 }
 
 impl Doctrine {
@@ -77,7 +78,6 @@ impl Doctrine {
         expands: None,
         weighs: true,
         covers: false,
-        gathers: false,
     };
 
     /// Slow to decide, few soldiers, raids at random and waits long before it dares.
@@ -96,23 +96,25 @@ impl Doctrine {
         ..Self::RAIDERS
     };
 
-    /// Arms early, gathers its soldiers and strikes as soon as it is the stronger one. It raids late
-    /// and only with a few it can spare beside a full strike, where few defend, holds the sites it
-    /// hauls from and in time settles a second one.
+    /// Arms early and spends nothing on guns on wheels but what its people are made for. It meets an
+    /// attack with everybody together, holds the sites it hauls from, raids late, and waits
+    /// until it is twice as strong as a camp, for people at home beat as many who come. Then it sees
+    /// that through: who turns back is shot on the way.
     pub const WARLORDS: Self = Self {
-        soldiers: 0.55,
-        armed_women: 0.55,
+        soldiers: 0.5,
+        armed_women: 0.3,
         raids: Some((700.0, 400.0)),
         raid_size: 4,
-        strike_size: 20,
-        advantage: 1.25,
+        strike_size: 26,
+        advantage: 2.0,
         guard: 0.25,
-        posts: 4,
-        buggies: 2,
+        posts: 2,
+        trucks: 1,
+        buggies: 0,
         scouts: 1,
         expands: Some(1500.0),
+        weighs: false,
         covers: true,
-        gathers: true,
         ..Self::RAIDERS
     };
 
@@ -172,7 +174,7 @@ pub struct Mind {
 }
 
 /// After so many seconds a tribe stops sparing those its future hangs on.
-const DESPERATE: f32 = 3000.0;
+const DESPERATE: f32 = 2400.0;
 
 /// Fewer grown women or men than this, and a tribe keeps them at home until the children are grown.
 const FRAIL: usize = 5;
@@ -213,6 +215,14 @@ impl Mind {
 
     /// The commands `tribe` gives now. To be asked every [`THINKS_EVERY`] ticks.
     pub fn think(&mut self, world: &World, tribe: TribeId) -> Vec<Command> {
+        let doctrine = self.doctrine;
+        self.doctrine = doctrine.suited(world.clan(tribe));
+        let orders = self.decide(world, tribe);
+        self.doctrine = doctrine;
+        orders
+    }
+
+    fn decide(&mut self, world: &World, tribe: TribeId) -> Vec<Command> {
         let mut orders = Vec::new();
         self.thoughts += 1;
         if !self.thoughts.is_multiple_of(self.doctrine.tempo.max(1)) {
@@ -224,6 +234,7 @@ impl Mind {
             .map(|base| base.id);
         if let Some(home) = home {
             self.train(world, tribe, home, &mut orders);
+            self.teach_the_young(world, home, &mut orders);
             for base in world.bases_of(tribe) {
                 self.build(world, base.id, base.id == home, &mut orders);
             }

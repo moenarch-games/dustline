@@ -3,10 +3,10 @@
 use dustline_sim::people::{self, Cause, Fate, RETRAINING, RETRAINING_SCRAP};
 use dustline_sim::replay::{Match, Record};
 use dustline_sim::rival::{Doctrine, Mind};
-use dustline_sim::world::{Defeat, FOUNDERS, FOUNDING, SUPPLIES};
+use dustline_sim::world::Defeat;
 use dustline_sim::{
-    BaseId, BuildingKind, Command, Event, Order, PersonId, Profession, Refusal, Resource, Route,
-    Setup, Source, TICKS_PER_SECOND, TribeId, Unit, VehicleId, VehicleKind, World,
+    BaseId, BuildingKind, Clan, Command, Event, Order, PersonId, Profession, Refusal, Resource,
+    Route, Setup, Source, TICKS_PER_SECOND, TribeId, Unit, VehicleId, VehicleKind, World,
 };
 
 const US: TribeId = TribeId(0);
@@ -59,7 +59,7 @@ fn a_competent_player_wins() {
         let mut seen = world.deposits.len();
         let buried = scrap(&world);
         let mut wrecks = 0.0;
-        let (mut placed, mut made, mut come) = ([0.0; 2], [0; 2], 0);
+        let (mut placed, mut made, mut paid, mut come) = ([0.0; 2], [0; 2], 0.0, 0);
         while !world.is_over() && world.seconds() < 3000.0 {
             world.tick();
             for deposit in &world.deposits[seen..] {
@@ -72,7 +72,11 @@ fn a_competent_player_wins() {
                         let building = &world.buildings[id.index()];
                         placed[building.tribe.index()] += building.kind.spec().scrap;
                     }
-                    Event::Made(id) => made[world.vehicles[id.index()].tribe.index()] += 1,
+                    Event::Made(id) => {
+                        let vehicle = &world.vehicles[id.index()];
+                        made[vehicle.tribe.index()] += 1;
+                        paid += world.price(vehicle.tribe, vehicle.kind)[Resource::Scrap];
+                    }
                     Event::Joined(_) | Event::Born(_) => come += 1,
                     _ => {}
                 }
@@ -87,13 +91,12 @@ fn a_competent_player_wins() {
         assert!(world.tribes[1].defeat.is_some());
         // Both tribes paid for what they built with what they started with or dug out.
         let dug = buried + wrecks - scrap(&world);
-        let spent = placed[0] + placed[1] + 45.0 * (made[0] + made[1]) as f32;
-        assert!(
-            spent <= 2.0 * SUPPLIES[Resource::Scrap] + dug,
-            "seed {seed}"
-        );
+        let spent = placed[0] + placed[1] + paid;
+        let clans = [Clan::Lanternfolk, Clan::Rustmarch];
+        let brought = clans.map(|clan| clan.ways().supplies[Resource::Scrap]);
+        assert!(spent <= brought[0] + brought[1] + dug, "seed {seed}");
         let all = world.people.len();
-        assert_eq!(all, 2 * FOUNDERS + come, "people from nowhere");
+        assert_eq!(all, 2 * 30 + come, "people from nowhere");
         for tribe in [US, THEM] {
             let i = tribe.index();
             let vehicles = world.vehicles.iter().filter(|v| v.tribe == tribe).count();
@@ -193,7 +196,7 @@ fn a_tribe_without_farmers_starves_and_one_with_farmers_does_not() {
     assert_eq!(weak.count(), without.folk(US).count(), "somebody is fed");
     let with = play_with(6);
     assert_eq!(starved(&with, US), 0);
-    assert!(with.folk(US).count() >= FOUNDERS - 2);
+    assert!(with.folk(US).count() >= 28);
     assert!(with.bases[0].stock[Resource::Food] > 20.0);
 }
 
@@ -254,7 +257,7 @@ fn a_raid_on_an_unescorted_hauler_all_but_stops_the_deliveries() {
         (truck.gone, world.vehicles[0].delivered - truck.delivered)
     };
     let (mut before, mut after) = (0.0, 0.0);
-    for seed in [3, 6, 7] {
+    for seed in 3..=8 {
         let (gone, usual) = haul(seed, false);
         assert!(!gone && usual > 50.0, "seed {seed}: {usual}");
         // Wrecked, or left standing where its driver died; a single load may slip through.
@@ -302,7 +305,7 @@ fn a_second_profession_costs_what_the_rules_say() {
     assert_eq!(second.scrap, fresh.scrap + RETRAINING_SCRAP);
     assert!(second.lost_skill >= farmed);
     let person = &world.people[id.index()];
-    assert_eq!(person.skill, people::TRAINED);
+    assert_eq!(person.skill, world.ways(US).trained);
     assert!(person.regret > 0.0, "nobody gives a trade up gladly");
 }
 
@@ -332,7 +335,8 @@ fn a_truck_founds_a_second_base_that_lives_off_the_far_site() {
     assert_eq!(refused, Err(Refusal::TooNear));
     // Nothing more is built until the scrap for a new camp is together.
     world.tribes[0].mind = None;
-    while !world.bases[0].stock.covers(&FOUNDING) && world.seconds() < 600.0 {
+    let (needs, _) = world.ways(US).founding.unwrap();
+    while !world.bases[0].stock.covers(&needs) && world.seconds() < 600.0 {
         world.tick();
     }
     world.apply(US, &Command::Found { vehicle, at }).unwrap();
@@ -378,6 +382,9 @@ fn a_medic_saves_who_would_bleed_to_death() {
     let fight = |medics: usize| {
         let mut world = World::new(&Setup::duel(9));
         world.tribes[1].mind = None;
+        for person in &mut world.people {
+            person.profession = Profession::Hand;
+        }
         let base = BaseId(0);
         let kind = BuildingKind::Infirmary;
         let at = world.find_place(base, kind, world.bases[0].at).unwrap();

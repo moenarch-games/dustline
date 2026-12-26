@@ -4,7 +4,7 @@
 use crate::Start;
 use crate::game::{Game, US};
 use crate::gpu::Gpu;
-use dustline_sim::{Setup, TICK, World};
+use dustline_sim::{BuildingKind, Setup, TICK, World};
 use render_engine::glam::Vec2;
 use std::path::{Path, PathBuf};
 
@@ -21,22 +21,25 @@ pub struct Args {
     until_fight: bool,
     /// Or only when two enemy tribes fire at each other.
     until_clash: bool,
+    /// Until what only the player's people have is in use.
+    until_own: bool,
     look: Option<String>,
     distance: Option<f32>,
     /// Degrees the camera is turned, and how steeply it looks down.
     turn: f32,
     pitch: Option<f32>,
-    /// Panels to open: `menu`, `people`, `help`, `soldier`, `soldiers`, `truck`, `workshop`, `camp`.
+    /// Panels to open: `menu`, `people`, `help`, `soldier`, `soldiers`, `truck`, `workshop`, `camp`,
+    /// `own`, `neighbour`.
     open: Vec<String>,
     size: Option<(u32, u32)>,
 }
 
 const USAGE: &str = "usage: dustline-client [--seed N] [--land small|medium|large] \
-    [--rivals easy|normal|hard,...] [--fog unknown|mapped|off] [--autoplay] \
-    [--frames TICKS [--until-fight|--until-clash] [--screenshot FILE [--every N]] \
-    [--look base|middle|fight|clash|enemy|scout|X,Y] \
+    [--clan TRIBE] [--rivals easy|normal|hard[-TRIBE],...] [--fog unknown|mapped|off] [--autoplay] \
+    [--frames TICKS [--until-fight|--until-clash|--until-own] [--screenshot FILE [--every N]] \
+    [--look peoples|own|base|middle|fight|clash|enemy|scout|X,Y] \
     [--distance M] [--turn DEGREES] [--pitch DEGREES] \
-    [--open menu|people|choose|help|soldier|soldiers|scout|mother|child|truck|workshop|camp]... [--size WxH]]";
+    [--open menu|people|choose|help|soldier|soldiers|scout|mother|child|truck|workshop|camp|own|neighbour]... [--size WxH]]";
 
 impl Args {
     pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Self, String> {
@@ -53,6 +56,10 @@ impl Args {
                     parsed.until_fight = true;
                     continue;
                 }
+                "--until-own" => {
+                    parsed.until_own = true;
+                    continue;
+                }
                 "--until-clash" => {
                     parsed.until_clash = true;
                     continue;
@@ -64,7 +71,7 @@ impl Args {
             let number = || value.parse::<u32>().map_err(|_| USAGE.to_owned());
             match name.as_str() {
                 "--frames" => parsed.frames = Some(number()?),
-                "--seed" | "--land" | "--rivals" | "--fog" => {
+                "--seed" | "--land" | "--rivals" | "--fog" | "--clan" => {
                     setup.push((name[2..].to_owned(), value))
                 }
                 "--every" => parsed.every = Some(number()?.max(1)),
@@ -96,6 +103,14 @@ fn place(world: &World, look: &str) -> Option<Vec2> {
         "base" => world.bases_of(US).next().map(|b| b.at),
         "middle" => Some(Vec2::ZERO),
         "scout" => world.folk(US).find(|p| p.is_scout()).map(|p| p.spot()),
+        "own" => {
+            // Where it is used, if it is anywhere.
+            let vehicles = world.vehicles_of(US).filter(|v| v.kind.owner().is_some());
+            let vehicle = vehicles.max_by_key(|v| (v.aim.is_some(), v.riders.len()));
+            let mut buildings = world.buildings.iter();
+            let building = buildings.find(|b| b.tribe == US && !b.gone && b.kind.owner().is_some());
+            vehicle.map(|v| v.spot()).or_else(|| building.map(|b| b.at))
+        }
         "enemy" => world.bases.iter().find(|b| b.tribe != US).map(|b| b.at),
         "fight" | "clash" => {
             let ours_too = look == "fight";
@@ -112,6 +127,30 @@ fn place(world: &World, look: &str) -> Option<Vec2> {
             Some(Vec2::new(x.parse().ok()?, y.parse().ok()?))
         }
     }
+}
+
+/// Whether children learn, somebody shoots from it, or whatever else it is for.
+fn is_own_in_use(world: &World) -> bool {
+    let shoots = |id| {
+        let mut staff = world.staff(id);
+        staff.any(|p| p.aim.is_some() && world.post_of(p).is_some())
+    };
+    let mut buildings = world.buildings.iter();
+    let building = buildings.any(|b| {
+        b.tribe == US
+            && b.is_ready()
+            && match b.kind {
+                BuildingKind::LanternHouse => {
+                    let young = world.residents(b.base).filter(|p| !p.is_grown());
+                    young.filter(|p| p.training.is_some()).count() > 1
+                }
+                BuildingKind::Eyrie => shoots(b.id),
+                BuildingKind::DeepWell => true,
+                _ => false,
+            }
+    });
+    let mut vehicles = world.vehicles_of(US);
+    building || vehicles.any(|v| v.kind.owner().is_some() && v.aim.is_some())
 }
 
 pub fn run(args: &Args) -> Result<(), String> {
@@ -134,12 +173,18 @@ pub fn run(args: &Args) -> Result<(), String> {
         game.play(&mut gpu, seconds);
         let last = frame == frames
             || args.until_fight && game.is_fight_on()
-            || args.until_clash && game.is_clash_on();
+            || args.until_clash && game.is_clash_on()
+            || args.until_own && frame % 10 == 0 && is_own_in_use(game.world());
         if !last && args.every.is_none_or(|every| frame % every != 0) {
             continue;
         }
         if let Some(look) = &args.look {
-            let at = place(game.world(), look).unwrap_or(Vec2::ZERO);
+            let at = if look == "peoples" {
+                Some(game.parade())
+            } else {
+                place(game.world(), look)
+            };
+            let at = at.unwrap_or(Vec2::ZERO);
             let turn = if turned { 0.0 } else { args.turn };
             turned = true;
             let pitch = args.pitch.unwrap_or(0.92);
