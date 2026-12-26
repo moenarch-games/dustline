@@ -21,8 +21,8 @@ use dustline_sim::land::bearing;
 use dustline_sim::replay::Match;
 use dustline_sim::rival::{Doctrine, Mind, THINKS_EVERY};
 use dustline_sim::{
-    BaseId, BuildingKind, Command, Event, Known, Order, PersonId, Profession, Refusal, Route,
-    Setup, Source, TICK, TribeId, Unit, VehicleId, VehicleKind,
+    BaseId, BuildingKind, Command, Event, Known, Order, PersonId, Refusal, Route, Setup, Source,
+    TICK, TribeId, Unit, VehicleId, VehicleKind,
 };
 use render_engine::glam::{Vec2, Vec3};
 use render_engine::grading::{ColorGrading, ColorGradingGlobal, ColorGradingSection};
@@ -1069,7 +1069,7 @@ impl Game {
     pub fn open(&mut self, panel: &str) {
         match panel {
             "people" => self.people_open = true,
-            "choose" => self.choosing = Some(Choice::Trade(Profession::Medic)),
+            "choose" => self.choosing = Some(Choice::Trade(dustline_sim::Profession::Medic)),
             "help" => self.help_open = true,
             "menu" => {
                 self.menu = Some(Menu::new(self.play.world.setup.clone(), Left::Nothing));
