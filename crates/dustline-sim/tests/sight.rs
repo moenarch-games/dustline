@@ -345,9 +345,11 @@ fn a_glimpse_does_not_undo_a_count() {
     // The scout goes home, and another looks from afar.
     let home = world.bases[0].at;
     send(&mut world, PersonId(1), home);
+    let awake = |p: &&dustline_sim::Person| p.is_up() && p.is_grown() && p.id != PersonId(1);
+    let other = world.folk(US).find(awake).unwrap().id;
     send(
         &mut world,
-        PersonId(2),
+        other,
         camp + (home - camp).normalize() * 38.0,
     );
     play(&mut world, 110.0);

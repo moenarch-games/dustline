@@ -77,6 +77,16 @@ impl BuildingKind {
         }
     }
 
+    /// How high over the ground those who work in it stand.
+    #[must_use]
+    pub const fn deck(self) -> f32 {
+        match self {
+            Self::GuardPost => 3.1,
+            Self::Eyrie => 6.27,
+            _ => 0.0,
+        }
+    }
+
     /// Whether soldiers stand on it, shoot farther and are hard to hit.
     #[must_use]
     pub const fn is_post(self) -> bool {

@@ -51,7 +51,7 @@ pub const CONDENSING: f32 = 15.0;
 pub const MOISTURE: f32 = 900.0;
 /// Water a deep well draws in a day, and what the ground under a tribe holds in all.
 pub const WELL: f32 = 45.0;
-pub const GROUNDWATER: f32 = 1500.0;
+pub const GROUNDWATER: f32 = 1000.0;
 /// Water the sails of a wain draw in a day while the air is still moist.
 pub const DEW: f32 = 9.0;
 /// How much sooner grief heals under a lamp.
@@ -1411,7 +1411,8 @@ impl World {
         person.reload = (person.reload - TICK).max(0.0);
         person.shaken = (person.shaken - TICK).max(0.0);
         person.hunger = (person.hunger + HUNGER * person.appetite() * TICK).min(1.4);
-        person.thirst = (person.thirst + THIRST * person.growth() * TICK).min(1.4);
+        let frugal = self.tribes[person.tribe.index()].clan.ways().thirst;
+        person.thirst = (person.thirst + frugal * THIRST * person.growth() * TICK).min(1.4);
         if person.is_infant() {
             // Fed and put to bed by whoever is near.
             let stock = &mut self.bases[person.base.index()].stock;

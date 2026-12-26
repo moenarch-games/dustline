@@ -257,7 +257,7 @@ fn a_raid_on_an_unescorted_hauler_all_but_stops_the_deliveries() {
         (truck.gone, world.vehicles[0].delivered - truck.delivered)
     };
     let (mut before, mut after) = (0.0, 0.0);
-    for seed in [3, 6, 7] {
+    for seed in 3..=8 {
         let (gone, usual) = haul(seed, false);
         assert!(!gone && usual > 50.0, "seed {seed}: {usual}");
         // Wrecked, or left standing where its driver died; a single load may slip through.

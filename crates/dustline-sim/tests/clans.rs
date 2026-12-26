@@ -265,6 +265,7 @@ fn every_leader_uses_what_only_its_people_have() {
 fn trucks_get_past_their_own_escorts() {
     let mut world = World::new(&Setup::between(5, Clan::Rustmarch, Clan::Saltwalkers));
     world.tribes[0].mind = Some(Mind::new(Doctrine::STEADY));
+    world.tribes[1].mind = Some(Mind::new(Doctrine::PEACEFUL));
     let mut brought = 0;
     while world.seconds() < 1100.0 && !world.is_over() {
         world.tick();
@@ -274,7 +275,7 @@ fn trucks_get_past_their_own_escorts() {
             brought += u32::from(ours && world.seconds() > 400.0);
         }
     }
-    assert!(brought >= 4, "{brought} loads");
+    assert!(brought >= 4, "{brought} loads in {} s", world.seconds());
 }
 
 /// A save in which a tribe is another people than it began as does not belong here.
@@ -285,4 +286,25 @@ fn a_save_keeps_who_is_who() {
     let loaded = Match::load(&saved).unwrap();
     assert_eq!(loaded.world.clan(US), Clan::Kestrels);
     assert_eq!(loaded.world.clan(THEM), Clan::Thornwell);
+}
+
+/// Guards stay on their post when enemies come, and shoot from up there.
+#[test]
+fn a_guard_holds_the_post() {
+    let mut world = quiet(Clan::Kestrels);
+    build(&mut world, BuildingKind::Eyrie).unwrap();
+    let post = world.buildings.last().unwrap().at;
+    let guard = world.recruit(US, HOME, post + Vec2::X * 2.0);
+    world.people[guard.index()].profession = Profession::Soldier;
+    play(&mut world, 25.0);
+    let raider = world.recruit(TribeId(1), world.bases[1].id, post + Vec2::X * 38.0);
+    world.people[raider.index()].profession = Profession::Soldier;
+    let mut shot = false;
+    for _ in 0..40 {
+        play(&mut world, 0.25);
+        let guard = &world.people[guard.index()];
+        assert_eq!(world.post_of(guard), Some(BuildingKind::Eyrie));
+        shot |= guard.aim.is_some();
+    }
+    assert!(shot, "nobody shot from it");
 }

@@ -736,7 +736,17 @@ impl Stage {
         let Some(moved) = motion.people.get(person.id.index()) else {
             return;
         };
-        let (feet, facing) = moved.between(share);
+        let (mut feet, facing) = moved.between(share);
+        if let (Some(_), Task::Work { building, spot }) = (sim.post_of(person), person.task) {
+            // Up on the post, side by side if it holds two.
+            let post = &sim.buildings[building.index()];
+            let across = match post.kind.spec().places {
+                1 => 0.0,
+                _ => 0.41 - 0.82 * spot as f32,
+            };
+            let on = Vec2::from_angle(post.yaw).rotate(Vec2::new(0.45, across));
+            feet = sim.land.above(post.at, post.kind.deck()) + Vec3::new(on.x, 0.0, on.y);
+        }
         let size = if seat.is_some() {
             1.0
         } else {

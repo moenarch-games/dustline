@@ -131,7 +131,10 @@ fn place(world: &World, look: &str) -> Option<Vec2> {
 
 /// Whether children learn, somebody shoots from it, or whatever else it is for.
 fn is_own_in_use(world: &World) -> bool {
-    let shoots = |id| world.staff(id).any(|p| p.aim.is_some());
+    let shoots = |id| {
+        let mut staff = world.staff(id);
+        staff.any(|p| p.aim.is_some() && world.post_of(p).is_some())
+    };
     let mut buildings = world.buildings.iter();
     let building = buildings.any(|b| {
         b.tribe == US

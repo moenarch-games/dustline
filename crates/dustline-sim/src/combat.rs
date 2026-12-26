@@ -17,6 +17,8 @@ use crate::world::{Event, World};
 pub struct Weapon {
     pub range: f32,
     pub damage: f32,
+    /// Metres over the ground it is held.
+    pub height: f32,
     /// Seconds between shots.
     pub pause: f32,
     /// The chance to hit somebody standing in the open at no distance, without skill.
@@ -26,6 +28,7 @@ pub struct Weapon {
 /// A soldier's rifle.
 pub const RIFLE: Weapon = Weapon {
     range: 28.0,
+    height: 1.35,
     damage: 13.0,
     pause: 1.1,
     aim: 0.38,
@@ -33,6 +36,7 @@ pub const RIFLE: Weapon = Weapon {
 /// What everybody else has at hand.
 pub const SCRAP_PISTOL: Weapon = Weapon {
     range: 11.0,
+    height: 1.35,
     damage: 6.0,
     pause: 1.6,
     aim: 0.25,
@@ -40,6 +44,7 @@ pub const SCRAP_PISTOL: Weapon = Weapon {
 /// The gun of a buggy.
 pub const MOUNTED_GUN: Weapon = Weapon {
     range: 36.0,
+    height: 2.1,
     damage: 10.0,
     pause: 0.32,
     aim: 0.3,
@@ -47,6 +52,7 @@ pub const MOUNTED_GUN: Weapon = Weapon {
 /// The gun of a ram.
 pub const RAM_GUN: Weapon = Weapon {
     range: 32.0,
+    height: 2.1,
     damage: 15.0,
     pause: 0.45,
     aim: 0.28,
@@ -56,6 +62,7 @@ const BREACH: f32 = 2.2;
 /// What a rifle's butt or a tool does to somebody within arm's reach; strength decides.
 pub const BLOW: Weapon = Weapon {
     range: 2.4,
+    height: 1.35,
     damage: 15.0,
     pause: 1.1,
     aim: 0.7,
@@ -225,13 +232,15 @@ impl World {
         if !self.bears_rifle(person) {
             return SCRAP_PISTOL;
         }
-        let post = match self.post_of(person) {
+        let post = self.post_of(person);
+        let farther = match post {
             Some(BuildingKind::Eyrie) => EYRIE_RANGE,
             Some(_) => POST_RANGE,
             None => 0.0,
         };
         Weapon {
-            range: RIFLE.range + self.ways(person.tribe).reach + post,
+            range: RIFLE.range + self.ways(person.tribe).reach + farther,
+            height: RIFLE.height + post.map_or(0.0, BuildingKind::deck),
             ..RIFLE
         }
     }
@@ -244,7 +253,8 @@ impl World {
     }
 
     /// The post `person` stands on.
-    pub(crate) fn post_of(&self, person: &Person) -> Option<BuildingKind> {
+    #[must_use]
+    pub fn post_of(&self, person: &Person) -> Option<BuildingKind> {
         match person.task {
             Task::Work { building, .. } if person.velocity == Vec2::ZERO => {
                 Some(self.buildings[building.index()].kind).filter(|kind| kind.is_post())
@@ -466,7 +476,7 @@ impl World {
             let off = |chance: &mut crate::hash::Chance| chance.between(-1.6, 1.6);
             end += Vec3::new(off(&mut self.chance), -0.6, off(&mut self.chance));
         }
-        let muzzle = self.land.above(at, if heavy { 2.1 } else { 1.35 });
+        let muzzle = self.land.above(at, weapon.height);
         let against = self.target_tribe(aim).unwrap_or(tribe);
         self.flash(against, at);
         self.events.push(Event::Shot {

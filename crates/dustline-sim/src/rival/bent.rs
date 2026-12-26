@@ -16,6 +16,8 @@ pub struct Bent {
     pub strike_size: f32,
     pub advantage: f32,
     pub posts: usize,
+    /// How much later it raids, and how much more rarely.
+    pub raids: f32,
     pub trucks: usize,
     /// Guns on wheels it has at least, and the kind it prefers.
     pub guns: usize,
@@ -37,6 +39,7 @@ const PLAIN: Bent = Bent {
     strike_size: 1.0,
     advantage: 1.0,
     posts: 0,
+    raids: 1.0,
     trucks: 0,
     guns: 0,
     gun: VehicleKind::Buggy,
@@ -75,8 +78,10 @@ const SALTWALKERS: Bent = Bent {
 const THORNWELL: Bent = Bent {
     soldiers: 1.35,
     mouths: 7,
-    strike_size: 0.9,
-    posts: 1,
+    strike_size: 1.1,
+    advantage: 1.1,
+    posts: 2,
+    raids: 2.25,
     own_after: BuildingKind::Shelter,
     ..PLAIN
 };
@@ -120,7 +125,10 @@ impl Doctrine {
             (Some(own), Some(bent)) => Some(own.min(bent)),
             (own, bent) => own.or(bent),
         };
+        let raids = self.raids;
+        let raids = raids.map(|(first, every)| (first * bent.raids, every * bent.raids));
         Self {
+            raids,
             soldiers: self.soldiers * bent.soldiers,
             armed_women: self.armed_women.max(bent.armed_women),
             mouths: (self.mouths * bent.mouths).div_ceil(PLAIN.mouths),

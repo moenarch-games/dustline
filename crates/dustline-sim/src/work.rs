@@ -28,6 +28,8 @@ const NIGHT: f32 = 42.0;
 /// Needs beyond which people stop working and see to them.
 const PECKISH: f32 = 0.55;
 const SLEEPY: f32 = 0.8;
+/// How near to a post its guard still climbs up when enemies come.
+const TO_ARMS: f32 = 14.0;
 /// Within this of a camp somebody under orders goes to eat by themselves.
 const NEAR_HOME: f32 = 70.0;
 /// How close to a building's wall its door is.
@@ -189,6 +191,14 @@ impl World {
                     .flatten()
             });
             if foe.is_some() && !person.is_wounded() {
+                // Who guards from a post stays up there: it is what the post is for.
+                if let Task::Work { building, .. } = person.task {
+                    let post = &self.buildings[building.index()];
+                    let near = post.at.distance(person.spot()) < TO_ARMS;
+                    if post.kind.is_post() && post.is_ready() && near {
+                        return person.task;
+                    }
+                }
                 self.people[i].aim = foe;
                 return Task::Fight;
             }

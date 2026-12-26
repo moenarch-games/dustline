@@ -61,6 +61,8 @@ pub struct Ways {
     pub load: f32,
     /// How much a store holds.
     pub store: f32,
+    /// Water somebody drinks in a day.
+    pub thirst: f32,
 
     // What they build.
     /// How fast they build and mend.
@@ -148,6 +150,7 @@ const USUAL: Ways = Ways {
     birth_risk: 1.0,
     born_on_the_road: false,
     grief: 1.0,
+    thirst: 1.0,
     wanderers: 240.0,
     aim_at_home: 1.0,
     aim_abroad: 1.0,
@@ -160,7 +163,8 @@ const USUAL: Ways = Ways {
 
 const LANTERNFOLK: Ways = Ways {
     skilled: &[Profession::Medic],
-    wanderers: 100.0,
+    thirst: 0.85,
+    wanderers: 120.0,
     grief: 1.4,
     raid_hurts: 1.3,
     ..USUAL
@@ -301,7 +305,7 @@ impl Clan {
                 idea: "They keep a lamp burning, and nobody is left out in the dark.",
                 strength: [
                     "Children learn a trade from ten on and grow up skilled.",
-                    "Wanderers join them more than twice as often.",
+                    "Wanderers join them twice as often, and they share water: each needs less.",
                 ],
                 price: [
                     "Every death weighs far more on all of them, and grief drives them away.",
