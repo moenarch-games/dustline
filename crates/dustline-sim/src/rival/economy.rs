@@ -171,19 +171,29 @@ impl Mind {
     }
 
     /// Has children who already lend a hand learn a trade where somebody teaches them: half of them
-    /// to fight, the others what they are best at.
+    /// to fight, the others what they are best at of what the tribe can use more of.
     pub(super) fn teach_the_young(&self, world: &World, home: BaseId, orders: &mut Vec<Command>) {
+        let tribe = world.bases[home.index()].tribe;
+        let people = world.folk(tribe).count();
+        let known = |p: &Person| p.training.map_or(p.profession, |t| t.to);
+        let useful = [
+            (Profession::Farmer, people / 5),
+            (Profession::Medic, people / 12),
+            (Profession::Mechanic, people / 16),
+        ];
+        let short = useful.into_iter().filter(|(trade, most)| {
+            world.folk(tribe).filter(|p| known(p) == *trade).count() < *most
+        });
+        let short: Vec<Profession> = short.map(|(trade, _)| trade).collect();
         for child in world.residents(home).filter(|p| p.is_helping()) {
             let fights = self.doctrine.soldiers > 0.0 && child.id.0.is_multiple_of(2);
-            let trades = [Profession::Mechanic, Profession::Farmer, Profession::Medic];
             let suit = |trade: &Profession| child.attributes.suit(*trade);
-            let best = trades
-                .into_iter()
-                .max_by(|a, b| suit(a).total_cmp(&suit(b)));
-            let to = if fights {
-                Profession::Soldier
-            } else {
-                best.unwrap_or(Profession::Farmer)
+            let best = short.iter().copied();
+            let best = best.max_by(|a, b| suit(a).total_cmp(&suit(b)));
+            let to = match best {
+                Some(best) if !fights => best,
+                _ if self.doctrine.soldiers > 0.0 => Profession::Soldier,
+                _ => continue,
             };
             if world.may_learn(child, to).is_ok() {
                 orders.push(Command::Train {
