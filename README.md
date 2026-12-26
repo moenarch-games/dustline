@@ -57,12 +57,16 @@ meets an attack with everybody together and sees its own through, but gets nothi
 so they fight among themselves too. A tribe is out when it is conquered, when its camps and its fighters are gone, when
 its people have had enough and leave, or when no other generation can follow. The last one left wins.
 
-- **Teach** people with the + beside a profession: it lists who suits it. Men and women differ in
-  strength, stamina, steadiness and care, and individuals more than that. Farmers first, then a mechanic, a driver, a
+- **Teach** people with the + beside a profession: it lists who suits it. Six values say what
+  somebody is made for: strength (gathers, carries, builds), toughness (takes wounds, tires late), swiftness (walks), steadiness
+  (shoots, makes vehicles), care (heals, farms) and wits (sees far, learns). Men and women differ in them, evenly, and
+  individuals more than that. Farmers first, then a mechanic, a driver, a
   medic and soldiers. A second profession costs about four times the time, and scrap.
 - **Think of the next generation**: the tribe grows by its own children. Couples have them while there
   is food, water, a free bed, peace and good morale. An expecting woman is spared heavy work in the end, a medic and an
-  infirmary make the birth safer, and a child eats for six minutes before it can learn anything. Every
+  infirmary make the birth safer, and a child eats for six minutes before it can learn anything.
+  Children take after their mother or their father in each value: *Find a partner*, for whoever is single, shows what
+  the children of two would be made for. Every
   woman at the front puts the tribe's future at risk, every man lost narrows it, and a tribe with only one of the
   two is about to end.
 - **Look around**: you see only what your people, vehicles and buildings see. Land you never saw is

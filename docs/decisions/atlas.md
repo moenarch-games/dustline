@@ -67,8 +67,7 @@ The next six answer questions about D1.m5 to D3.m5 (owner, 2026-12-26).
 - **D8.m5** There are about ten professions, of several kinds: "Let's say we have 10 different professions, some
   for gathering resources, some for being soldier, some for being medics/nurses and so on." Which ten was not said.
 - **D9.m5** There are about six values: "Let's get about 6 important values which are influences by gender and
-  inheritance". Which six was not said. With D8.m5 it goes beyond the interim answer of Q1.m3; both are still to
-  be built.
+  inheritance". Which six was not said, see Q1.m3.
 - **D10.m5** The risk that a conquered person runs away gets smaller as time passes since they were taken: "the risk fades with
   time." (2026-12-26). It answers whether it fades in Q3.m5; how fast was not said.
 
@@ -145,26 +144,31 @@ this milestone and open to correction.
   dare. In the scripted matches every one now ends, two tribes on the largest land after 66 minutes in the
   middle and 102 at most, five after 76 and 106; before, five never settled it in 90. *Recommendation:* keep it instead of a time limit; tune
   the store of water once the owner has felt how long a match should last.
-- **Q1.m3** Which attributes do people have, and how do men and women differ in them? *Interim:* the
-  table below; 100 is usual. Everybody is drawn around the average of their sex, so the sexes overlap
-  in all of them, and no profession is closed to anybody. *Recommendation:* keep attributes that each
-  change something one can see, and keep the individual worth looking at.
+- **Q1.m3** Which attributes do people have, and how do men and women differ in them? *Interim*, after D9.m5: the
+  six in the table; 100 is usual. Everybody who comes is drawn around the average of their sex, so the sexes
+  overlap in all of them, and no profession is closed to anybody. Over all six the sexes come out even, and each
+  is better made for some of the professions. *Recommendation:* keep attributes that each change something one
+  can see, and keep the individual worth looking at.
 
-  | Attribute | What it changes | Women | Men | Spread |
-  | --- | --- | --- | --- | --- |
-  | Strength | load on foot, loading trucks, building, damage taken, blows at arm's length; the strong eat more | 88 | 114 | 12 |
-  | Stamina | how soon they tire, pace, healing | 106 | 97 | 10 |
-  | Steadiness | shooting, making vehicles | 103 | 98 | 12 |
-  | Care | treating the hurt, growing food | 107 | 95 | 12 |
-  | Eyes | how far somebody sees | 100 | 100 | 10 |
+  | Attribute | What it changes | Counts for | Women | Men | Spread |
+  | --- | --- | --- | --- | --- | --- |
+  | Strength | how fast somebody gathers and how much they carry, loading trucks, building, blows at arm's length; the strong eat more | hands, drivers, mechanics | 90 | 112 | 16 |
+  | Toughness | how much they take before they fall, healing, falling ill, how soon they tire, how safely a mother gives birth | soldiers, farmers | 105 | 97 | 16 |
+  | Swiftness | how fast they walk and run | hands, medics, scouts | 97 | 103 | 12 |
+  | Steadiness | shooting, making vehicles | soldiers, mechanics | 102 | 98 | 16 |
+  | Care | treating the hurt, growing food | farmers, medics | 107 | 94 | 16 |
+  | Wits | how far they see, also at the wheel, and how fast they learn a trade and get better at it | scouts, drivers | 102 | 99 | 16 |
+
+  The spread was 10 to 12 and is wider so that it matters who is taught what: a leader who taught the worst
+  suited won as often as one who taught the best.
 - **Q2.m3** How does the player put people where they count? *Interim:* the + beside a profession lists
   who could learn it, the most suited first, with the attributes that count; the player picks.
   *Recommendation:* keep it; a button that picks for the player would take the decision away.
 - **Q3.m3** How does procreation work, and how does it fit into a match of 15 to 90 minutes?
   *Interim:* childhood is compressed and the years of grown people are not counted.
   - *Couples:* a single woman and a single man of one base who are not close kin find each other
-    after a while and stay together until one dies or leaves. Six couples start the match, two of
-    them expecting.
+    after a while and stay together until one dies or leaves. The player can bring two together sooner, see
+    Q12.m5. Six couples start the match, two of them expecting.
   - *Conception:* 110 s on average for a couple that is at home, fed and unhurt, while the base has
     food, water and a free bed for the child, morale of at least half, and no shots near the camp for 25 s.
     After a shelter or a camp has fallen nobody dares for 170 s. The leader can ask everybody to wait.
@@ -176,8 +180,7 @@ this milestone and open to correction.
   - *Childhood:* a year lasts 22 s. Infants are kept indoors for three years; children eat and drink
     less but need a bed, lend a hand with small loads from ten on and are grown at sixteen, after about six
     minutes, if they were fed. Then they learn a profession.
-  - *Inheritance:* a child gets 70% of what sets its parents' average apart from their sex, and a good
-    deal of its own.
+  - *Inheritance:* see Q12.m5.
 
   *Recommendation:* keep it and tune the 110 s once the owner has played; it decides how fast a tribe
   grows more than anything else.
@@ -356,3 +359,11 @@ this milestone and open to correction.
   have settled. *Recommendation:* keep it; they grow up as the victor's own.
 - **Q11.m5** How many people does a closed place hold? *Interim:* as many as have work there, and the camp everybody, though whoever has no
   work there stands about and eats. *Recommendation:* keep it; the price of too many captives is then food, not a rule of its own.
+- **Q12.m5** How do people take after their ancestors (D2.m5, D9.m5)? *Interim:* a child has each attribute from its mother or
+  from its father, two times in five each, and one time in five from neither. What is handed down is what sets the
+  parent apart from their sex, give or take a little: the daughter of a father who is strong for a man is strong for a
+  woman. The panel says what somebody has from whom. *Find a partner*, for whoever is single, lists who would have
+  them and what their children would be like on average; left alone, singles find each other by chance. Nobody is
+  brought together who mourns somebody close, is close kin or might still run away (D5.m5). Better leaders do the same.
+  *Recommendation:* keep it. It can be told in a sentence, and two people good at the same thing have children
+  who are better at it than most, which chance alone rarely brings.
