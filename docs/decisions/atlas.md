@@ -112,9 +112,8 @@ this milestone and open to correction.
 - **Q8** How do the other tribes behave, and what makes one difficult? *Interim:* every enemy tribe
   has its own difficulty, and none gets anything for free: the levels are doctrines (`rival.rs`) that
   differ in how quickly they decide, how many they arm, whether they look at the odds, whether they
-  guard their haulers and how early they strike. In scripted matches of all five peoples (small land, 60 each) a careful
-  leader beats *easy* in 67 %, *normal* in 63 % and *hard* in 45 %; one who is still learning in 82, 68 and
-  40 %. *Hard* waits until it is twice as strong as a camp, since people at home beat as many who come. They go for whoever holds what they
+  guard their haulers and how early they strike. In scripted matches of all five peoples (small land, 40 each) a careful
+  leader beats *easy* in 72 %, *normal* in 48 % and *hard* in 38 %. *Hard* waits until it is twice as strong as a camp, since people at home beat as many who come. They go for whoever holds what they
   need, the player or not. *Recommendation:* keep three levels and tune them once the owner has
   played against each, not before.
 - **Q9** Does the player see the whole map? *Interim:* no. A tribe sees what its people, vehicles and
