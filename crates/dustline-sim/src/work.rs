@@ -286,12 +286,11 @@ impl World {
         let half = person.takes_rations()
             && person.rations < person.pack() / 2.0
             && base.stock[Resource::Food].min(base.stock[Resource::Water]) > 15.0;
-        let starved = eats(0.75);
-        let worn = starved || person.fatigue > 0.95 || person.is_wounded();
+        let worn = eats(0.75) || person.fatigue > 0.95 || person.is_wounded();
         if !worn && !half || self.in_danger(person, 45.0) {
             return None;
         }
-        // Never more than a third at once, or half when their packs are empty.
+        // Never more than half at once.
         let guards = self.folk(person.tribe).filter(|p| match p.order {
             Some(Order::Guard { at: other }) => {
                 p.id != person.id && p.is_up() && other.distance(at) < 20.0
@@ -303,7 +302,7 @@ impl World {
             all += 1;
             gone += usize::from(off(guard) || guard.spot().distance(at) > 45.0);
         }
-        if all == 1 && !worn || gone >= all.div_ceil(if starved { 2 } else { 3 }) {
+        if all == 1 && !worn || gone >= all.div_ceil(2) {
             return None;
         }
         Some(if half || eats(0.3) {
