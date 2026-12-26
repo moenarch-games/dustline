@@ -276,26 +276,28 @@ this milestone and open to correction.
 - **Q7.m4** How even must the five be? *Interim:* over all lands each people wins between 40 and 60 of a
   hundred matches when an ordinary leader leads both sides, and no pairing is decided in the setup (none beyond
   90 to 10). The land may favour some: many neighbours close by suit the Rustmarch, wide land the Kestrels. Measured on
-  2026-12-26, 240 matches on each land (12 seeds, each pairing from both places), won in %:
+  2026-12-27, 160 matches on each land (8 seeds, each pairing from both places), won in %:
 
   | | Small | Medium | Large | all |
   | --- | ---: | ---: | ---: | ---: |
-  | Lanternfolk | 54 | 35 | 47 | 45 |
-  | Rustmarch | 60 | 55 | 32 | 49 |
-  | Saltwalkers | 35 | 49 | 52 | 45 |
-  | Thornwell | 55 | 59 | 57 | 57 |
-  | Kestrels | 45 | 51 | 61 | 52 |
+  | Lanternfolk | 77 | 59 | 42 | 59 |
+  | Rustmarch | 38 | 41 | 52 | 43 |
+  | Saltwalkers | 52 | 38 | 52 | 47 |
+  | Thornwell | 56 | 62 | 55 | 58 |
+  | Kestrels | 28 | 50 | 50 | 43 |
 
   | won in % against | Lanternfolk | Rustmarch | Saltwalkers | Thornwell | Kestrels |
   | --- | ---: | ---: | ---: | ---: | ---: |
-  | Lanternfolk |  | 39 | 53 | 46 | 44 |
-  | Rustmarch | 61 |  | 50 | 43 | 43 |
-  | Saltwalkers | 47 | 50 |  | 36 | 49 |
-  | Thornwell | 54 | 57 | 64 |  | 54 |
-  | Kestrels | 56 | 57 | 51 | 46 |  |
+  | Lanternfolk |  | 62 | 69 | 50 | 56 |
+  | Rustmarch | 38 |  | 50 | 40 | 46 |
+  | Saltwalkers | 31 | 50 |  | 56 | 50 |
+  | Thornwell | 50 | 60 | 44 |  | 77 |
+  | Kestrels | 44 | 54 | 50 | 23 |  |
 
-  All lands together are within the band. On single lands four of fifteen are not: the Lanternfolk on medium land, the
-  Rustmarch and, by one, the Kestrels on large, the Saltwalkers on small. Each figure is of 96 matches and may be off by five either
+  All lands together are within the band. On single lands five of fifteen are not: the Lanternfolk win too much on small land
+  and the Kestrels too little, and by a little the Rustmarch there, the Thornwell and the Saltwalkers on medium land. Since a
+  camp can be taken the Thornwell won 71 of a hundred at first, for they lose fewer to a siege; they shoot worse
+  abroad for it (0.85 instead of 0.95 of usual). Each figure is of 64 matches and may be off by six either
   way. *Recommendation:* keep the band over all lands and let the land favour some. Tune against
   people who play once the owner has; scripts do not use what is special as well as a person can.
 - **Q8.m4** What keeps well matched tribes from outliving each other for ever? *Interim:* the drying air also
