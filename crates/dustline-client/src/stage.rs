@@ -13,8 +13,8 @@ use dustline_sim::combat::{BLEEDING, RIFLE};
 use dustline_sim::land::Scenery;
 use dustline_sim::people::{Fate, Place};
 use dustline_sim::{
-    Attribute, BuildingKind, Clan, Known, Person, Profession, Target, Task, TribeId, Unit, Vehicle,
-    World as Sim,
+    Attribute, BuildingKind, Clan, Known, Person, Profession, Resource, Target, Task, TribeId,
+    Unit, Vehicle, World as Sim,
 };
 use library::{BLOWS, FALLS, Figure, Left, Library, Meshes, Paint, Pose, STEPS, Shape};
 use render_engine::glam::{Mat4, Quat, Vec2, Vec3, Vec4};

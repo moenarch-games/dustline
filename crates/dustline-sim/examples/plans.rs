@@ -430,13 +430,6 @@ fn play(plan: &Plan, land: LandSize, level: Difficulty, enemies: usize, seed: u6
                 if let (true, Command::Train { people, to }) = (plan.misfits, &mut command) {
                     *people = vec![misfit(&world, people[0], *to)];
                 }
-                let warden = Profession::Warden;
-                if !plan.wardens
-                    && matches!(command, Command::Train { to, .. } if to == warden)
-                    && let Command::Train { to, .. } = &mut command
-                {
-                    *to = Profession::Soldier;
-                }
                 if !matches!(command, Command::Quarter { .. }) {
                     let _ = world.apply(us, &command);
                 }
