@@ -264,7 +264,11 @@ fn every_leader_uses_what_only_its_people_have() {
 #[test]
 fn trucks_get_past_their_own_escorts() {
     let mut world = World::new(&Setup::between(5, Clan::Rustmarch, Clan::Saltwalkers));
-    world.tribes[0].mind = Some(Mind::new(Doctrine::STEADY));
+    // Or it would take their camp before the trucks have gone twice.
+    world.tribes[0].mind = Some(Mind::new(Doctrine {
+        strike_size: usize::MAX,
+        ..Doctrine::STEADY
+    }));
     world.tribes[1].mind = Some(Mind::new(Doctrine::PEACEFUL));
     let mut brought = 0;
     while world.seconds() < 1100.0 && !world.is_over() {
