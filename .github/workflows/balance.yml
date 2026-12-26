@@ -1,16 +1,19 @@
 name: Balance
 
-# Which people beats which: whole matches between the five, summed up in the run's summary. Started by
-# hand, or by pushing a branch `balance/…` to measure numbers before they are proposed.
+# Which people beats which, and what each way of playing is worth: whole matches, summed up in the
+# run's summary. Started by hand, or by pushing a branch `balance/…` to measure before proposing.
 on:
   workflow_dispatch:
     inputs:
       parts:
-        description: Eight parts of the seeds, two seeds each, or fewer
+        description: Eight parts of the seeds, or fewer
         default: "[0,1,2,3,4,5,6,7]"
+      seeds:
+        description: Seeds in each part (plans want 20 in all, or 40)
+        default: "2"
       plays:
-        description: What is played (examples/tribes.rs)
-        default: '["pairs small normal","pairs medium normal","pairs large normal","levels small"]'
+        description: What is played (examples/tribes.rs and examples/plans.rs)
+        default: '["tribes pairs small normal","tribes pairs medium normal","tribes pairs large normal","tribes levels small"]'
   push:
     branches: ["balance/**"]
 
@@ -27,20 +30,21 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 10
       matrix:
         part: ${{ fromJSON(inputs.parts || '[0,1,2]') }}
-        plays: ${{ fromJSON(inputs.plays || '["pairs small normal","pairs medium normal","levels small"]') }}
+        plays: ${{ fromJSON(inputs.plays || '["tribes pairs small normal","tribes pairs medium normal","tribes levels small"]') }}
     env:
       PART: ${{ matrix.part }}
       PLAYS: ${{ matrix.plays }}
+      SEEDS: ${{ inputs.seeds || '2' }}
     steps:
       - uses: actions/checkout@v7
-      - run: cargo build --release -p dustline-sim --example tribes --locked
+      - run: cargo build --release -p dustline-sim --example tribes --example plans --locked
       - run: |
           mkdir -p played
           # shellcheck disable=SC2086
-          target/release/examples/tribes $PLAYS $((PART * 2 + 1)) $((PART * 2 + 2)) >"played/${PLAYS// /-}-$PART.jsonl"
+          target/release/examples/$PLAYS $((PART * SEEDS + 1)) $((PART * SEEDS + SEEDS)) >"played/${PLAYS// /-}-$PART.jsonl"
         shell: bash
       - uses: actions/upload-artifact@v7
         with:
@@ -58,7 +62,12 @@ jobs:
         with:
           path: played
           merge-multiple: true
-      - run: cargo run --release -q -p dustline-sim --example tribes --locked -- table played/*.jsonl | tee table.md >>"$GITHUB_STEP_SUMMARY"
+      - run: |
+          for example in tribes plans; do
+            if compgen -G "played/$example-*" >/dev/null; then
+              cargo run --release -q -p dustline-sim --example "$example" --locked -- table "played/$example"-*.jsonl
+            fi
+          done | tee table.md >>"$GITHUB_STEP_SUMMARY"
         shell: bash
       - uses: actions/upload-artifact@v7
         with:

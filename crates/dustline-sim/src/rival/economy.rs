@@ -105,7 +105,11 @@ impl Mind {
         } else {
             self.doctrine.scouts
         };
-        let first = if last_days { soldiers.max(6) } else { 0 };
+        let first = if last_days {
+            soldiers.max(6)
+        } else {
+            self.doctrine.arms_first
+        };
         let goals = [
             (Profession::Farmer, 2),
             (Profession::Soldier, first),
@@ -114,7 +118,7 @@ impl Mind {
             (Profession::Scout, scouts.min(1)),
             (Profession::Driver, 1),
             (Profession::Soldier, 4.min(soldiers)),
-            (Profession::Medic, 1),
+            (Profession::Medic, 1.min(self.doctrine.medics)),
             (Profession::Farmer, farmers),
             (Profession::Mechanic, 2),
             (Profession::Driver, 2),
@@ -122,7 +126,7 @@ impl Mind {
             (Profession::Soldier, soldiers.div_ceil(2)),
             (Profession::Driver, drivers),
             (Profession::Soldier, soldiers),
-            (Profession::Medic, 2),
+            (Profession::Medic, self.doctrine.medics),
         ];
         let short = goals
             .into_iter()
