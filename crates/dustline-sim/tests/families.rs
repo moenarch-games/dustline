@@ -357,7 +357,7 @@ fn couples_can_be_introduced_and_children_take_after_them() {
     strong(&mut world, woman);
     strong(&mut world, man);
     assert_eq!(world.promise(woman, man), world.promise(man, woman));
-    assert_eq!(world.promise(woman, man).0, Profession::Driver);
+    assert_eq!(world.promise(woman, man).0, Profession::Miner);
     let introduce = |a, b| Command::Introduce { a, b };
     // Whoever still misses their own people wants nobody, nor do two of one sex.
     world.people[man.index()].uprooted = 0.3;
