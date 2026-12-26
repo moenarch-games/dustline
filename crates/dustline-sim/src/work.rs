@@ -282,16 +282,18 @@ impl World {
             return (person.fatigue > 0.3 || person.health < 85.0 || person.sick)
                 .then(|| self.rest(i));
         }
-        let worn = eats(0.9) || person.fatigue > 1.0 || person.is_wounded();
+        let worn = eats(0.75) || person.fatigue > 0.95 || person.is_wounded();
         if !worn || self.in_danger(person, 45.0) {
             return None;
         }
         // Never more than a third at once.
         let guards = self.folk(person.tribe).filter(|p| match p.order {
-            Some(Order::Guard { at: other }) => p.is_up() && other.distance(at) < 20.0,
+            Some(Order::Guard { at: other }) => {
+                p.id != person.id && p.is_up() && other.distance(at) < 20.0
+            }
             _ => false,
         });
-        let (mut all, mut gone) = (0_usize, 0);
+        let (mut all, mut gone) = (1_usize, 0);
         for guard in guards {
             all += 1;
             gone += usize::from(off(guard) || guard.spot().distance(at) > 45.0);

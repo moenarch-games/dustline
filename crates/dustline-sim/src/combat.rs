@@ -160,6 +160,8 @@ impl World {
             .vehicles
             .iter()
             .filter(move |v| !v.gone && self.is_hostile(tribe, v.tribe))
+            // What stands about is worth more whole.
+            .filter(move |v| !quarter || v.driver.is_some() || !v.riders.is_empty())
             .filter(move |v| self.sees(tribe, Target::Vehicle(v.id)))
             .map(|v| {
                 let weight = if v.driver.is_none() { 2.5 } else { 1.0 };
