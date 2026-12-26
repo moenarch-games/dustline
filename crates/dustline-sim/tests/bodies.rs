@@ -164,8 +164,15 @@ fn the_swift_get_there_first() {
             },
         };
         world.apply(US, &order).unwrap();
-        play(&mut world, 12.0);
-        world.people[0].spot().distance(from)
+        // By the way they took, which leads around what stands there.
+        let (mut way, mut last) = (0.0, from);
+        for _ in 0..12 * 20 {
+            world.tick();
+            let now = world.people[0].spot();
+            way += now.distance(last);
+            last = now;
+        }
+        way
     };
     let more = walked(1.2) / walked(0.8);
     assert!((1.3..1.65).contains(&more), "{more} times as far");

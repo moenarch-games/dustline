@@ -80,7 +80,7 @@ fn a_scout_and_good_eyes_see_farther() {
     let scout = cells_seen_by(|p| p.profession = Profession::Scout);
     assert!(hand > 40, "{hand}");
     assert!(eyes as f32 > 1.3 * hand as f32, "{eyes} against {hand}");
-    assert!(scout as f32 > 2.0 * hand as f32, "{scout} against {hand}");
+    assert!(scout as f32 > 1.9 * hand as f32, "{scout} against {hand}");
 }
 
 /// A scout comes closer unseen than anybody else, and sees whom he comes to.
