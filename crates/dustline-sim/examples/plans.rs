@@ -1,10 +1,10 @@
 //! What each way of playing is worth: the same careful leader with one thing done otherwise, against
 //! ordinary and hard tribes.
 //!
-//! `cargo run --release -p dustline-sim --example plans -- [LAND] [LEVEL] [PLAN…] FIRST LAST` plays
+//! `cargo run --release -p dustline-sim --example plans -- [LAND] [LEVEL] [x3] [PLAN…] FIRST LAST` plays
 //! the seeds FIRST to LAST with every PLAN (all of them by default) and prints a line of JSON for each
-//! match. Twenty seeds in a row meet every pairing of two peoples once. `ENEMIES` is how many enemy
-//! tribes there are, `JOBS` how many matches run at once.
+//! match. Twenty seeds in a row meet every pairing of two peoples once. `x3` stands for three enemy
+//! tribes instead of one; `JOBS` is how many matches run at once.
 //! `… --example plans -- table FILE…` sums such lines up as Markdown.
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -12,8 +12,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use dustline_sim::land::LandSize;
 use dustline_sim::rival::{Doctrine, Mind, THINKS_EVERY};
 use dustline_sim::{
-    Clan, Command, Difficulty, Event, FogOfWar, Profession, Rival, Setup, TICKS_PER_SECOND, Target,
-    TribeId, World,
+    Clan, Command, Difficulty, Event, FogOfWar, Person, PersonId, Profession, Resource, Rival,
+    Setup, TICKS_PER_SECOND, Target, Task, TribeId, World,
 };
 use glam::Vec2;
 use serde::{Deserialize, Serialize};
@@ -26,6 +26,8 @@ struct Plan {
     name: &'static str,
     doctrine: Doctrine,
     children: bool,
+    /// Whether it teaches those who are the worst at it instead of the best.
+    misfits: bool,
 }
 
 const fn plan(name: &'static str, doctrine: Doctrine) -> Plan {
@@ -33,6 +35,7 @@ const fn plan(name: &'static str, doctrine: Doctrine) -> Plan {
         name,
         doctrine,
         children: true,
+        misfits: false,
     }
 }
 
@@ -98,9 +101,12 @@ const PLANS: &[Plan] = &[
         },
     ),
     Plan {
-        name: "no children",
-        doctrine: STEADY,
         children: false,
+        ..plan("no children", STEADY)
+    },
+    Plan {
+        misfits: true,
+        ..plan("misfits", STEADY)
     },
     plan(
         "no guns on wheels",
@@ -217,6 +223,12 @@ struct Side {
     /// The share of its people's time with low morale, and with a need that does harm.
     gloom: f32,
     want: f32,
+    /// The share of its grown people's time in which they had nothing to do.
+    idle: f32,
+    /// The scrap in its stores after 10, 20 and 30 minutes.
+    scrap: Vec<f32>,
+    /// The share of its soldiers' time far from their camp.
+    afield: f32,
     /// The second it first saw an enemy's camp.
     found: Option<f32>,
 }
@@ -243,6 +255,22 @@ fn aims(mind: &Mind) -> Vec<String> {
         aim => aim.as_str().unwrap_or_default().to_owned(),
     };
     parties.iter().map(name).collect()
+}
+
+/// The hand of the same base who is the worst at `to`.
+fn misfit(world: &World, best: PersonId, to: Profession) -> PersonId {
+    let base = world.people[best.index()].base;
+    let free = |p: &&Person| {
+        p.is_up()
+            && p.is_grown()
+            && p.profession == Profession::Hand
+            && p.order.is_none()
+            && world.may_learn(p, to).is_ok()
+    };
+    let suit = |p: &Person| p.attributes.suit(to);
+    let hands = world.residents(base).filter(free);
+    let worst = hands.min_by(|a, b| suit(a).total_cmp(&suit(b)));
+    worst.map_or(best, |p| p.id)
 }
 
 fn note(sent: &mut Vec<(String, u32)>, what: &str) {
@@ -287,12 +315,17 @@ fn play(plan: &Plan, land: LandSize, level: Difficulty, enemies: usize, seed: u6
         .collect();
     let mut before: Vec<Vec<String>> = vec![Vec::new(); sides.len()];
     let mut people = vec![0.0_f32; sides.len()];
+    let mut grown = people.clone();
+    let mut soldiers = people.clone();
     let mut minutes = Vec::new();
     let mut first_blood = 0.0;
     let mut armed: Vec<bool> = Vec::new();
     while !world.is_over() && world.seconds() < LONGEST {
         if world.tick.is_multiple_of(THINKS_EVERY) && world.tribes[0].defeat.is_none() {
-            for command in mind.think(&world, us) {
+            for mut command in mind.think(&world, us) {
+                if let (true, Command::Train { people, to }) = (plan.misfits, &mut command) {
+                    *people = vec![misfit(&world, people[0], *to)];
+                }
                 let _ = world.apply(us, &command);
             }
         }
@@ -344,6 +377,17 @@ fn play(plan: &Plan, land: LandSize, level: Difficulty, enemies: usize, seed: u6
             sides[i].gloom += f32::from(u8::from(person.morale < 0.5));
             let want = person.hunger >= 1.0 || person.thirst >= 1.0;
             sides[i].want += f32::from(u8::from(want));
+            if person.is_up() && person.is_grown() {
+                grown[i] += 1.0;
+                let idles = person.task == Task::Idle && person.order.is_none();
+                sides[i].idle += f32::from(u8::from(idles));
+            }
+            if person.is_soldier() && person.is_up() {
+                soldiers[i] += 1.0;
+                let home = world.bases[person.base.index()].at;
+                let afield = home.distance(person.spot()) > 95.0;
+                sides[i].afield += f32::from(u8::from(afield));
+            }
             if person.is_soldier() && !armed[person.id.index()] {
                 armed[person.id.index()] = true;
                 sides[i].soldiers += 1;
@@ -352,6 +396,11 @@ fn play(plan: &Plan, land: LandSize, level: Difficulty, enemies: usize, seed: u6
         }
         for (i, side) in sides.iter_mut().enumerate() {
             let tribe = &world.tribes[i];
+            if [600, 1200, 1800].contains(&(world.seconds() as u32)) {
+                let stores = world.bases_of(tribe.id);
+                side.scrap
+                    .push(stores.map(|b| b.stock[Resource::Scrap]).sum());
+            }
             if side.found.is_none() && world.view(tribe.id).camps().next().is_some() {
                 side.found = Some(world.seconds());
             }
@@ -381,6 +430,8 @@ fn play(plan: &Plan, land: LandSize, level: Difficulty, enemies: usize, seed: u6
         (side.born, side.left) = (tribe.born, tribe.left);
         side.gloom /= people[i].max(1.0);
         side.want /= people[i].max(1.0);
+        side.idle /= grown[i].max(1.0);
+        side.afield /= soldiers[i].max(1.0);
     }
     Played {
         plan: plan.name.into(),
@@ -426,8 +477,8 @@ fn describe(name: &str, group: &Group) {
             note(&mut ends, other);
         }
     }
-    aims.sort_by(|a, b| b.1.cmp(&a.1));
-    ends.sort_by(|a, b| b.1.cmp(&a.1));
+    aims.sort_by_key(|a| std::cmp::Reverse(a.1));
+    ends.sort_by_key(|a| std::cmp::Reverse(a.1));
     let aims: Vec<String> = aims
         .iter()
         .map(|(what, count)| format!("{what} {:.1}", *count as f32 / n))
@@ -437,9 +488,19 @@ fn describe(name: &str, group: &Group) {
         .map(|(how, count)| format!("{how} {count}"))
         .collect();
     let found: Vec<f32> = group.iter().filter_map(|(s, _)| s.found).collect();
+    let scrap: Vec<String> = (0..3)
+        .map(|i| {
+            let there = group.iter().filter_map(|(s, _)| s.scrap.get(i));
+            let there: Vec<f32> = there.copied().collect();
+            format!(
+                "{:.0}",
+                there.iter().sum::<f32>() / there.len().max(1) as f32
+            )
+        })
+        .collect();
     let rounds = group.iter().map(|(_, g)| g.embattled as f32).sum::<f32>() / n;
     println!(
-        "| {name} | **{:.0}** ({}) | {:.0} ({:.0}–{:.0}) | {:.0} | {} | {} | {} | {:.1} | {} | {:.0} | {:.1} (−{:.1}) | {:.1} | {:.1} of {:.1} | {:.1} | {:.0}/{:.0} | {:.0} s | {} |",
+        "| {name} | **{:.0}** ({}) | {:.0} ({:.0}–{:.0}) | {:.0} | {} | {} | {} | {:.1} | {} | {:.0} | {:.1} (−{:.1}) | {:.1} | {:.1} of {:.1} | {:.1} | {:.0}/{:.0}/{:.0} | {} | {:.0} | {:.0} s | {} |",
         100.0 * mean(&|s| f32::from(u8::from(s.won))),
         group.len(),
         lengths[lengths.len() / 2],
@@ -460,6 +521,9 @@ fn describe(name: &str, group: &Group) {
         mean(&|s| s.left as f32),
         100.0 * mean(&|s| s.gloom),
         100.0 * mean(&|s| s.want),
+        100.0 * mean(&|s| s.idle),
+        scrap.join("/"),
+        100.0 * mean(&|s| s.afield),
         found.iter().sum::<f32>() / found.len().max(1) as f32,
         ends.join(", "),
     );
@@ -491,9 +555,9 @@ fn tables(files: &[String]) {
         );
         println!("Fallen and lost: in all: at home/at an enemy's camp/at a site/on the way.\n");
         println!(
-            "| plan | won % | minutes (80 % between) | minutes with shots | soldiers fallen | others fallen | haulers lost | guns lost | parties | hauled | camps | born | soldiers born here | left | % of time low morale/in want | camp found | ends |"
+            "| plan | won % | minutes (80 % between) | minutes with shots | soldiers fallen | others fallen | haulers lost | guns lost | parties | hauled | camps | born | soldiers born here | left | % of time low morale/in want/idle | scrap in store at 10/20/30 min | % of soldiers' time afield | camp found | ends |"
         );
-        println!("|---|{}", "---|".repeat(16));
+        println!("|---|{}", "---|".repeat(18));
         for plan in PLANS {
             let games = games.iter().filter(|game| game.plan == plan.name);
             let group: Group = games.map(|game| (&game.sides[0], *game)).collect();
@@ -514,12 +578,15 @@ fn main() {
     if args.first().is_some_and(|arg| arg == "table") {
         return tables(&args[1..]);
     }
-    let (mut land, mut level) = (LandSize::Small, Difficulty::Normal);
+    let (mut land, mut level, mut enemies) = (LandSize::Small, Difficulty::Normal, 1);
     let (mut range, mut chosen): (Vec<u64>, Vec<&Plan>) = (Vec::new(), Vec::new());
     for arg in &args {
         let named = |name: &str| arg.eq_ignore_ascii_case(name);
+        let count = arg.strip_prefix('x').and_then(|n| n.parse().ok());
         if let Ok(seed) = arg.parse() {
             range.push(seed);
+        } else if let Some(count) = count {
+            enemies = count;
         } else if let Some(size) = LandSize::ALL.into_iter().find(|size| named(size.name())) {
             land = size;
         } else if let Some(skill) = Difficulty::ALL
@@ -540,7 +607,6 @@ fn main() {
             .ok()
             .and_then(|n| n.parse::<usize>().ok())
     };
-    let enemies = number("ENEMIES").unwrap_or(1);
     let first = range.first().copied().unwrap_or(1);
     let last = range.get(1).copied().unwrap_or(first);
     let games: Vec<(&Plan, u64)> = (first..=last)
