@@ -124,6 +124,7 @@ enum Part {
     Cargo(u32),
     Building(u32),
     Dressing(u32),
+    Heap(u32),
     Banner(u32),
     Scaffold(u32),
     Deposit(u32),
@@ -671,11 +672,7 @@ impl Stage {
             }
             let share = amount / deposit.full.max(1.0);
             let (left, size) = if whole {
-                let left = match share {
-                    s if s > 0.66 => Left::Full,
-                    s if s > 0.25 => Left::Half,
-                    _ => Left::Low,
-                };
+                let left = Left::of(share);
                 (left, (deposit.full / 170.0).sqrt().clamp(0.5, 1.15))
             } else {
                 let size = (amount / 170.0).sqrt().clamp(0.35, 1.15);
@@ -718,7 +715,7 @@ impl Stage {
         let down = person.down.filter(|_| person.is_grown());
         let bleeds = down.map_or(0.0, |left| 0.5 + 0.5 * left / BLEEDING);
         let look = Look {
-            tint: Vec3::new(shade * (1.0 + bleeds * 0.5), shade, shade),
+            tint: Vec3::new(1.0 + bleeds * 0.5, 1.0, 1.0) * shade * garb(person),
             lit: person.is_up(),
             ..Look::of(sim.clan(person.tribe))
         };
@@ -904,13 +901,22 @@ impl Stage {
             };
             if building.built >= 1.0 {
                 let whole = (building.health / spec.toughness).clamp(0.0, 1.0);
-                look.tint = Vec3::splat((0.35 + 0.65 * whole) * clear);
+                look.tint = wash(building.kind) * (0.35 + 0.65 * whole) * clear;
                 look.lit = building.is_ready() && clear == 1.0;
                 let shape = Shape::Building(building.kind);
                 self.put_model(world, Part::Building(id), shape, place(1.0), look);
                 if building.kind == BuildingKind::Camp {
                     let dressing = Shape::Dressing(clan);
                     self.put_model(world, Part::Dressing(id), dressing, place(1.0), look);
+                }
+                if building.kind == BuildingKind::Mine {
+                    // What they dug out, beside it.
+                    let left = sim.bases[building.base.index()].seam / dustline_sim::building::SEAM;
+                    let at = Vec2::new(-spec.half.x - 1.6, 0.0);
+                    let at = sim.land.above(building.at + rotated(at, building.yaw), 0.0);
+                    let heap = Shape::Deposit(Resource::Scrap, Left::of(left));
+                    let place = Mat4::from_scale_rotation_translation(Vec3::splat(0.6), turned, at);
+                    self.put_model(world, Part::Heap(id), heap, place, look);
                 }
                 if let Some(at) = flies(building.kind) {
                     // On the ground beside it, however the land falls away there.
@@ -1031,6 +1037,15 @@ fn normal(slope: Vec2) -> Vec3 {
     Vec3::new(-slope.x, 1.0, -slope.y).normalize()
 }
 
+/// The colour of a building that shares the piece of another.
+fn wash(kind: BuildingKind) -> Vec3 {
+    match kind {
+        BuildingKind::Mine => Vec3::new(0.95, 0.6, 0.4),
+        BuildingKind::Nursery => Vec3::new(1.5, 1.3, 0.8),
+        _ => Vec3::ONE,
+    }
+}
+
 /// Where a clan's banner stands beside a building of this kind, if one does.
 fn flies(kind: BuildingKind) -> Option<Vec2> {
     let half = kind.spec().half;
@@ -1062,7 +1077,7 @@ fn pose(sim: &Sim, person: &Person, strides: f32) -> Pose {
             Pose::Lie(drawn)
         };
     }
-    let soldier = person.profession == Profession::Soldier;
+    let soldier = person.profession.is_armed();
     if person.velocity.length_squared() > 0.09 {
         let step = (strides.fract() * f32::from(STEPS)) as u8 % STEPS;
         return if person.load.is_some_and(|(_, amount)| amount > 0.5) {
@@ -1106,6 +1121,18 @@ fn pose(sim: &Sim, person: &Person, strides: f32) -> Pose {
         Pose::Look(!beat(60).is_multiple_of(3))
     } else {
         Pose::Stand(beat(30).is_multiple_of(2))
+    }
+}
+
+/// The colour of those who share the garb of another trade.
+fn garb(person: &Person) -> Vec3 {
+    match person.profession {
+        _ if !person.is_grown() => Vec3::ONE,
+        Profession::Marksman => Vec3::new(1.9, 1.45, 0.75),
+        Profession::Miner => Vec3::new(0.6, 0.62, 0.8),
+        Profession::Scavenger => Vec3::new(1.7, 0.85, 0.55),
+        Profession::Nurse => Vec3::new(0.45, 0.95, 0.8),
+        _ => Vec3::ONE,
     }
 }
 

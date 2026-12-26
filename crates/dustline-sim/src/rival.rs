@@ -33,6 +33,11 @@ pub struct Doctrine {
     /// Soldiers it teaches before anything but two farmers.
     pub arms_first: usize,
     pub medics: usize,
+    pub nurses: usize,
+    pub scavengers: usize,
+    /// The share of those it arms who shoot from afar.
+    pub marksmen: f32,
+    pub miners: usize,
     /// How many people it thinks one farmer feeds.
     pub mouths: usize,
     /// Seconds until the first raid and between raids; `None` never raids.
@@ -72,7 +77,11 @@ impl Doctrine {
         soldiers: 0.28,
         armed_women: 0.3,
         arms_first: 0,
-        medics: 2,
+        medics: 1,
+        nurses: 1,
+        scavengers: 3,
+        marksmen: 0.25,
+        miners: 2,
         mouths: 6,
         raids: Some((280.0, 150.0)),
         raid_size: 5,

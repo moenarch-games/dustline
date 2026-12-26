@@ -106,6 +106,7 @@ impl World {
             tribe: by,
             focus: None,
             held: None,
+            reared: 0.0,
             ..base.clone()
         };
         base.lost = true;
@@ -227,7 +228,7 @@ impl World {
     }
 
     /// Vehicle `i` belongs to `base` from now on.
-    fn hand_over(&mut self, i: usize, base: BaseId) {
+    pub(crate) fn hand_over(&mut self, i: usize, base: BaseId) {
         let id = self.vehicles[i].id;
         self.release(Unit::Vehicle(id));
         let crew = self.vehicles[i].driver.into_iter();

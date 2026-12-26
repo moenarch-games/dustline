@@ -145,6 +145,17 @@ pub enum Left {
     Low,
 }
 
+impl Left {
+    /// Of what is there while the share `left` of it is.
+    pub fn of(left: f32) -> Self {
+        match left {
+            left if left > 0.66 => Self::Full,
+            left if left > 0.25 => Self::Half,
+            _ => Self::Low,
+        }
+    }
+}
+
 /// Something with a look of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Shape {
@@ -180,11 +191,12 @@ pub enum Shape {
 fn building(kind: BuildingKind) -> &'static str {
     match kind {
         BuildingKind::Camp => "camp",
-        BuildingKind::Shelter => "shelter",
+        // The kit has no mine and no nursery: they are told by their colour, and a heap beside a mine.
+        BuildingKind::Shelter | BuildingKind::Nursery => "shelter",
         BuildingKind::Greenhouse => "greenhouse",
         BuildingKind::Condenser => "condenser",
         BuildingKind::Workshop => "workshop",
-        BuildingKind::Storehouse => "storehouse",
+        BuildingKind::Storehouse | BuildingKind::Mine => "storehouse",
         BuildingKind::Barracks => "barracks",
         BuildingKind::Infirmary => "infirmary",
         BuildingKind::GuardPost => "guard-post",
@@ -224,12 +236,13 @@ fn good(good: Resource) -> &'static str {
 
 fn trade(trade: Profession) -> &'static str {
     match trade {
-        Profession::Hand => "hand",
-        Profession::Soldier => "soldier",
+        // The kit has six trades: who has no garb of their own is told by its colour.
+        Profession::Hand | Profession::Miner | Profession::Scavenger => "hand",
+        Profession::Soldier | Profession::Marksman => "soldier",
         Profession::Farmer => "farmer",
         Profession::Driver => "driver",
         Profession::Mechanic => "mechanic",
-        Profession::Medic => "medic",
+        Profession::Medic | Profession::Nurse => "medic",
         Profession::Scout => "scout",
     }
 }

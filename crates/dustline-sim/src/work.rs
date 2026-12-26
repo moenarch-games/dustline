@@ -25,6 +25,8 @@ const GATHERING: f32 = 5.0;
 /// Seconds of a meal, and of a rest in a bed.
 const MEAL: f32 = 5.0;
 const NIGHT: f32 = 42.0;
+/// What an ordinary miner digs in a second.
+const DIGGING: f32 = 0.075;
 /// Needs beyond which people stop working and see to them.
 const PECKISH: f32 = 0.55;
 const SLEEPY: f32 = 0.8;
@@ -38,6 +40,8 @@ const DOOR: f32 = 2.4;
 const FRIGHT: f32 = 24.0;
 /// Seconds a medic needs at a bleeding person's side.
 const BANDAGING: f32 = 4.0;
+/// How far from a camp scavengers go.
+const FORAY: f32 = 2.0 * CARRY_REACH;
 /// How far from their place guards go for somebody.
 const GUARDED: f32 = 36.0;
 /// How near to a camp whoever falls back is there.
@@ -171,7 +175,7 @@ impl World {
         if let Some(order) = person.order {
             // A medic with a squad looks after it.
             if person.profession == Profession::Medic
-                && let Ok(task @ Task::Treat { .. }) = self.nurse(i)
+                && let Some(task) = self.rescue(i)
             {
                 return match person.task {
                     Task::Treat { patient, .. } if self.people[patient.index()].down.is_some() => {
@@ -364,7 +368,7 @@ impl World {
             let school = if training.young {
                 Some(BuildingKind::LanternHouse)
             } else {
-                (training.to == Profession::Soldier).then_some(BuildingKind::Barracks)
+                training.to.is_armed().then_some(BuildingKind::Barracks)
             };
             let school = school.and_then(|kind| self.nearest_ready(person.base, kind));
             let camp = self.bases[person.base.index()].camp;
@@ -396,12 +400,15 @@ impl World {
                 .ok_or(Lack::NothingToBuild),
             Profession::Driver | Profession::Scout if self.people[i].kept => Err(Lack::Kept),
             Profession::Driver => self.find_wheel(i),
-            Profession::Medic => self.nurse(i),
+            Profession::Medic => self.heal(i),
+            Profession::Miner => self.dig(i),
+            Profession::Nurse => self.nurse(i),
+            Profession::Scavenger => Ok(Task::Idle),
             Profession::Scout => {
                 self.people[i].lack = None;
                 return self.explore(i);
             }
-            Profession::Soldier => {
+            Profession::Soldier | Profession::Marksman => {
                 self.people[i].lack = None;
                 return self.watch(i);
             }
@@ -448,7 +455,8 @@ impl World {
         let task = match person.profession {
             Profession::Farmer => self.farm(i).ok(),
             Profession::Mechanic => self.make(i),
-            Profession::Medic => self.nurse(i).ok(),
+            Profession::Medic => self.heal(i).ok(),
+            Profession::Nurse => self.nurse(i).ok(),
             _ => None,
         };
         self.people[i].lack = task.is_none().then_some(Lack::Spared);
@@ -471,6 +479,10 @@ impl World {
                 building.is_ready()
                     && match building.kind {
                         BuildingKind::Workshop => building.making.is_some(),
+                        BuildingKind::Mine => {
+                            self.bases[building.base.index()].seam > 0.0
+                                && self.seam(building.base).is_some()
+                        }
                         BuildingKind::Greenhouse => {
                             self.bases[building.base.index()].stock[Resource::Water] > 0.5
                         }
@@ -608,11 +620,11 @@ impl World {
         }
     }
 
-    fn nurse(&self, i: usize) -> Result<Task, Lack> {
+    /// The nearest of their own who bleeds and nobody is with.
+    fn rescue(&self, i: usize) -> Option<Task> {
         let person = &self.people[i];
         let home = self.bases[person.base.index()].at;
-        let patient = self
-            .people
+        self.people
             .iter()
             .filter(|p| {
                 p.tribe == person.tribe
@@ -628,21 +640,56 @@ impl World {
             .min_by(|a, b| {
                 let far = |p: &Person| p.spot().distance_squared(person.spot());
                 far(a).total_cmp(&far(b))
-            });
-        if let Some(patient) = patient {
-            return Ok(Task::Treat {
+            })
+            .map(|patient| Task::Treat {
                 patient: patient.id,
                 done: 0.0,
-            });
+            })
+    }
+
+    /// Whoever bleeds, or a place in the infirmary while anybody needs one.
+    fn heal(&self, i: usize) -> Result<Task, Lack> {
+        let hurt = |p: &Person| p.is_wounded() || p.sick || p.is_in_labour();
+        let needed = self.residents(self.people[i].base).any(hurt);
+        self.rescue(i)
+            .or_else(|| {
+                needed
+                    .then(|| self.free_place(i, BuildingKind::Infirmary))
+                    .flatten()
+            })
+            .ok_or(Lack::NobodyHurt)
+    }
+
+    /// A place in the nursery as long as there are children.
+    fn nurse(&self, i: usize) -> Result<Task, Lack> {
+        let base = self.people[i].base;
+        if self.residents(base).all(Person::is_grown) {
+            return Err(Lack::NobodyHurt);
         }
-        let infirmary = self.free_place(i, BuildingKind::Infirmary);
-        let needed = self
-            .residents(person.base)
-            .any(|p| p.is_wounded() || p.sick || p.is_in_labour());
-        match infirmary {
-            Some(task) if needed => Ok(task),
-            _ => Err(Lack::NobodyHurt),
+        self.free_place(i, BuildingKind::Nursery)
+            .ok_or(Lack::NoNursery)
+    }
+
+    /// A place in the mine as long as there is something to dig for and room for it.
+    fn dig(&self, i: usize) -> Result<Task, Lack> {
+        let base = self.people[i].base;
+        if self.seam(base).is_none() {
+            return Err(Lack::StoreFull);
         }
+        self.free_place(i, BuildingKind::Mine)
+            .filter(|_| self.bases[base.index()].seam > 0.0)
+            .ok_or(Lack::NoMine)
+    }
+
+    /// What miners at `base` dig for: scrap or fuel, whatever is shorter and still fits in.
+    fn seam(&self, base: BaseId) -> Option<Resource> {
+        let stock = &self.bases[base.index()].stock;
+        let good = if stock[Resource::Fuel] < stock[Resource::Scrap] {
+            Resource::Fuel
+        } else {
+            Resource::Scrap
+        };
+        (stock[good] < self.capacity(base) - 1.0).then_some(good)
     }
 
     /// On to the next place to look at, or a round about the camp when all is known.
@@ -682,6 +729,8 @@ impl World {
         // dangerous, but the way out of ruin.
         let stranded = base.stock[Resource::Scrap] < VehicleKind::Truck.build().scrap + 20.0
             && !self.vehicles_of(person.tribe).any(|v| v.kind.hauls());
+        let scavenger = person.profession == Profession::Scavenger;
+        let reach = if scavenger { FORAY } else { CARRY_REACH };
         let view = self.view(person.tribe);
         let within = |good: Resource| {
             self.deposits.iter().filter(move |d| {
@@ -690,7 +739,7 @@ impl World {
                     .is_none_or(|site| self.sites[site as usize].is_contested());
                 d.good == good
                     && view.left_of(d.id) > 0.0
-                    && (d.at.distance(base.at) < CARRY_REACH
+                    && (d.at.distance(base.at) < reach
                         || stranded && far && good == Resource::Scrap)
             })
         };
@@ -699,8 +748,15 @@ impl World {
             return Err(Lack::NothingToGather);
         }
         let capacity = self.capacity(base.id);
-        let good = base
-            .focus
+        // Scavengers bring what they are there for, as long as there is any.
+        let theirs = |good: Resource| {
+            matches!(good, Resource::Scrap | Resource::Fuel)
+                && offered(good)
+                && base.stock[good] < capacity - 1.0
+        };
+        let own = scavenger.then(|| self.shortest(base.id, theirs)).flatten();
+        let good = own
+            .or(base.focus)
             .filter(|good| offered(*good) && base.stock[*good] < capacity - 1.0)
             // Not everybody for the same: each eighth person takes the next best.
             .or_else(|| {
@@ -787,14 +843,17 @@ impl World {
                     return;
                 }
                 let good = found.good;
+                let scavenges = person.profession == Profession::Scavenger
+                    && matches!(good, Resource::Scrap | Resource::Fuel);
                 let at = found.at + heading(id.0 as f32 * 1.7) * 2.6;
                 if self.walk(i, at, WALK, 1.6) {
                     let person = &self.people[i];
                     let strong = person_vigour(person) * person.attributes[Attribute::Strength];
-                    let done = done + TICK * strong;
+                    let done = done + TICK * strong * if scavenges { 2.0 } else { 1.0 };
                     self.people[i].task = Task::Gather { deposit, done };
                     if done >= GATHERING {
                         let found = &mut self.deposits[deposit.index()];
+                        let load = load * if scavenges { 1.5 } else { 1.0 };
                         let limit = self.people[i].load_limit() * load;
                         let amount = limit.min(found.amount);
                         found.amount -= amount;
@@ -956,8 +1015,18 @@ impl World {
                     self.people[i].practise(1.0);
                 }
             }
+            BuildingKind::Mine => {
+                let craft = worker.craft(Attribute::Strength, 1.0);
+                if let Some(good) = self.seam(base) {
+                    let seam = &mut self.bases[base.index()].seam;
+                    let dug = (DIGGING * craft * TICK).min(*seam);
+                    *seam -= dug;
+                    self.store(base, good, dug);
+                    self.people[i].practise(1.0);
+                }
+            }
             BuildingKind::Barracks => self.people[i].practise(1.6),
-            BuildingKind::Infirmary => self.people[i].practise(1.0),
+            BuildingKind::Infirmary | BuildingKind::Nursery => self.people[i].practise(1.0),
             _ => {}
         }
     }

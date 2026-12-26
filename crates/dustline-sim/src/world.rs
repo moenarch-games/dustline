@@ -434,6 +434,8 @@ impl World {
             stock,
             focus: None,
             held: None,
+            reared: 0.0,
+            seam: SEAM,
             lost: false,
         });
         id
@@ -587,7 +589,7 @@ impl World {
 
     /// Whether the customs of `clan` let somebody of this sex learn `trade`.
     fn allows(&self, clan: Clan, sex: Sex, trade: Profession) -> bool {
-        trade != Profession::Soldier || clan.ways().bear_arms.contains(&sex)
+        !trade.is_armed() || clan.ways().bear_arms.contains(&sex)
     }
 
     /// Whether `person` could learn `to` now, as far as it is up to them and their people.
@@ -1676,6 +1678,7 @@ impl World {
         if self.tick.is_multiple_of(u64::from(TICKS_PER_SECOND)) {
             self.besiege();
             self.keep_custody();
+            self.look_after();
         }
         for t in 0..self.tribes.len() {
             let lamp = |b: &Building| {

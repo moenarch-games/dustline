@@ -186,8 +186,8 @@ fn births_are_safer_with_help() {
             if help {
                 let infirmary = world.buildings.last_mut().unwrap();
                 infirmary.kind = BuildingKind::Infirmary;
-                world.people[1].profession = Profession::Medic;
-                world.people[3].profession = Profession::Medic;
+                world.people[1].profession = Profession::Nurse;
+                world.people[3].profession = Profession::Nurse;
             }
             for i in 0..world.people.len() {
                 let person = &mut world.people[i];

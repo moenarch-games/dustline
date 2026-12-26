@@ -8,7 +8,7 @@ use crate::command::Order;
 use crate::family::ALARM;
 use crate::ids::{Target, TribeId, Unit};
 use crate::land::bearing;
-use crate::people::{Cause, Person, Place, Task};
+use crate::people::{Cause, Person, Place, Profession, Task};
 use crate::vehicle::VehicleKind;
 use crate::world::{Event, World};
 
@@ -32,6 +32,14 @@ pub const RIFLE: Weapon = Weapon {
     damage: 13.0,
     pause: 1.1,
     aim: 0.38,
+};
+/// What a marksman shoots with.
+pub const LONG_RIFLE: Weapon = Weapon {
+    range: 40.0,
+    height: 1.35,
+    damage: 24.0,
+    pause: 3.0,
+    aim: 0.46,
 };
 /// What everybody else has at hand.
 pub const SCRAP_PISTOL: Weapon = Weapon {
@@ -246,10 +254,14 @@ impl World {
             Some(_) => POST_RANGE,
             None => 0.0,
         };
+        let own = match person.profession {
+            Profession::Marksman => LONG_RIFLE,
+            _ => RIFLE,
+        };
         Weapon {
-            range: RIFLE.range + self.ways(person.tribe).reach + farther,
-            height: RIFLE.height + post.map_or(0.0, BuildingKind::deck),
-            ..RIFLE
+            range: own.range + self.ways(person.tribe).reach + farther,
+            height: own.height + post.map_or(0.0, BuildingKind::deck),
+            ..own
         }
     }
 
@@ -360,6 +372,8 @@ impl World {
             };
             let steady = if person.velocity == Vec2::ZERO {
                 1.0
+            } else if person.profession == Profession::Marksman && !close {
+                0.15
             } else {
                 0.45
             };

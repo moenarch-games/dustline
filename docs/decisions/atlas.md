@@ -95,8 +95,8 @@ this milestone and open to correction.
   a day of needs lasts 170 seconds. Want lowers morale, dead companions and a change of profession do
   too; low morale slows people down and in the end they leave. Whoever goes hungry or thirsty for long
   dies. *Recommendation:* keep these; add warmth or storms only once this is fun to look after.
-- **Q4** Which professions are there? *Interim:* soldier, farmer, driver, mechanic (who also builds),
-  medic and scout; people without one gather, carry and help to build. *Recommendation:* keep the six.
+- **Q4** Which professions are there? *Answered by D8.m5:* about ten; which ones is Q13.m5. People without one
+  gather, carry and help to build.
 - **Q5** What does a change of profession cost? *Interim:* a first training takes 24 to 44 seconds and
   no scrap. A second one takes four times as long, costs 10 scrap, the whole skill is lost and the
   person's morale suffers for days. *Recommendation:* keep it. It hurts but can save a tribe that lost
@@ -152,12 +152,12 @@ this milestone and open to correction.
 
   | Attribute | What it changes | Counts for | Women | Men | Spread |
   | --- | --- | --- | --- | --- | --- |
-  | Strength | how fast somebody gathers and how much they carry, loading trucks, building, blows at arm's length; the strong eat more | hands, drivers, mechanics | 90 | 112 | 16 |
+  | Strength | how fast somebody gathers and how much they carry, loading trucks, building, blows at arm's length; the strong eat more | hands, miners, scavengers, drivers, mechanics | 90 | 112 | 16 |
   | Toughness | how much they take before they fall, healing, falling ill, how soon they tire, how safely a mother gives birth | soldiers, farmers | 105 | 97 | 16 |
-  | Swiftness | how fast they walk and run | hands, medics, scouts | 97 | 103 | 12 |
-  | Steadiness | shooting, making vehicles | soldiers, mechanics | 102 | 98 | 16 |
-  | Care | treating the hurt, growing food | farmers, medics | 107 | 94 | 16 |
-  | Wits | how far they see, also at the wheel, and how fast they learn a trade and get better at it | scouts, drivers | 102 | 99 | 16 |
+  | Swiftness | how fast they walk and run | hands, scavengers, medics, scouts | 97 | 103 | 12 |
+  | Steadiness | shooting, making vehicles | soldiers, marksmen, mechanics | 102 | 98 | 16 |
+  | Care | treating the hurt, growing food | nurses, farmers, medics | 107 | 94 | 16 |
+  | Wits | how far they see, also at the wheel, and how fast they learn a trade and get better at it | scouts, drivers, marksmen, nurses | 102 | 99 | 16 |
 
   The spread was 10 to 12 and is wider so that it matters who is taught what: a leader who taught the worst
   suited won as often as one who taught the best.
@@ -174,7 +174,7 @@ this milestone and open to correction.
     After a shelter or a camp has fallen nobody dares for 170 s. The leader can ask everybody to wait.
   - *Pregnancy:* 150 s. In the second half she does no heavy work, does not fight and walks slower;
     a wound can cost the child (10%, later 25%), and so can a long march late on.
-  - *Birth:* goes wrong in 10% of cases alone, about 5% with a medic near and 1.5% with an infirmary
+  - *Birth:* goes wrong in 10% of cases alone, about 5% with a nurse near and 1.5% with an infirmary
     too; hunger, wounds and being far from home raise it. The mother then bleeds and a medic can still
     save her; a third of such children do not live. She is spared for 60 s afterwards.
   - *Childhood:* a year lasts 22 s. Infants are kept indoors for three years; children eat and drink
@@ -348,10 +348,11 @@ this milestone and open to correction.
   conquest: if more is wanted, begin with a truce that either side can offer and break, bought with goods a truck
   has to bring. It uses the hauling, the raids and the guards that are there; a market would need rules of its own.
 - **Q8.m5** From which work can the conquered not run (D5.m5)? *Interim:* from *closed* work: whatever is done in the camp and its
-  buildings, in greenhouse, workshop and infirmary, building and mending. *Open* is what is done out on the land: gathering,
+  buildings, in greenhouse, mine, workshop, infirmary and nursery, building and mending. *Open* is what is done out on the land: gathering,
   hauling, scouting, fighting away from home. Whoever is taken is kept in at first, and the player lets them out one by one or all
-  together; the panels say which work is which and how likely each would run. *Recommendation:* keep that rule, and add the
-  mine and the nursery of D5.m5 together with the ten professions of D8.m5, so that there is closed work for many.
+  together; the panels say which work is which and how likely each would run. *Recommendation:* keep that rule.
+  The *mine* is new: up to four miners dig scrap or fuel, whatever the camp is shorter of, out of what lies under it, 500
+  in all. So is the *nursery*: two nurses in it look after eight children each, who grow up a third faster.
 - **Q9.m5** What becomes of somebody who runs? *Interim:* they are back with their own people if those still have a camp, and gone into
   the wasteland if not. They take nothing along. *Recommendation:* keep it; it gives a beaten neighbour
   a reason to hold out, and the victor one to finish what was begun.
@@ -371,3 +372,18 @@ this milestone and open to correction.
   *Recommendation:* keep the rule as it is told here; it can be said in a sentence, and two people good at the same thing have children
   who are better at it than most. If descent is to decide more, let the player choose who has children first while beds
   are short; making children differ more from each other would only add chance.
+- **Q13.m5** Which are the ten professions (D8.m5)? *Interim:* four bring something in, two make things go, two bear arms, two
+  look after others; half of them do closed work, from which nobody runs (Q8.m5):
+
+  | | Closed work | Open work |
+  | --- | --- | --- |
+  | Bring something in | farmer, *miner* | *scavenger*, driver |
+  | Make things go | mechanic | scout |
+  | Bear arms | | soldier, *marksman* |
+  | Look after others | medic, *nurse* | |
+
+  New are the four in italics. The miner digs in a mine; the scavenger gathers scrap and fuel twice as fast as a hand and
+  twice as far away, between hands and trucks; the marksman outranges a soldier and is worth little on the move or up
+  close; the nurse works in a nursery and helps at births, which was the medic's. They wear the garb of the six there are in
+  other colours, and mine and nursery use two buildings there are, until the owner has settled which ten there are.
+  *Recommendation:* play with these, then drop or change whichever nobody misses; each has to do something no other does.

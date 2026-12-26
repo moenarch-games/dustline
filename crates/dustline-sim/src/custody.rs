@@ -17,7 +17,10 @@ impl Profession {
     /// Whether the work of it is done in the camp, where nobody can run away.
     #[must_use]
     pub const fn is_closed(self) -> bool {
-        matches!(self, Self::Farmer | Self::Mechanic | Self::Medic)
+        matches!(
+            self,
+            Self::Farmer | Self::Miner | Self::Mechanic | Self::Medic | Self::Nurse
+        )
     }
 }
 

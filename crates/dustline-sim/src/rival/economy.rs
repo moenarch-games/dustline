@@ -26,6 +26,9 @@ fn share_of_war(world: &World, doctrine: &Doctrine) -> f32 {
     (world.seconds() / DESPERATE).max((1.0 - world.humidity()) / 0.75)
 }
 
+/// Who bears arms.
+const ARMED: [Profession; 2] = [Profession::Soldier, Profession::Marksman];
+
 impl Mind {
     /// Whether the tribe lost its last truck: nothing else is bought until there is a new one,
     /// for without one it lives on what lies around the camp.
@@ -60,7 +63,7 @@ impl Mind {
             .filter(|p| p.is_grown() && p.training.is_some())
             .count();
         let ways = world.ways(tribe);
-        let may = |sex: Sex, to| to != Profession::Soldier || ways.bear_arms.contains(&sex);
+        let may = |sex: Sex, to: Profession| !to.is_armed() || ways.bear_arms.contains(&sex);
         let hands: Vec<&Person> = world
             .residents(home)
             .filter(|p| p.is_up() && p.is_grown() && p.profession == Profession::Hand)
@@ -105,6 +108,25 @@ impl Mind {
         } else {
             self.doctrine.scouts
         };
+        // Of everybody it arms some shoot from afar.
+        let armed: usize = ARMED.iter().map(|trade| count(*trade)).sum();
+        let arms = |goal: usize| {
+            let marksmen = (goal as f32 * self.doctrine.marksmen) as usize;
+            let next = if armed >= 4 && count(Profession::Marksman) < marksmen {
+                Profession::Marksman
+            } else {
+                Profession::Soldier
+            };
+            (next, if armed < goal { usize::MAX } else { 0 })
+        };
+        // Whoever might run and has nothing to do in the camp digs.
+        let kept = hands.iter().filter(|p| p.kept).count();
+        let miners = if world.bases[home.index()].seam > 0.0 {
+            let more = (count(Profession::Miner) + kept).min(BuildingKind::Mine.spec().places);
+            self.doctrine.miners.max(more)
+        } else {
+            0
+        };
         let first = if last_days {
             soldiers.max(6)
         } else {
@@ -112,21 +134,26 @@ impl Mind {
         };
         let goals = [
             (Profession::Farmer, 2),
-            (Profession::Soldier, first),
+            arms(first),
             (Profession::Mechanic, 1),
             (Profession::Farmer, 4),
             (Profession::Scout, scouts.min(1)),
             (Profession::Driver, 1),
-            (Profession::Soldier, 4.min(soldiers)),
+            (Profession::Scavenger, 1.min(self.doctrine.scavengers)),
+            arms(4.min(soldiers)),
+            (Profession::Nurse, 1.min(self.doctrine.nurses)),
             (Profession::Medic, 1.min(self.doctrine.medics)),
             (Profession::Farmer, farmers),
+            (Profession::Miner, miners),
             (Profession::Mechanic, 2),
             (Profession::Driver, 2),
             (Profession::Scout, scouts),
-            (Profession::Soldier, soldiers.div_ceil(2)),
+            (Profession::Scavenger, self.doctrine.scavengers),
+            arms(soldiers.div_ceil(2)),
             (Profession::Driver, drivers),
-            (Profession::Soldier, soldiers),
+            arms(soldiers),
             (Profession::Medic, self.doctrine.medics),
+            (Profession::Nurse, self.doctrine.nurses),
         ];
         let short = goals
             .into_iter()
@@ -138,14 +165,13 @@ impl Mind {
                     .folk(tribe)
                     .filter(|p| p.sex == Sex::Woman && p.is_grown())
             };
-            let armed = women()
-                .filter(|p| p.training.map_or(p.profession, |t| t.to) == Profession::Soldier);
+            let armed = women().filter(|p| p.training.map_or(p.profession, |t| t.to).is_armed());
             // Where men are few, women who would find no husband bear arms.
             let (women_here, men_here) = (women().count(), grown - women().count());
             let spare = women_here.saturating_sub(2 * men_here) as f32;
             let most = (self.doctrine.armed_women * women_here as f32).max(spare);
-            let men_only = to == Profession::Soldier
-                && (armed.count() as f32 + 1.0 > most || is_frail(world, tribe));
+            let men_only =
+                to.is_armed() && (armed.count() as f32 + 1.0 > most || is_frail(world, tribe));
             let suit = |p: &Person| p.attributes.suit(to);
             let best = hands
                 .iter()
@@ -155,8 +181,7 @@ impl Mind {
                 // Where only some may bear arms, the others do what else there is to do; whoever
                 // might run gets the work in the camp before them.
                 .max_by(|a, b| {
-                    let free =
-                        |p: &Person| to != Profession::Soldier && !may(p.sex, Profession::Soldier);
+                    let free = |p: &Person| !to.is_armed() && !may(p.sex, Profession::Soldier);
                     a.kept
                         .cmp(&b.kept)
                         .then(free(a).cmp(&free(b)))
@@ -223,8 +248,10 @@ impl Mind {
         let known = |p: &Person| p.training.map_or(p.profession, |t| t.to);
         let useful = [
             (Profession::Farmer, people / 5),
-            (Profession::Medic, people / 12),
+            (Profession::Scavenger, people / 8),
+            (Profession::Nurse, people / 12),
             (Profession::Mechanic, people / 16),
+            (Profession::Medic, people / 20),
         ];
         let short = useful.into_iter().filter(|(trade, most)| {
             world.folk(tribe).filter(|p| known(p) == *trade).count() < *most
@@ -285,6 +312,10 @@ impl Mind {
         } else {
             1
         };
+        // Captives need work from which they cannot run.
+        let mine = usize::from(self.doctrine.miners > 0 && base.seam > 0.0);
+        let children = world.residents(home).filter(|p| !p.is_grown()).count();
+        let nursery = usize::from(self.doctrine.nurses > 0 && children >= 4);
         use BuildingKind as B;
         let goals = [
             (B::Greenhouse, 1),
@@ -297,6 +328,8 @@ impl Mind {
             (B::Workshop, 1),
             (B::GuardPost, 1),
             (B::Infirmary, 1),
+            (B::Mine, mine),
+            (B::Nursery, nursery),
             (B::GuardPost, 2.min(self.doctrine.posts)),
             (B::Storehouse, 1),
             (B::GuardPost, self.doctrine.posts),

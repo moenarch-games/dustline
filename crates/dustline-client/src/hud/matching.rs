@@ -91,7 +91,7 @@ impl Hud {
                 self.text(&figure(value), put(column(i)), 14.0, ink, Side::Right);
             }
             let (trade, suit) = world.promise(who, person.id);
-            let text = format!("{}s, {}", trade.name().to_lowercase(), figure(suit));
+            let text = format!("{}, {}", trade.plural(), figure(suit));
             self.text(&text, put(584.0), 14.0, INK, Side::Right);
         }
         if all.len() > ROWS {

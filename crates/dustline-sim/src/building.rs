@@ -23,6 +23,9 @@ pub enum BuildingKind {
     Barracks,
     Infirmary,
     GuardPost,
+    Mine,
+    /// Children live and are looked after in it.
+    Nursery,
     /// Only the Lanternfolk: a school under a lamp.
     LanternHouse,
     /// Only the Thornwell: water from the ground.
@@ -51,7 +54,7 @@ pub struct Spec {
 }
 
 impl BuildingKind {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 14] = [
         Self::Camp,
         Self::Shelter,
         Self::Greenhouse,
@@ -61,6 +64,8 @@ impl BuildingKind {
         Self::Barracks,
         Self::Infirmary,
         Self::GuardPost,
+        Self::Mine,
+        Self::Nursery,
         Self::LanternHouse,
         Self::DeepWell,
         Self::Eyrie,
@@ -102,7 +107,10 @@ impl BuildingKind {
     /// Whether children live and are kept safe in it.
     #[must_use]
     pub const fn is_home(self) -> bool {
-        matches!(self, Self::Camp | Self::Shelter | Self::LanternHouse)
+        matches!(
+            self,
+            Self::Camp | Self::Shelter | Self::Nursery | Self::LanternHouse
+        )
     }
 
     #[must_use]
@@ -209,6 +217,27 @@ impl BuildingKind {
                 trade: Some(Profession::Soldier),
                 ..none
             },
+            Self::Mine => Spec {
+                name: "Mine",
+                purpose: "4 miners dig scrap or fuel from under the camp, whatever is shorter",
+                scrap: 30.0,
+                labour: 44.0,
+                half: Vec3::new(3.4, 1.7, 2.6),
+                places: 4,
+                trade: Some(Profession::Miner),
+                ..none
+            },
+            Self::Nursery => Spec {
+                name: "Nursery",
+                purpose: "2 nurses look after 16 children, who grow up faster; 4 beds",
+                scrap: 26.0,
+                labour: 36.0,
+                half: Vec3::new(3.4, 1.3, 2.2),
+                beds: 4,
+                places: 2,
+                trade: Some(Profession::Nurse),
+                ..none
+            },
             Self::LanternHouse => Spec {
                 name: "Lantern house",
                 purpose: "Children from ten on learn a trade in it; its lamp is seen from afar and heals grief",
@@ -243,6 +272,8 @@ impl BuildingKind {
     }
 }
 
+/// What lies under a camp for miners to dig out.
+pub const SEAM: f32 = 500.0;
 /// Beds of an infirmary, which only the sick and wounded use.
 pub const SICKBEDS: usize = 6;
 
@@ -312,6 +343,10 @@ pub struct Base {
     pub focus: Option<Resource>,
     /// The enemies who stand in it unopposed, and for how many seconds; see [`crate::conquest`].
     pub held: Option<(TribeId, f32)>,
+    /// The share of its children nurses look after, 0 to 1.
+    pub reared: f32,
+    /// What miners can still dig out of the ground under it.
+    pub seam: f32,
     /// It fell or was taken. What is taken goes on as another base.
     pub lost: bool,
 }
