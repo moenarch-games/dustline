@@ -203,9 +203,9 @@ fn a_well_goes_with_its_camp_and_people_come_home() {
     order(&mut world, THEM, &left, go);
     play(&mut world, 200.0);
     assert!(world.bases[taken.index()].lost, "it is still ours");
-    let own = world.folk(THEM).filter(|p| p.origin == THEM);
-    assert!(own.clone().count() > 25);
-    assert!(own.clone().all(|p| p.uprooted == 0.0));
+    let own = || world.folk(THEM).filter(|p| p.origin == THEM);
+    assert!(own().count() > 25);
+    assert!(own().all(|p| p.uprooted == 0.0));
 }
 
 /// Guards of a far place go home by turns to eat and sleep: there is always somebody, and nobody
