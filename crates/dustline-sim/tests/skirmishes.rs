@@ -201,6 +201,6 @@ fn the_version_goes_up_with_the_rules() {
     };
     let mut world = led(&setup, Doctrine::STEADY);
     play(&mut world, 420.0);
-    let known = (7, 0x745d_2ff4_c641_ddfc);
+    let known = (8, 0);
     assert_eq!((VERSION, world.hash()), known, "{:#018x}", world.hash());
 }
