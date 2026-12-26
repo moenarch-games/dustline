@@ -44,6 +44,7 @@ fn send(world: &mut World, who: PersonId, to: Vec2) {
     let person = &mut world.people[who.index()];
     (person.hunger, person.thirst) = (0.0, 0.0);
     person.attributes = person.attributes.with(Attribute::Swiftness, 1.0);
+    person.carrying = None;
     let go = Command::Order {
         units: vec![Unit::Person(who)],
         order: Order::Go { to, engage: false },
