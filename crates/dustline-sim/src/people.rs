@@ -10,6 +10,7 @@ use crate::family::Carrying;
 use crate::goods::Resource;
 use crate::hash::Chance;
 use crate::ids::{BaseId, BuildingId, DepositId, PersonId, TribeId, VehicleId};
+use crate::world::TICK;
 
 /// What somebody of usual strength carries on foot.
 pub const LOAD: f32 = 7.0;
