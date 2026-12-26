@@ -1,7 +1,7 @@
 {
   "release": "wasteland-kit",
   "tar": "https://github.com/moritzbrantner/asset-tooling/releases/download/wasteland-kit/wasteland.kit.tar",
-  "sha256": "f5e346b7f2ae518c6e0b9bc73767dc38afaf53896229c6396bb43d5a6a5f2829",
-  "manifestSha256": "09896156181f968968d7ae35477333bf643d7627a4831a8cff8bd595b1bff622",
-  "assetTooling": "29dfd4a85710095e583435c5de92249b05af8120"
+  "sha256": "e80147af6f71112e95c26a2c0115337b425c9f86a28766af00f5f69647ad4a29",
+  "manifestSha256": "4a56d6e6c4c7c8ed0c5acd1ca2b0747bf843d355fd9a1f5103bd7470e75054e7",
+  "assetTooling": "7971ecab2831bf54eb0cb999091e9ffc8600094c"
 }
