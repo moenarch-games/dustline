@@ -342,7 +342,7 @@ fn the_conquered_run_from_open_work_only() {
         let camp = world.bases[0].at;
         for (i, id) in taken.iter().enumerate() {
             let angle = i as f32 * 0.4;
-            let at = camp + Vec2::new(angle.cos(), angle.sin()) * 14.0;
+            let at = camp + dustline_sim::land::heading(angle) * 14.0;
             let up = world.land.above(at, 0.0);
             let person = &mut world.people[id.index()];
             (person.tribe, person.base, person.at) = (US, BaseId(0), up);
