@@ -4,7 +4,7 @@ use dustline_sim::building::SEAM;
 use dustline_sim::combat::{LONG_RIFLE, RIFLE};
 use dustline_sim::{
     Attributes, BuildingKind, Command, FogOfWar, Order, PersonId, Profession, Resource, Setup, Sex,
-    Task, TribeId, World,
+    Task, TribeId, Unit, World,
 };
 use glam::Vec2;
 
@@ -108,12 +108,19 @@ fn scavengers_bring_more() {
         let mut world = quiet(1);
         world.bases[0].focus = Some(Resource::Scrap);
         world.bases[0].stock = dustline_sim::Stock::new(100.0, 100.0, 100.0, 0.0);
-        // Few enough that neither the store nor the heap sets a limit.
-        let ids: Vec<PersonId> = world.folk(US).map(|p| p.id).collect();
-        for (i, id) in ids.into_iter().enumerate() {
-            let person = &mut world.people[id.index()];
-            person.profession = if i < 6 { trade } else { Profession::Medic };
+        // Six of them gather; the others would lend a hand, and are kept from it.
+        let grown = world.folk(US).filter(|p| p.is_grown());
+        let ids: Vec<PersonId> = grown.map(|p| p.id).collect();
+        for id in &ids[..6] {
+            world.people[id.index()].profession = trade;
         }
+        let order = Command::Order {
+            units: ids[6..].iter().copied().map(Unit::Person).collect(),
+            order: Order::Guard {
+                at: world.bases[0].at,
+            },
+        };
+        world.apply(US, &order).unwrap();
         play(&mut world, 60.0);
         world.bases[0].stock[Resource::Scrap]
     };
