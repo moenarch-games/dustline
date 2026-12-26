@@ -155,18 +155,20 @@ fn the_swift_get_there_first() {
         let mut world = quiet(5);
         let id = world.people[0].id;
         give(&mut world, US, Attribute::Swiftness, swift);
+        let who = &mut world.people[0];
+        (who.hunger, who.thirst, who.fatigue) = (0.0, 0.0, 0.0);
         let from = world.people[0].spot();
         let order = Command::Order {
             units: vec![Unit::Person(id)],
             order: Order::Go {
-                to: from * 0.3,
+                to: from * -0.8,
                 engage: false,
             },
         };
         world.apply(US, &order).unwrap();
         // By the way they took, which leads around what stands there.
         let (mut way, mut last) = (0.0, from);
-        for _ in 0..12 * 20 {
+        for _ in 0..10 * 20 {
             world.tick();
             let now = world.people[0].spot();
             way += now.distance(last);
