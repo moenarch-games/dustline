@@ -150,13 +150,16 @@ impl Mind {
             let best = hands
                 .iter()
                 .filter(|p| may(p.sex, to))
+                .filter(|p| to.is_closed() || !p.kept)
                 .filter(|p| p.sex == Sex::Man || !men_only && p.carrying.is_none())
-                // Where only some may bear arms, the others do what else there is to do.
+                // Where only some may bear arms, the others do what else there is to do; whoever
+                // might run gets the work in the camp before them.
                 .max_by(|a, b| {
                     let free =
                         |p: &Person| to != Profession::Soldier && !may(p.sex, Profession::Soldier);
-                    free(a)
-                        .cmp(&free(b))
+                    a.kept
+                        .cmp(&b.kept)
+                        .then(free(a).cmp(&free(b)))
                         .then(suit(a).total_cmp(&suit(b)))
                         .then(b.id.cmp(&a.id))
                 });
@@ -167,6 +170,18 @@ impl Mind {
                 });
                 return;
             }
+        }
+    }
+
+    /// Lets out whoever it trusts not to run by now.
+    pub(super) fn let_out(&self, world: &World, tribe: TribeId, orders: &mut Vec<Command>) {
+        let settled = |p: &&Person| p.kept && p.uprooted <= self.doctrine.trusts;
+        let people: Vec<_> = world.folk(tribe).filter(settled).map(|p| p.id).collect();
+        if !people.is_empty() {
+            orders.push(Command::Keep {
+                people,
+                kept: false,
+            });
         }
     }
 
@@ -191,9 +206,9 @@ impl Mind {
             let best = short.iter().copied();
             let best = best.max_by(|a, b| suit(a).total_cmp(&suit(b)));
             let to = match best {
-                Some(best) if !fights => best,
-                _ if self.doctrine.soldiers > 0.0 => Profession::Soldier,
-                _ => continue,
+                _ if fights => Profession::Soldier,
+                Some(best) => best,
+                None => continue,
             };
             if world.may_learn(child, to).is_ok() {
                 orders.push(Command::Train {

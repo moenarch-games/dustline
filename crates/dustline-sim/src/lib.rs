@@ -10,6 +10,7 @@ pub mod clan;
 pub mod combat;
 pub mod command;
 pub mod conquest;
+pub mod custody;
 mod drive;
 pub mod family;
 pub mod goods;

@@ -40,6 +40,9 @@ fn play(world: &mut World, seconds: f32) {
 }
 
 fn send(world: &mut World, who: PersonId, to: Vec2) {
+    // Whoever is hungry there would soon go home to eat.
+    let person = &mut world.people[who.index()];
+    (person.hunger, person.thirst) = (0.0, 0.0);
     let go = Command::Order {
         units: vec![Unit::Person(who)],
         order: Order::Go { to, engage: false },

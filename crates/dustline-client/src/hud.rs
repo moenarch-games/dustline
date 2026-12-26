@@ -43,6 +43,8 @@ pub enum Button {
     Children(bool),
     /// Whether our people spare who does not fight.
     Quarter(bool),
+    /// Keep the unwilling among the selected in the camp, or let them out.
+    Keep(bool),
     /// Teach everybody selected.
     Train(Profession),
     SelectTrade(Profession),
@@ -646,7 +648,12 @@ impl Hud {
             let text = format!("+{learning} learning");
             self.text(&text, number + Vec2::X * 8.0 * s, 12.0, GOLD, Side::Left);
         }
-        self.hint(at, row, &[trade.purpose(), "Click to select them all."]);
+        let holds = crate::words::holds(trade);
+        self.hint(
+            at,
+            row,
+            &[trade.purpose(), holds, "Click to select them all."],
+        );
         if trade != Profession::Hand {
             let key = Vec2::splat(23.0 * s);
             let place = Vec2::new(at.x + size.x - key.x - 10.0 * s, at.y + 1.0 * s);
@@ -663,6 +670,7 @@ impl Hud {
                 "Changing the profession later is slow and expensive.",
             ];
             lines.extend(crate::words::lesson(clan, trade));
+            lines.push(crate::words::holds(trade));
             self.hint(place, key, &lines);
         }
     }
@@ -763,6 +771,9 @@ impl Hud {
                 }
             });
             let mut lines = vec![spec.purpose, &stands];
+            if spec.places > 0 {
+                lines.push(crate::words::HOLDS);
+            }
             lines.extend(only.as_deref());
             self.hint(place, key, &lines);
         }

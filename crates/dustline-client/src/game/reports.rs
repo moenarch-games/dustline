@@ -83,6 +83,7 @@ pub fn is_noticed(world: &World, event: &Event) -> bool {
         | Event::Grown(id)
         | Event::Trained(id) => person(id),
         Event::TakenIn { person: id, by } => by == US || person(id),
+        Event::Ran { person: id, from } => from == US || person(id),
         Event::Placed(id) | Event::Finished(id) => building(id),
         Event::Made(id) | Event::Delivered(id) | Event::RouteEnded(id) => vehicle(id),
         Event::Destroyed(Target::Person(id)) => person(id),
@@ -277,6 +278,24 @@ impl Reports {
                     self.news.retain(|news| !news.text.ends_with("taken in"));
                     self.say(text, false, Some(from));
                 }
+            }
+            Event::Ran { person: id, from } => {
+                let person = &world.people[id.index()];
+                let to = person.tribe;
+                let text = if from == US {
+                    let whither = if to == US {
+                        "into the wasteland".to_owned()
+                    } else {
+                        format!("back to the {}", words::people(world, US, to))
+                    };
+                    format!("{} ran away from us, {whither}", person.name)
+                } else if to == US {
+                    let from = words::people(world, US, from);
+                    format!("{} got away from the {from} and is back", person.name)
+                } else {
+                    return;
+                };
+                self.say(text, from == US, Some(person.spot()));
             }
             Event::Yielded { base, of, people } => {
                 let base = &world.bases[base.index()];

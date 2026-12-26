@@ -115,6 +115,20 @@ const PLANS: &[Plan] = &[
         ..plan("no quarter", STEADY)
     },
     plan(
+        "lets captives out",
+        Doctrine {
+            trusts: 1.0,
+            ..STEADY
+        },
+    ),
+    plan(
+        "keeps captives in",
+        Doctrine {
+            trusts: 0.0,
+            ..STEADY
+        },
+    ),
+    plan(
         "no guns on wheels",
         Doctrine {
             buggies: 0,
@@ -225,6 +239,8 @@ struct Side {
     born: u32,
     /// People and camps of others it took.
     taken_in: u32,
+    /// Those of them who ran away.
+    ran: u32,
     taken_camps: u32,
     /// Soldiers it had in all, and those of them who were born in the match.
     soldiers: u32,
@@ -445,6 +461,7 @@ fn play(plan: &Plan, land: LandSize, level: Difficulty, enemies: usize, seed: u6
         side.delivered = vehicles.map(|v| v.delivered).sum();
         (side.born, side.left) = (tribe.born, tribe.left);
         side.taken_in = tribe.taken_in;
+        side.ran = tribe.ran;
         side.gloom /= people[i].max(1.0);
         side.want /= people[i].max(1.0);
         side.idle /= grown[i].max(1.0);
@@ -517,7 +534,7 @@ fn describe(name: &str, group: &Group) {
         .collect();
     let rounds = group.iter().map(|(_, g)| g.embattled as f32).sum::<f32>() / n;
     println!(
-        "| {name} | **{:.0}** ({}) | {:.0} ({:.0}–{:.0}) | {:.0} | {} | {} | {} | {:.1} | {} | {:.0} | {:.1} (−{:.1}, +{:.1}) | {:.1} | {:.1} | {:.1} of {:.1} | {:.1} | {:.0}/{:.0}/{:.0} | {} | {:.0} | {:.0} s | {} |",
+        "| {name} | **{:.0}** ({}) | {:.0} ({:.0}–{:.0}) | {:.0} | {} | {} | {} | {:.1} | {} | {:.0} | {:.1} (−{:.1}, +{:.1}) | {:.1} ({:.1}) | {:.1} | {:.1} of {:.1} | {:.1} | {:.0}/{:.0}/{:.0} | {} | {:.0} | {:.0} s | {} |",
         100.0 * mean(&|s| f32::from(u8::from(s.won))),
         group.len(),
         lengths[lengths.len() / 2],
@@ -534,6 +551,7 @@ fn describe(name: &str, group: &Group) {
         mean(&|s| s.lost_camps as f32),
         mean(&|s| s.taken_camps as f32),
         mean(&|s| s.taken_in as f32),
+        mean(&|s| s.ran as f32),
         mean(&|s| s.born as f32),
         mean(&|s| s.raised as f32),
         mean(&|s| s.soldiers as f32),
@@ -574,7 +592,7 @@ fn tables(files: &[String]) {
         );
         println!("Fallen and lost: in all: at home/at an enemy's camp/at a site/on the way.\n");
         println!(
-            "| plan | won % | minutes (80 % between) | minutes with shots | soldiers fallen | others fallen | haulers lost | guns lost | parties | hauled | camps (lost, taken) | people taken in | born | soldiers born here | left | % of time low morale/in want/idle | scrap in store at 10/20/30 min | % of soldiers' time afield | camp found | ends |"
+            "| plan | won % | minutes (80 % between) | minutes with shots | soldiers fallen | others fallen | haulers lost | guns lost | parties | hauled | camps (lost, taken) | people taken in (ran away) | born | soldiers born here | left | % of time low morale/in want/idle | scrap in store at 10/20/30 min | % of soldiers' time afield | camp found | ends |"
         );
         println!("|---|{}", "---|".repeat(19));
         for plan in PLANS {

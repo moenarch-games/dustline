@@ -58,8 +58,10 @@ The next five answer questions about D1.m5 to D3.m5 (owner, 2026-12-26).
 
 - **D4.m5** Customs are deferred: "I would defer customs for now." Nothing new is built about them, those there
   are (Q3.m4) stay as they are, and the conquered live by the victor's rules. It answers Q2.m5.
-- **D5.m5** The conquered can be unwilling, and jobs deal with it: "The conquered have to get jobs that deal with
-  potential unwillingness." It answers whether Q3.m5; how it is meant is Q8.m5.
+- **D5.m5** The conquered may run away, and their work decides whether they can: "The conquered have to get jobs that deal
+  with potential unwillingness.", and on the same day: "the conquered person has a risk to run away. That's why they
+  need to be put into places of work where they can't run away, like a mine or a nursery or something". It answers
+  Q3.m5 and Q8.m5.
 - **D6.m5** What only one people builds comes with it: "The unique building comes with them". It answers Q4.m5.
 - **D7.m5** A player who is conquered has lost: "when you get conquered you lose." It answers Q5.m5.
 - **D8.m5** There are about ten professions, of several kinds: "Let's say we have 10 different professions, some
@@ -314,10 +316,11 @@ this milestone and open to correction.
 - **Q2.m5** Whose ways do the conquered follow? *Answered by D4.m5:* the victor's in everything: who may bear arms
   from now on, how fast they learn, how many children they have. What they know and what they are stays with
   them, and the panel says which people they came from.
-- **Q3.m5** How unwilling are the conquered? *Interim:* by a fifth, and by more the more of their own were mourned when
-  they were taken. By that much they work slower and are less content, so that hunger, thirst or no bed on top
-  makes them leave. Two or three days settle them if they lack nothing, three times as many if they do. Whoever
-  is won back by their own tribe is willing at once. *Recommendation:* keep it, and let trades matter with Q8.m5.
+- **Q3.m5** Does the risk that the conquered run (D5.m5) fade? *Interim:* yes. Whoever was just taken would run with a
+  chance of 20 in 100 for each day of open work, and by more the more of their own were mourned when they were
+  taken. It falls by 10 a day if they lack nothing, and by a third of that if they do; then they may work
+  anywhere. They work as well as anybody. Whoever is won back by their own tribe is willing at once.
+  *Recommendation:* keep it; if it never faded, taking people would never fully pay.
 - **Q4.m5** What comes with a people that only it has? *By D6.m5:* its building goes on working for the victor: a lantern
   house teaches, a deep well draws what its ground still holds, an eyrie can be manned. *Interim, beyond the
   words of D6.m5:* its vehicle likewise, and the right to build and make both, as long as one grown person of
@@ -328,7 +331,7 @@ this milestone and open to correction.
   with the seconds left while it is held. With fighters left the match goes on, and they can win the camp back.
   *Recommendation:* keep it; the last fighters rarely turn it, but it is the player who should see that.
 - **Q6.m5** What does an order to go somewhere mean once they are there? *Interim:* to guard the place: they fight whoever comes
-  near, and never more than a third at once goes home to eat, sleep and heal. It replaces "stay there", which let
+  near, and by turns, a third or at most half of them at once, they go home to eat, sleep and heal. It replaces "stay there", which let
   guards of a far place starve. *Recommendation:* keep it; a guard far away costs a third more people, which is
   its price.
 - **Q7.m5** Does the game need trade and treaties? *Interim:* neither exists; every tribe is every other's enemy.
@@ -336,9 +339,15 @@ this milestone and open to correction.
   two, scrap and water, so there would be little to exchange. What a war lacks is a way to end it short of
   conquest: if more is wanted, begin with a truce that either side can offer and break, bought with goods a truck
   has to bring. It uses the hauling, the raids and the guards that are there; a market would need rules of its own.
-- **Q8.m5** Which jobs deal with the unwillingness of the conquered (D5.m5)? The sentence can be read in two ways: (a) what
-  work a conquered person is given matters, because the unwilling are not to be trusted with everything;
-  (b) one of the professions has the work of keeping the unwilling in hand. *Interim:* neither yet, only what
-  Q3.m5 says. *Recommendation:* both, as one small rule that comes with the ten professions of D8.m5: who is
-  unwilling may run or turn at a bad moment, more so with a weapon, a vehicle or the stores in their hands;
-  and who watches over them lowers that and costs a pair of hands.
+- **Q8.m5** From which work can the conquered not run (D5.m5)? *Interim:* from *closed* work: whatever is done in the camp and its
+  buildings, in greenhouse, workshop and infirmary, building and mending. *Open* is what is done out on the land: gathering,
+  hauling, scouting, fighting away from home. Whoever is taken is kept in at first, and the player lets them out one by one or all
+  together; the panels say which work is which and how likely each would run. *Recommendation:* keep that rule, and add the
+  mine and the nursery of D5.m5 together with the ten professions of D8.m5, so that there is closed work for many.
+- **Q9.m5** What becomes of somebody who runs? *Interim:* they are back with their own people if those still have a camp, and gone into
+  the wasteland if not. They take nothing along. *Recommendation:* keep it; it gives a beaten neighbour
+  a reason to hold out, and the victor one to finish what was begun.
+- **Q10.m5** Do conquered children count as conquered? *Interim:* no child runs, and none is kept in; by the time they are grown they
+  have settled. *Recommendation:* keep it; they grow up as the victor's own.
+- **Q11.m5** How many people does a closed place hold? *Interim:* as many as have work there, and the camp everybody, though whoever has no
+  work there stands about and eats. *Recommendation:* keep it; the price of too many captives is then food, not a rule of its own.

@@ -77,8 +77,10 @@ its people have had enough and leave, or when no other generation can follow. Th
   camp; the news says whom they are at. Medics save the badly wounded. Whoever is sent somewhere guards the place (G), and
   by turns goes home to eat, sleep and heal. When a fight is lost, fall back (B).
 - **Conquer or destroy**: three of your soldiers who stand in a camp for 15 seconds while nobody there can fight
-  take it, with its people, buildings and stores. They serve unwillingly at first, the more the more of theirs fell: they work
-  slower, and without food and beds they leave. Lacking nothing, they settle in two or three days. As long as one of them is
+  take it, with its people, buildings and stores. At first they would run away, the likelier the more of theirs fell, but only from *open*
+  work, out on the land: gathering, driving, scouting, fighting away from home. Nobody runs from *closed* work in the camp and its
+  buildings. Whoever is taken is kept in until you let them out, so have greenhouses and a workshop for them, or risk it. Lacking
+  nothing, they settle in two or three days. As long as one of them is
   with you, you can build what only their people can. A camp yields only while you give quarter, the switch under the list of tribes: your people then spare
   who does not fight, and are not shot at by them. Without quarter everybody fights you to the last, camps burn, and only children come to you.
   The others choose too: a leader who cannot hope to take you will bleed you.

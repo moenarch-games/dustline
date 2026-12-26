@@ -1,6 +1,7 @@
 //! Taking a tribe instead of wiping it out, keeping a place, and falling back.
 
-use dustline_sim::conquest::{UPROOTED, YIELDING};
+use dustline_sim::conquest::YIELDING;
+use dustline_sim::custody::UPROOTED;
 use dustline_sim::people::DAY;
 use dustline_sim::world::Defeat;
 use dustline_sim::{
@@ -217,11 +218,41 @@ fn guards_take_turns() {
     let far = world.sites.iter().find(|s| s.is_contested()).unwrap().at;
     assert!(far.distance(home) > 80.0, "it is not far");
     let guards = soldiers(&mut world, US, BaseId(0), home + Vec2::X * 12.0, 6);
+    // They pack for the way first.
+    world.bases[0].stock[Resource::Food] = 200.0;
+    world.bases[0].stock[Resource::Water] = 200.0;
+    for guard in &guards {
+        let Unit::Person(id) = guard else { continue };
+        (
+            world.people[id.index()].hunger,
+            world.people[id.index()].thirst,
+        ) = (0.6, 0.6);
+    }
+    play(&mut world, 40.0);
     order(&mut world, US, &guards, Order::Guard { at: far });
     play(&mut world, 120.0);
     let mut went = vec![false; guards.len()];
     let mut watched = 0;
-    for _ in 0..1000 {
+    for t in 0..1000 {
+        if t % 20 == 0 {
+            eprintln!(
+                "{t} {:?}",
+                guards
+                    .iter()
+                    .map(|g| {
+                        let p = person(&world, *g);
+                        (
+                            p.spot().distance(far) as i32,
+                            p.thirst.max(p.hunger),
+                            p.fatigue,
+                            p.rations,
+                            p.health as i32,
+                            format!("{:?}", p.task).chars().take(3).collect::<String>(),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            );
+        }
         for base in &mut world.bases {
             base.stock[Resource::Food] = 200.0;
             base.stock[Resource::Water] = 200.0;
@@ -231,7 +262,7 @@ fn guards_take_turns() {
         for (i, guard) in guards.iter().enumerate() {
             let person = person(&world, *guard);
             assert!(person.is_up(), "{} fell", person.name);
-            assert!(person.hunger < 1.1 && person.thirst < 1.1, "{i} starves");
+            assert!(person.health > 60.0, "{i} starves");
             there += usize::from(person.spot().distance(far) < 20.0);
             went[i] |= person.spot().distance(home) < 30.0;
         }
@@ -271,7 +302,7 @@ fn falling_back_ends_at_home() {
     }
 }
 
-/// Who was taken works slower and is less content, and gets used to it: sooner if they lack nothing.
+/// Who was taken gets used to it, sooner if they lack nothing, and works as well as anybody meanwhile.
 #[test]
 fn the_conquered_settle() {
     let mut world = quiet(Setup::duel(3));
@@ -280,18 +311,54 @@ fn the_conquered_settle() {
     let mut person = person(&world, unit).clone();
     person.bedded = true;
     let (willing, content) = (person.vigour(), person.outlook(0.0));
-    person.uprooted = 0.3;
-    assert!((person.vigour() - 0.7 * willing).abs() < 1e-4);
-    assert!((person.outlook(0.0) - (content - 0.3)).abs() < 1e-4);
+    (person.uprooted, person.kept) = (0.3, true);
+    assert_eq!((person.vigour(), person.outlook(0.0)), (willing, content));
     let days = |mut person: dustline_sim::Person| {
         let mut ticks = 0.0;
         while person.uprooted > 0.0 {
             person.settle(0.0);
             ticks += 1.0;
         }
+        assert!(!person.kept);
         ticks * TICK / DAY
     };
     assert!((days(person.clone()) - 3.0).abs() < 0.1);
     person.bedded = false;
     assert!((days(person) - 9.0).abs() < 0.3);
+}
+
+/// Whoever was taken runs from work out on the land and never from the camp, back to their own people as
+/// long as they have a camp. Whoever has settled stays.
+#[test]
+fn the_conquered_run_from_open_work_only() {
+    let ran = |kept: bool, uprooted: f32| {
+        let mut world = quiet(Setup::duel(3));
+        let taken: Vec<PersonId> = world
+            .folk(THEM)
+            .filter(|p| p.is_grown())
+            .take(16)
+            .map(|p| p.id)
+            .collect();
+        let camp = world.bases[0].at;
+        for (i, id) in taken.iter().enumerate() {
+            let angle = i as f32 * 0.4;
+            let at = camp + Vec2::new(angle.cos(), angle.sin()) * 14.0;
+            let up = world.land.above(at, 0.0);
+            let person = &mut world.people[id.index()];
+            (person.tribe, person.base, person.at) = (US, BaseId(0), up);
+            (person.uprooted, person.kept) = (uprooted, kept);
+            person.profession = Profession::Hand;
+        }
+        let events = play(&mut world, DAY);
+        let ran = |id: &&PersonId| world.people[id.index()].tribe == THEM;
+        let back = taken.iter().filter(ran).count();
+        let told = events.iter().filter(|e| matches!(e, Event::Ran { .. }));
+        assert_eq!(told.count(), back);
+        assert_eq!(world.tribes[0].ran as usize, back);
+        back
+    };
+    assert_eq!(ran(true, 0.9), 0);
+    assert_eq!(ran(false, 0.0), 0);
+    let gone = ran(false, 0.9);
+    assert!((4..=14).contains(&gone), "{gone} of 16");
 }

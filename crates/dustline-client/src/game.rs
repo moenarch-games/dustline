@@ -499,6 +499,10 @@ impl Game {
             Button::Focus(base, good) => {
                 self.command(Command::Focus { base, good });
             }
+            Button::Keep(kept) => {
+                let people = self.selection.people().collect();
+                self.command(Command::Keep { people, kept });
+            }
             Button::Quarter(give) => {
                 self.command(Command::Quarter { give });
             }

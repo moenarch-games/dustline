@@ -120,6 +120,12 @@ pub enum Command {
     Quarter {
         give: bool,
     },
+    /// Keep the unwilling to work in the camp, from where they cannot run, or let them out; see
+    /// [`crate::custody`].
+    Keep {
+        people: Vec<PersonId>,
+        kept: bool,
+    },
     Squad {
         people: Vec<PersonId>,
         squad: Option<u8>,

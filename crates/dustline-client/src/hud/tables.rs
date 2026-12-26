@@ -209,7 +209,7 @@ impl Hud {
                 let bar = Vec2::new(220.0, 9.0) * s;
                 let share = amount / deposit.full;
                 self.bar(at + Vec2::new(14.0, 64.0) * s, bar, share, mood(share));
-                let text = "People gather what is near their camp by themselves.";
+                let text = "People gather what is near their camp by themselves. It is open work.";
                 self.text(
                     text,
                     at + Vec2::new(14.0, 96.0) * s,
@@ -402,6 +402,15 @@ impl Hud {
                 .selection
                 .vehicles()
                 .any(|id| world.vehicles[id.index()].is_wanted());
+        // Whether those who might run are kept in, if there are any.
+        let mut unwilling = people
+            .iter()
+            .map(|id| &world.people[id.index()])
+            .filter(|p| p.uprooted > 0.0 && p.is_grown())
+            .map(|p| p.kept);
+        let unwilling = unwilling
+            .next()
+            .map(|first| first || unwilling.any(|kept| kept));
         let gap = 5.0 * s;
         let key = Vec2::new((wide - 28.0 * s - 3.0 * gap) / 4.0, 25.0 * s);
         let y = at.y + 90.0 * s;
@@ -412,12 +421,26 @@ impl Hud {
                 true,
                 "They keep this place, and by turns go home to eat, sleep and heal. Whoever is sent somewhere does so there.",
             ),
-            (
-                "Escort (T)",
-                Button::Escort,
-                true,
-                "Then click whom to stay with.",
-            ),
+            match unwilling {
+                None => (
+                    "Escort (T)",
+                    Button::Escort,
+                    true,
+                    "Then click whom to stay with.",
+                ),
+                Some(true) => (
+                    "Let them out",
+                    Button::Keep(false),
+                    true,
+                    "They work outside too, gather and drive. Out there they may run away.",
+                ),
+                Some(false) => (
+                    "Keep them in",
+                    Button::Keep(true),
+                    true,
+                    "They work in the camp and its buildings only. Nobody runs from there.",
+                ),
+            },
             (
                 "Fall back (B)",
                 Button::FallBack,
@@ -717,6 +740,8 @@ impl Hud {
                 words::names(world, staff),
                 spec.places
             );
+            let hint = at + Vec2::new(14.0, 54.0) * s;
+            self.hint(hint, Vec2::new(300.0, 18.0) * s, &[words::HOLDS]);
             self.text(
                 &text,
                 at + Vec2::new(14.0, 62.0) * s,

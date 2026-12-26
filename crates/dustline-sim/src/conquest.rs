@@ -2,8 +2,8 @@
 //!
 //! A tribe that gives quarter ([`Tribe::quarter`]) spares who does not fight, and those do not fight
 //! it. When nobody at a camp fights any more and enough of its soldiers stand there for a while, the
-//! camp yields: it is theirs with its buildings, its store and everybody near it. They remember whom
-//! they lost, and leave a tribe that lets them starve. Who gives no quarter shoots everybody, burns
+//! camp yields: it is theirs with its buildings, its store and everybody near it. They do not stay
+//! gladly at first, see [`crate::custody`]. Who gives no quarter shoots everybody, burns
 //! what it finds and is fought by everybody to the last; to them only the children come.
 //!
 //! [`Tribe::quarter`]: crate::world::Tribe::quarter
@@ -14,6 +14,7 @@ use crate::building::{Base, BuildingKind};
 use crate::clan::Clan;
 use crate::combat::HOMELAND;
 use crate::command::Order;
+use crate::custody::UPROOTED;
 use crate::ids::{BaseId, BuildingId, TribeId, Unit};
 use crate::people::{PATIENCE, Person, Task};
 use crate::vehicle::{Vehicle, VehicleKind};
@@ -26,10 +27,6 @@ pub const HOLD: f32 = 28.0;
 pub const DEFENDED: f32 = 48.0;
 /// Seconds until it yields.
 pub const YIELDING: f32 = 15.0;
-/// How unwilling somebody is whose tribe mourned nobody when it was taken; what it mourned comes on
-/// top. It is the share they work slower by, and lies on their morale until they settled
-/// ([`crate::people::SETTLING`]).
-pub const UPROOTED: f32 = 0.2;
 
 impl World {
     /// Whether `person` takes part in fights: with a rifle, or sent to fight without one.
@@ -195,7 +192,7 @@ impl World {
     }
 
     /// `i` belongs to `base` from now on, and to its tribe.
-    fn join(&mut self, i: usize, base: BaseId) {
+    pub(crate) fn join(&mut self, i: usize, base: BaseId) {
         self.get_out(i);
         let by = self.bases[base.index()].tribe;
         let from = self.people[i].tribe;
@@ -214,9 +211,11 @@ impl World {
         if person.origin == by {
             // Back among their own.
             person.uprooted = 0.0;
+            person.kept = false;
             person.morale = person.morale.max(0.6);
         } else {
             person.uprooted = UPROOTED + mourned;
+            person.kept = person.is_grown();
             person.morale = person.morale.clamp(0.45, 0.6);
         }
         let id = person.id;

@@ -156,6 +156,8 @@ pub struct Tribe {
     pub born: u32,
     /// People of beaten tribes who were taken in.
     pub taken_in: u32,
+    /// Whom it had taken in and who ran away.
+    pub ran: u32,
     /// The water still in the ground, for a deep well.
     pub groundwater: f32,
 }
@@ -187,6 +189,11 @@ pub enum Event {
     TakenIn {
         person: PersonId,
         by: TribeId,
+    },
+    /// Somebody taken in ran away from `from`.
+    Ran {
+        person: PersonId,
+        from: TribeId,
     },
     Trained(PersonId),
     /// A camp gave itself up and is `base` now, with so many people who came with it.
@@ -324,6 +331,7 @@ impl World {
             fading: 0.0,
             born: 0,
             taken_in: 0,
+            ran: 0,
             groundwater: GROUNDWATER,
         });
         let base = self.add_base(id, at, ways.supplies);
@@ -479,6 +487,7 @@ impl World {
             years: GROWN,
             origin: tribe,
             uprooted: 0.0,
+            kept: false,
             parents: None,
             partner: None,
             carrying: None,
@@ -1138,6 +1147,19 @@ impl World {
                 self.tribes[tribe.index()].quarter = *give;
                 Ok(())
             }
+            Command::Keep { people, kept } => {
+                let units: Vec<Unit> = people.iter().map(|id| Unit::Person(*id)).collect();
+                for unit in self.own_units(tribe, &units)? {
+                    let Unit::Person(id) = unit else { continue };
+                    let person = &mut self.people[id.index()];
+                    person.kept = *kept && person.uprooted > 0.0;
+                    if person.kept && person.order.is_none() {
+                        person.task = Task::Idle;
+                        person.way.clear();
+                    }
+                }
+                Ok(())
+            }
             Command::Squad { people, squad } => {
                 let units: Vec<Unit> = people.iter().map(|id| Unit::Person(*id)).collect();
                 for unit in self.own_units(tribe, &units)? {
@@ -1643,6 +1665,7 @@ impl World {
     fn settle_tribes(&mut self) {
         if self.tick.is_multiple_of(u64::from(TICKS_PER_SECOND)) {
             self.besiege();
+            self.keep_custody();
         }
         for t in 0..self.tribes.len() {
             let lamp = |b: &Building| {
@@ -1741,6 +1764,7 @@ impl World {
             h.real(p.years);
             h.real(p.carrying.map_or(-1.0, |c| c.done));
             h.real(p.recovery + p.loss + p.uprooted);
+            h.word(u64::from(p.kept));
             Attribute::ALL.iter().for_each(|a| h.real(p.attributes[*a]));
             for value in [
                 p.skill, p.hunger, p.thirst, p.fatigue, p.health, p.morale, p.at.x, p.at.y, p.at.z,

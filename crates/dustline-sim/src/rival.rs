@@ -59,6 +59,8 @@ pub struct Doctrine {
     /// Whether it meets an attack with everybody together, calls its raiders back for that, guards
     /// where it hauls, and keeps raiders from places that are guarded.
     pub covers: bool,
+    /// How likely to run within a day whoever it took may be to work outside the camp.
+    pub trusts: f32,
 }
 
 impl Doctrine {
@@ -83,6 +85,7 @@ impl Doctrine {
         expands: None,
         weighs: true,
         covers: false,
+        trusts: 0.15,
     };
 
     /// Slow to decide, few soldiers, raids at random and waits long before it dares.
@@ -98,6 +101,7 @@ impl Doctrine {
         trucks: 1,
         buggies: 0,
         weighs: false,
+        trusts: 1.0,
         ..Self::RAIDERS
     };
 
@@ -195,6 +199,7 @@ fn is_fresh(person: &Person) -> bool {
     person.is_soldier()
         && person.is_up()
         && person.order.is_none()
+        && !person.kept
         && person.carrying.is_none()
         && person.health > 65.0
         && person.hunger < 0.6
@@ -242,6 +247,7 @@ impl Mind {
         if let Some(home) = home {
             self.train(world, tribe, home, &mut orders);
             self.teach_the_young(world, home, &mut orders);
+            self.let_out(world, tribe, &mut orders);
             for base in world.bases_of(tribe) {
                 self.build(world, base.id, base.id == home, &mut orders);
             }
