@@ -1,6 +1,6 @@
 //! Who learns a profession: everybody who could, whoever is made for it first. The player decides.
 
-use super::{Button, EDGE, FADED, GOLD, Hud, INK, LIT, Shown, Side, sex_mark};
+use super::{Button, Choice, EDGE, FADED, GOLD, Hud, INK, LIT, Shown, Side, sex_mark};
 use dustline_sim::body::{Attribute, counts_for};
 use dustline_sim::{Person, Profession, Refusal};
 use render_engine::glam::{Vec2, Vec4};
@@ -37,7 +37,7 @@ impl Hud {
         let all = candidates(shown, trade);
         let row = 25.0 * s;
         let rows = all.len().clamp(1, ROWS);
-        let panel = Vec2::new(566.0 * s, 98.0 * s + row * rows as f32);
+        let panel = Vec2::new(598.0 * s, 98.0 * s + row * rows as f32);
         let at = Vec2::new((EDGE + 262.0 + 8.0) * s, 62.0 * s);
         self.panel(at, panel);
         self.rect(at, panel, 6.0, Vec4::new(0.012, 0.012, 0.013, 0.7));
@@ -46,7 +46,14 @@ impl Hud {
         self.text(&title, place, 16.0, INK, Side::Left);
         let close = at + Vec2::new(panel.x - 78.0 * s, 8.0 * s);
         let key = Vec2::new(64.0, 24.0) * s;
-        self.push("Close", close, key, false, true, Button::Choose(trade));
+        self.push(
+            "Close",
+            close,
+            key,
+            false,
+            true,
+            Button::Choose(Choice::Trade(trade)),
+        );
         let counts = counts_for(trade);
         let text = format!(
             "{} counts most, then {}. 100 is usual. {}",
@@ -67,21 +74,21 @@ impl Hud {
         let place = at + Vec2::new(14.0, 44.0) * s;
         self.text(&text, place, 13.0, FADED, Side::Left);
         // Attributes, how well suited, what it costs.
-        let column = |i: usize| 242.0 + 48.0 * i as f32;
+        let column = |i: usize| 236.0 + 40.0 * i as f32;
         for (i, attribute) in Attribute::ALL.into_iter().enumerate() {
             let ink = if counts.iter().any(|(a, _)| *a == attribute) {
                 GOLD
             } else {
                 FADED
             };
-            let name = &attribute.name()[..attribute.name().len().min(5)];
+            let name = attribute.short();
             let place = at + Vec2::new(column(i), 72.0) * s;
             self.text(name, place, 12.0, ink, Side::Right);
-            let from = place - Vec2::new(40.0, 10.0) * s;
+            let from = place - Vec2::new(34.0, 10.0) * s;
             let lines = [attribute.name(), attribute.purpose()];
-            self.hint(from, Vec2::new(44.0, 20.0) * s, &lines);
+            self.hint(from, Vec2::new(38.0, 20.0) * s, &lines);
         }
-        for (x, title) in [(448.0, "SUITED"), (552.0, "TAKES")] {
+        for (x, title) in [(490.0, "SUITED"), (584.0, "TAKES")] {
             let place = at + Vec2::new(x, 72.0) * s;
             self.text(title, place, 11.0, FADED, Side::Right);
         }
@@ -117,13 +124,13 @@ impl Hud {
             }
             let suit = person.attributes.suit(trade);
             let ink = if suit > 1.05 { GOLD } else { INK };
-            self.text(&figure(suit), put(448.0), 15.0, ink, Side::Right);
+            self.text(&figure(suit), put(490.0), 15.0, ink, Side::Right);
             let terms = shown.world.terms(person.id, trade);
             let mut cost = format!("{:.0} s", terms.seconds);
             if terms.scrap > 0.0 {
                 cost += &format!(", {:.0} scrap", terms.scrap);
             }
-            self.text(&cost, put(552.0), 12.0, FADED, Side::Right);
+            self.text(&cost, put(584.0), 12.0, FADED, Side::Right);
         }
         if all.len() > ROWS {
             let more = format!("and {} more", all.len() - ROWS);

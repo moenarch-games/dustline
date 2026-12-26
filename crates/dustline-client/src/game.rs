@@ -12,7 +12,7 @@ use crate::camera::{Camera, FOV_Y};
 use crate::controls::{self, Controls};
 use crate::effects::Effects;
 use crate::gpu::Gpu;
-use crate::hud::{Button, Hud, News, Selection, Shown, Sort, Thing, is_idle};
+use crate::hud::{Button, Choice, Hud, News, Selection, Shown, Sort, Thing, is_idle};
 use crate::menu::{Left, Menu};
 use crate::settings::{Setting, Settings};
 use crate::stage::{Eyes, Ghost, Kit, Mark, Motion, Stage};
@@ -93,7 +93,7 @@ pub struct Game {
     /// How the next building is turned against the camp, in eighths of a turn.
     turned: u8,
     people_open: bool,
-    choosing: Option<Profession>,
+    choosing: Option<Choice>,
     help_open: bool,
     sort: Sort,
     scroll: usize,
@@ -447,9 +447,9 @@ impl Game {
                 self.base = id;
                 self.camera.look_at(self.play.world.bases[id.index()].at);
             }
-            Button::Choose(trade) => {
-                let open = self.choosing == Some(trade);
-                self.choosing = (!open).then_some(trade);
+            Button::Choose(choice) => {
+                let open = self.choosing == Some(choice);
+                self.choosing = (!open).then_some(choice);
                 self.people_open = false;
             }
             Button::Teach(id, to) => {
@@ -457,6 +457,10 @@ impl Game {
                     people: vec![id],
                     to,
                 });
+            }
+            Button::Introduce(a, b) => {
+                self.command(Command::Introduce { a, b });
+                self.choosing = None;
             }
             Button::Children(welcome) => {
                 self.command(Command::Children { welcome });
@@ -1065,7 +1069,7 @@ impl Game {
     pub fn open(&mut self, panel: &str) {
         match panel {
             "people" => self.people_open = true,
-            "choose" => self.choosing = Some(Profession::Medic),
+            "choose" => self.choosing = Some(Choice::Trade(Profession::Medic)),
             "help" => self.help_open = true,
             "menu" => {
                 self.menu = Some(Menu::new(self.play.world.setup.clone(), Left::Nothing));

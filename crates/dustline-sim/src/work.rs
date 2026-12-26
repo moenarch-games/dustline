@@ -789,7 +789,8 @@ impl World {
                 let good = found.good;
                 let at = found.at + heading(id.0 as f32 * 1.7) * 2.6;
                 if self.walk(i, at, WALK, 1.6) {
-                    let done = done + TICK * person_vigour(&self.people[i]);
+                    let strong = person_vigour(person) * person.attributes[Attribute::Strength];
+                    let done = done + TICK * strong;
                     self.people[i].task = Task::Gather { deposit, done };
                     if done >= GATHERING {
                         let found = &mut self.deposits[deposit.index()];
@@ -1257,7 +1258,7 @@ impl World {
             * if person.is_grown() { 1.0 } else { 0.9 }
             * if person.is_scout() { 1.2 } else { 1.0 };
         let ways = self.tribes[person.tribe.index()].clan.ways();
-        let legs = ways.pace * person.attributes.share(Attribute::Stamina, 0.4);
+        let legs = ways.pace * person.attributes[Attribute::Swiftness];
         let pace = speed * slow * legs * (0.7 + 0.3 * person.vigour());
         let climb = self.land.gradient(at, 1.0).dot(off.normalize_or_zero());
         person.velocity = off.normalize_or_zero() * pace * (1.0 - 0.6 * climb.clamp(0.0, 0.8));

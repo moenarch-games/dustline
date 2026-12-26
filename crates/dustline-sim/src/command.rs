@@ -115,6 +115,11 @@ pub enum Command {
     Children {
         welcome: bool,
     },
+    /// Bring two together who are single, instead of waiting whom they find.
+    Introduce {
+        a: PersonId,
+        b: PersonId,
+    },
     /// Whether the tribe spares who does not fight, and takes camps instead of burning them; see
     /// [`crate::conquest`].
     Quarter {
@@ -153,6 +158,8 @@ pub enum Refusal {
     /// Against the customs of the clan.
     NotOurWay,
     OnlyOne,
+    /// The two are no couple: kin, not single, in mourning, unwilling or of different camps.
+    NoMatch,
     /// There is nowhere to fall back to.
     NoCamp,
     Nonsense,
@@ -177,6 +184,7 @@ impl fmt::Display for Refusal {
             Self::NotOurs => "Our people do not know how to make that",
             Self::NotOurWay => "That is not the way of our people",
             Self::OnlyOne => "The tribe has one already",
+            Self::NoMatch => "Those two will not have each other",
             Self::NoCamp => "We have no camp to go back to",
             Self::Nonsense => "That cannot be done",
         })

@@ -76,7 +76,7 @@ fn cells_seen_by(change: impl Fn(&mut dustline_sim::Person)) -> usize {
 #[test]
 fn a_scout_and_good_eyes_see_farther() {
     let hand = cells_seen_by(|_| {});
-    let eyes = cells_seen_by(|p| p.attributes = p.attributes.with(Attribute::Eyes, 1.3));
+    let eyes = cells_seen_by(|p| p.attributes = p.attributes.with(Attribute::Wits, 1.3));
     let scout = cells_seen_by(|p| p.profession = Profession::Scout);
     assert!(hand > 40, "{hand}");
     assert!(eyes as f32 > 1.3 * hand as f32, "{eyes} against {hand}");

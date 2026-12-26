@@ -3,7 +3,8 @@
 use dustline_sim::people::LOAD;
 use dustline_sim::rival::{Doctrine, Mind};
 use dustline_sim::{
-    Attribute, Attributes, Order, Profession, Resource, Setup, Sex, Task, TribeId, World,
+    Attribute, Attributes, Command, Order, Profession, Resource, Setup, Sex, Task, TribeId, Unit,
+    World,
 };
 use glam::Vec2;
 
@@ -71,7 +72,7 @@ fn the_strong_carry_more() {
         before - near(&world)
     };
     let more = gathered(1.25) / gathered(0.8);
-    assert!((1.25..1.75).contains(&more), "{more} times as much");
+    assert!((1.35..2.1).contains(&more), "{more} times as much");
 }
 
 /// Eight against eight on open ground: the steadier shots win, whichever side they are on.
@@ -133,16 +134,54 @@ fn a_caring_medic_saves_sooner() {
 
 /// Those who last longer are less tired after the same time.
 #[test]
-fn stamina_keeps_people_on_their_feet() {
-    let tired = |stamina: f32| {
+fn toughness_keeps_people_on_their_feet() {
+    let tired = |tough: f32| {
         let mut world = quiet(5);
         for person in &mut world.people {
             person.fatigue = 0.0;
         }
-        give(&mut world, US, Attribute::Stamina, stamina);
+        give(&mut world, US, Attribute::Toughness, tough);
         play(&mut world, 60.0);
         world.folk(US).map(|p| p.fatigue).sum::<f32>()
     };
     let more = tired(0.8) / tired(1.2);
     assert!((more - 1.5).abs() < 0.05, "{more}");
+}
+
+/// The swift are there sooner, by as much as they are swifter.
+#[test]
+fn the_swift_get_there_first() {
+    let walked = |swift: f32| {
+        let mut world = quiet(5);
+        let id = world.people[0].id;
+        give(&mut world, US, Attribute::Swiftness, swift);
+        let from = world.people[0].spot();
+        let order = Command::Order {
+            units: vec![Unit::Person(id)],
+            order: Order::Go {
+                to: from * 0.3,
+                engage: false,
+            },
+        };
+        world.apply(US, &order).unwrap();
+        play(&mut world, 12.0);
+        world.people[0].spot().distance(from)
+    };
+    let more = walked(1.2) / walked(0.8);
+    assert!((1.3..1.65).contains(&more), "{more} times as far");
+}
+
+/// Somebody tougher takes more before they fall, and learns no faster for it; the witty do.
+#[test]
+fn the_tough_take_more_and_the_witty_learn_faster() {
+    let mut world = quiet(5);
+    let id = world.people[0].id;
+    let usual =
+        world.terms(id, Profession::Medic).seconds * world.people[0].attributes[Attribute::Wits];
+    let person = &mut world.people[0];
+    person.attributes = Attributes::usual(Sex::Man).with(Attribute::Toughness, 1.3);
+    assert_eq!(person.toughness(), 1.3);
+    person.attributes = person.attributes.with(Attribute::Wits, 1.25);
+    let seconds = world.terms(id, Profession::Medic).seconds;
+    assert!((seconds - usual / 1.25).abs() < 0.01, "{seconds}");
 }

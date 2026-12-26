@@ -2,8 +2,8 @@
 
 use super::choosing::figure;
 use super::{
-    BAD, Button, EDGE, FADED, GOLD, Hud, INK, LIT, MAP, Selection, Setting, Shown, Side, Sort,
-    Thing, is_idle, mood, needs, sex_mark, worst,
+    BAD, Button, Choice, EDGE, FADED, GOLD, Hud, INK, LIT, MAP, Selection, Setting, Shown, Side,
+    Sort, Thing, is_idle, mood, needs, sex_mark, worst,
 };
 use crate::stage::banner;
 use crate::words;
@@ -330,7 +330,7 @@ impl Hud {
         // What they are born with; what counts in their profession stands out.
         let counts = counts_for(person.profession);
         for (i, attribute) in Attribute::ALL.into_iter().enumerate() {
-            let place = at + Vec2::new(wide - 262.0 * s, (14.0 + 15.0 * i as f32) * s);
+            let place = at + Vec2::new(wide - 262.0 * s, (13.0 + 13.0 * i as f32) * s);
             let counted = counts.iter().any(|(a, _)| *a == attribute);
             let ink = if counted { GOLD } else { FADED };
             self.text(attribute.name(), place, 12.0, ink, Side::Left);
@@ -340,8 +340,11 @@ impl Hud {
             let from = place - Vec2::Y * 7.0 * s;
             let usual = attribute.mean(person.sex);
             let usual = format!("{} is usual for a {}", figure(usual), person.sex.name());
-            let size = Vec2::new(114.0, 14.0) * s;
-            self.hint(from, size, &[attribute.purpose(), &usual]);
+            let size = Vec2::new(114.0, 13.0) * s;
+            let heir = words::heir(shown.world, person, attribute);
+            let mut lines = vec![attribute.purpose(), &usual];
+            lines.extend(heir.as_deref());
+            self.hint(from, size, &lines);
         }
     }
 
@@ -412,9 +415,8 @@ impl Hud {
             .next()
             .map(|first| first || unwilling.any(|kept| kept));
         let gap = 5.0 * s;
-        let key = Vec2::new((wide - 28.0 * s - 3.0 * gap) / 4.0, 25.0 * s);
         let y = at.y + 90.0 * s;
-        let keys = [
+        let mut keys = vec![
             (
                 "Guard here (G)",
                 Button::Hold,
@@ -454,6 +456,18 @@ impl Hud {
                 "Ends their orders. Without orders soldiers guard the camp.",
             ),
         ];
+        if let [one] = people.as_slice()
+            && world.people[one.index()].is_single()
+        {
+            keys.push((
+                "Find a partner",
+                Button::Choose(Choice::Partner(*one)),
+                true,
+                "Children take after their mother or father in each attribute. Left alone, singles find each other by chance.",
+            ));
+        }
+        let count = keys.len() as f32;
+        let key = Vec2::new((wide - 28.0 * s - (count - 1.0) * gap) / count, 25.0 * s);
         for (i, (label, button, able, tip)) in keys.into_iter().enumerate() {
             let place = Vec2::new(at.x + 14.0 * s + i as f32 * (key.x + gap), y);
             self.push(label, place, key, false, able, button);
@@ -832,7 +846,7 @@ impl Hud {
         people.sort_by(|a, b| by(a, b).then(a.id.cmp(&b.id)));
         const ROWS: usize = 17;
         let row = 24.0 * s;
-        let panel = Vec2::new(972.0 * s, 74.0 * s + row * ROWS as f32);
+        let panel = Vec2::new(1002.0 * s, 74.0 * s + row * ROWS as f32);
         let at = Vec2::new(size.x - panel.x - EDGE * s, 62.0 * s);
         self.panel(at, panel);
         self.rect(at, panel, 6.0, Vec4::new(0.012, 0.012, 0.013, 0.7));
@@ -878,11 +892,11 @@ impl Hud {
             Button::People,
         );
         // Name, trade, five needs, what they do, what troubles them; then the attributes.
-        let columns = [30.0, 140.0, 418.0, 460.0, 502.0, 544.0, 586.0, 634.0, 802.0];
-        let gift = |i: usize| 278.0 + 32.0 * i as f32;
+        let columns = [30.0, 140.0, 448.0, 490.0, 532.0, 574.0, 616.0, 664.0, 832.0];
+        let gift = |i: usize| 274.0 + 32.0 * i as f32;
         for (i, attribute) in Attribute::ALL.into_iter().enumerate() {
             let place = at + Vec2::new(gift(i), 47.0) * s;
-            let name = &attribute.name()[..3];
+            let name = attribute.short();
             self.text(name, place, 12.0, FADED, Side::Right);
             let from = place - Vec2::new(26.0, 9.0) * s;
             let lines = [attribute.name(), attribute.purpose(), "100 is usual."];
@@ -918,6 +932,9 @@ impl Hud {
             self.text(mark, put(18.0), 13.0, color, Side::Middle);
             let name = self.fitted(&person.name, 14.0, 106.0 * s);
             self.text(&name, put(columns[0]), 14.0, INK, Side::Left);
+            let lines = words::descent(world, person);
+            let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+            self.hint(line, Vec2::new(136.0 * s, wide.y), &lines);
             for (i, attribute) in Attribute::ALL.into_iter().enumerate() {
                 let value = person.attributes[attribute];
                 let ink = match value {

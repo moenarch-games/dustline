@@ -412,7 +412,7 @@ impl Person {
             () if self.is_scout() => SCOUTS * (0.9 + 0.2 * self.skill),
             () => PEOPLE,
         };
-        range * self.attributes[Attribute::Eyes]
+        range * self.attributes[Attribute::Wits]
     }
 
     /// The share of others' sight from which they are seen.
@@ -608,14 +608,18 @@ impl World {
                         BuildingKind::Eyrie => (2, EYRIES),
                         _ => (1, POSTS),
                     };
-                    (height, range * person.attributes[Attribute::Eyes])
+                    (height, range * person.attributes[Attribute::Wits])
                 }
                 None => (0, person.sight()),
             };
             add(person.spot(), height, keen * range, scout);
         }
-        for vehicle in self.vehicles_of(tribe).filter(|v| v.driver.is_some()) {
-            add(vehicle.spot(), 0, VEHICLES, false);
+        for vehicle in self.vehicles_of(tribe) {
+            let Some(driver) = vehicle.driver else {
+                continue;
+            };
+            let wits = self.people[driver.index()].attributes[Attribute::Wits];
+            add(vehicle.spot(), 0, VEHICLES * wits, false);
         }
         for building in self
             .buildings

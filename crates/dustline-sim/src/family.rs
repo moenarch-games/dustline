@@ -9,6 +9,7 @@ use std::fmt;
 
 use crate::body::{Attribute, Attributes, Sex};
 use crate::building::{Building, BuildingKind};
+use crate::command::Refusal;
 use crate::goods::Resource;
 use crate::ids::{BaseId, BuildingId, PersonId, TribeId, Unit};
 use crate::people::{Cause, DAY, Fate, Person, Place, Profession, Task};
@@ -32,6 +33,8 @@ const LABOUR: f32 = 0.93;
 pub const RECOVERY: f32 = 60.0;
 /// Seconds a couple waits for a child on average while nothing speaks against one.
 const WAIT: f32 = 110.0;
+/// The chance that a single woman finds somebody by herself in a second.
+const MEETING: f32 = 0.0125;
 /// The chance that a birth goes wrong: without help, with a medic near, and in an infirmary with a
 /// medic near.
 pub const BIRTH_RISKS: [f32; 3] = [0.10, 0.05, 0.015];
@@ -142,6 +145,17 @@ impl Person {
     #[must_use]
     pub fn is_in_labour(&self) -> bool {
         self.carrying.is_some_and(|c| c.done > LABOUR)
+    }
+
+    /// Whether they are free for somebody, and in the mood: grown, on their feet, mourning nobody
+    /// close, and not among people they serve unwillingly.
+    #[must_use]
+    pub fn is_single(&self) -> bool {
+        self.is_grown()
+            && self.is_up()
+            && self.partner.is_none()
+            && self.loss <= 0.1
+            && self.uprooted <= 0.1
     }
 
     /// Whether `other` is a parent, a child, a brother or a sister.
@@ -274,7 +288,7 @@ impl World {
         if away {
             risk *= 1.5;
         }
-        (risk * ways.birth_risk).min(0.6)
+        (risk * ways.birth_risk / mother.toughness()).min(0.6)
     }
 
     /// What a tick does to a child, a couple and a woman who expects.
@@ -343,20 +357,49 @@ impl World {
             }
             return;
         }
-        if person.sex != Sex::Woman || person.loss > 0.1 || self.chance.unit() > 0.05 {
+        if person.sex != Sex::Woman || self.chance.unit() > MEETING {
             return;
         }
-        let partner = self.residents(person.base).find(|p| {
-            p.sex == Sex::Man
-                && p.is_grown()
-                && p.is_up()
-                && p.partner.is_none()
-                && p.loss <= 0.1
-                && !p.is_kin(person)
-        });
+        let partner = self
+            .residents(person.base)
+            .find(|p| p.sex == Sex::Man && self.may_unite(person.tribe, person.id, p.id).is_ok());
         if let Some(partner) = partner.map(|p| p.id) {
             self.unite(self.people[i].id, partner);
         }
+    }
+
+    /// Whether the two would become a couple.
+    ///
+    /// # Errors
+    ///
+    /// If either is not of `tribe`, or they would not.
+    pub fn may_unite(&self, tribe: TribeId, a: PersonId, b: PersonId) -> Result<(), Refusal> {
+        let find = |id: PersonId| {
+            let person = self.people.get(id.index());
+            person
+                .filter(|p| p.tribe == tribe && p.is_here())
+                .ok_or(Refusal::NotYours)
+        };
+        let (a, b) = (find(a)?, find(b)?);
+        let match_ = a.is_single() && b.is_single() && a.sex != b.sex;
+        (match_ && a.base == b.base && !a.is_kin(b))
+            .then_some(())
+            .ok_or(Refusal::NoMatch)
+    }
+
+    /// What the children of `a` and `b` would be best at, and how well suited they would be on
+    /// average.
+    #[must_use]
+    pub fn promise(&self, a: PersonId, b: PersonId) -> (Profession, f32) {
+        let (a, b) = (&self.people[a.index()], &self.people[b.index()]);
+        let (mother, father) = if a.sex == Sex::Woman { (a, b) } else { (b, a) };
+        let children =
+            Sex::ALL.map(|sex| Attributes::expected(sex, &mother.attributes, &father.attributes));
+        let suit = |trade: Profession| children.iter().map(|c| c.suit(trade)).sum::<f32>() / 2.0;
+        let all = Profession::TRADES.map(|trade| (trade, suit(trade)));
+        let first = all[0];
+        all.into_iter()
+            .fold(first, |best, one| if one.1 > best.1 { one } else { best })
     }
 
     pub(crate) fn unite(&mut self, a: PersonId, b: PersonId) {
@@ -413,11 +456,8 @@ impl World {
         }
         let sex = Sex::ALL[self.chance.below(2)];
         let parents = [id, carrying.father];
-        let gifts = parents.map(|p| {
-            let parent = &self.people[p.index()];
-            (parent.sex, parent.attributes)
-        });
-        let attributes = Attributes::inherit(sex, gifts, &mut self.chance);
+        let [mother, father] = parents.map(|p| self.people[p.index()].attributes);
+        let (attributes, gifts) = Attributes::inherit(sex, &mother, &father, &mut self.chance);
         let at = self.people[i].spot();
         let child = self.add_person(tribe, base, at, sex);
         let last = self.people[i].name.split(' ').nth(1).map(str::to_owned);
@@ -426,6 +466,7 @@ impl World {
             child.name = format!("{first} {last}");
         }
         child.attributes = attributes;
+        child.gifts = Some(gifts);
         child.years = 0.0;
         child.parents = Some(parents);
         child.hunger = 0.2;

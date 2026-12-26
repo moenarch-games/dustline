@@ -12,8 +12,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use dustline_sim::land::LandSize;
 use dustline_sim::rival::{Doctrine, Mind, THINKS_EVERY};
 use dustline_sim::{
-    Clan, Command, Difficulty, Event, FogOfWar, Person, PersonId, Profession, Resource, Rival,
-    Setup, TICKS_PER_SECOND, Target, Task, TribeId, World,
+    Attribute, Clan, Command, Difficulty, Event, FogOfWar, Person, PersonId, Profession, Resource,
+    Rival, Setup, Sex, TICKS_PER_SECOND, Target, Task, TribeId, World,
 };
 use glam::Vec2;
 use serde::{Deserialize, Serialize};
@@ -29,6 +29,8 @@ struct Plan {
     /// Whether it teaches those who are the worst at it instead of the best.
     misfits: bool,
     quarter: bool,
+    /// Of whom it loses three after five minutes.
+    loses: Option<Sex>,
 }
 
 const fn plan(name: &'static str, doctrine: Doctrine) -> Plan {
@@ -38,6 +40,7 @@ const fn plan(name: &'static str, doctrine: Doctrine) -> Plan {
         children: true,
         misfits: false,
         quarter: true,
+        loses: None,
     }
 }
 
@@ -128,6 +131,21 @@ const PLANS: &[Plan] = &[
             ..STEADY
         },
     ),
+    plan(
+        "no introducing",
+        Doctrine {
+            matches: false,
+            ..STEADY
+        },
+    ),
+    Plan {
+        loses: Some(Sex::Woman),
+        ..plan("three women lost", STEADY)
+    },
+    Plan {
+        loses: Some(Sex::Man),
+        ..plan("three men lost", STEADY)
+    },
     plan(
         "no guns on wheels",
         Doctrine {
@@ -255,6 +273,12 @@ struct Side {
     scrap: Vec<f32>,
     /// The share of its soldiers' time far from their camp.
     afield: f32,
+    /// How well suited to what they are best at its founders were on average, and those who were
+    /// born to it in the match and grew up.
+    founders: f32,
+    heirs: f32,
+    /// The furthest one attribute of those born to it is on average from that of its founders.
+    drift: f32,
     /// The second it first saw an enemy's camp.
     found: Option<f32>,
 }
@@ -297,6 +321,17 @@ fn misfit(world: &World, best: PersonId, to: Profession) -> PersonId {
     let hands = world.residents(base).filter(free);
     let worst = hands.min_by(|a, b| suit(a).total_cmp(&suit(b)));
     worst.map_or(best, |p| p.id)
+}
+
+/// How well suited somebody is to what they are best at.
+fn talent(person: &Person) -> f32 {
+    let suits = Profession::TRADES.map(|trade| person.attributes.suit(trade));
+    suits.into_iter().fold(0.0, f32::max)
+}
+
+/// The mean of `value` over `people`.
+fn mean(people: &[&Person], value: impl Fn(&Person) -> f32) -> f32 {
+    people.iter().map(|p| value(p)).sum::<f32>() / people.len().max(1) as f32
 }
 
 fn note(sent: &mut Vec<(String, u32)>, what: &str) {
@@ -356,6 +391,16 @@ fn play(plan: &Plan, land: LandSize, level: Difficulty, enemies: usize, seed: u6
                 if !matches!(command, Command::Quarter { .. }) {
                     let _ = world.apply(us, &command);
                 }
+            }
+        }
+        if let (Some(sex), 6000) = (plan.loses, world.tick) {
+            let lost = world
+                .folk(us)
+                .filter(|p| p.sex == sex && p.is_grown() && p.is_up());
+            let lost: Vec<PersonId> = lost.take(3).map(|p| p.id).collect();
+            for id in lost {
+                let person = &mut world.people[id.index()];
+                (person.health, person.hunger) = (-1.0, 1.4);
             }
         }
         world.tick();
@@ -451,8 +496,21 @@ fn play(plan: &Plan, land: LandSize, level: Difficulty, enemies: usize, seed: u6
             before[i] = now;
         }
     }
+    let founders = world.setup.clone();
+    let founders = World::new(&founders);
     for (i, side) in sides.iter_mut().enumerate() {
         let tribe = &world.tribes[i];
+        let all = world.people.iter();
+        let heirs: Vec<&Person> = all
+            .filter(|p| p.origin == tribe.id && p.parents.is_some() && p.is_grown())
+            .collect();
+        let first: Vec<&Person> = founders.folk(tribe.id).collect();
+        (side.founders, side.heirs) = (mean(&first, talent), mean(&heirs, talent));
+        let off = |a: Attribute| move |p: &Person| p.attributes[a] - a.mean(p.sex);
+        let moved = |a: Attribute| (mean(&heirs, off(a)) - mean(&first, off(a))).abs();
+        if !heirs.is_empty() {
+            side.drift = Attribute::ALL.map(moved).into_iter().fold(0.0, f32::max);
+        }
         side.won = world.winner == Some(tribe.id);
         let own = || world.bases.iter().filter(|b| b.tribe == tribe.id);
         side.camps = own().count() as u32;
@@ -534,7 +592,7 @@ fn describe(name: &str, group: &Group) {
         .collect();
     let rounds = group.iter().map(|(_, g)| g.embattled as f32).sum::<f32>() / n;
     println!(
-        "| {name} | **{:.0}** ({}) | {:.0} ({:.0}–{:.0}) | {:.0} | {} | {} | {} | {:.1} | {} | {:.0} | {:.1} (−{:.1}, +{:.1}) | {:.1} ({:.1}) | {:.1} | {:.1} of {:.1} | {:.1} | {:.0}/{:.0}/{:.0} | {} | {:.0} | {:.0} s | {} |",
+        "| {name} | **{:.0}** ({}) | {:.0} ({:.0}–{:.0}) | {:.0} | {} | {} | {} | {:.1} | {} | {:.0} | {:.1} (−{:.1}, +{:.1}) | {:.1} ({:.1}) | {:.1} | {:.1} of {:.1} | {:.1} | {:.0}/{:.0}/{:.0} | {} | {:.0} | {:.0} s | {:.0}, {:.0} ({:.0}) | {} |",
         100.0 * mean(&|s| f32::from(u8::from(s.won))),
         group.len(),
         lengths[lengths.len() / 2],
@@ -562,6 +620,9 @@ fn describe(name: &str, group: &Group) {
         scrap.join("/"),
         100.0 * mean(&|s| s.afield),
         found.iter().sum::<f32>() / found.len().max(1) as f32,
+        100.0 * mean(&|s| s.founders),
+        100.0 * mean(&|s| s.heirs),
+        100.0 * mean(&|s| s.drift),
         ends.join(", "),
     );
 }
@@ -592,9 +653,9 @@ fn tables(files: &[String]) {
         );
         println!("Fallen and lost: in all: at home/at an enemy's camp/at a site/on the way.\n");
         println!(
-            "| plan | won % | minutes (80 % between) | minutes with shots | soldiers fallen | others fallen | haulers lost | guns lost | parties | hauled | camps (lost, taken) | people taken in (ran away) | born | soldiers born here | left | % of time low morale/in want/idle | scrap in store at 10/20/30 min | % of soldiers' time afield | camp found | ends |"
+            "| plan | won % | minutes (80 % between) | minutes with shots | soldiers fallen | others fallen | haulers lost | guns lost | parties | hauled | camps (lost, taken) | people taken in (ran away) | born | soldiers born here | left | % of time low morale/in want/idle | scrap in store at 10/20/30 min | % of soldiers' time afield | camp found | best at their best trade: founders, heirs (attribute moved most) | ends |"
         );
-        println!("|---|{}", "---|".repeat(19));
+        println!("|---|{}", "---|".repeat(20));
         for plan in PLANS {
             let games = games.iter().filter(|game| game.plan == plan.name);
             let group: Group = games.map(|game| (&game.sides[0], *game)).collect();

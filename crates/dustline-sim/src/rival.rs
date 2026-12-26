@@ -61,6 +61,8 @@ pub struct Doctrine {
     pub covers: bool,
     /// How likely to run within a day whoever it took may be to work outside the camp.
     pub trusts: f32,
+    /// Whether it introduces those to each other whose children would be good at something.
+    pub matches: bool,
 }
 
 impl Doctrine {
@@ -86,6 +88,7 @@ impl Doctrine {
         weighs: true,
         covers: false,
         trusts: 0.15,
+        matches: false,
     };
 
     /// Slow to decide, few soldiers, raids at random and waits long before it dares.
@@ -124,6 +127,7 @@ impl Doctrine {
         expands: Some(1500.0),
         weighs: false,
         covers: true,
+        matches: true,
         ..Self::RAIDERS
     };
 
@@ -146,6 +150,7 @@ impl Doctrine {
         advantage: 1.25,
         buggies: 2,
         scouts: 2,
+        matches: true,
         ..Self::RAIDERS
     };
 
@@ -251,6 +256,7 @@ impl Mind {
             for base in world.bases_of(tribe) {
                 self.build(world, base.id, base.id == home, &mut orders);
             }
+            self.introduce(world, tribe, home, &mut orders);
             self.motor_pool(world, tribe, home, &mut orders);
             self.expand(world, tribe, home, &mut orders);
         }

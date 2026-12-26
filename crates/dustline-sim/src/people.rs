@@ -4,7 +4,7 @@ use glam::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-use crate::body::{Attribute, Attributes, Sex};
+use crate::body::{Attribute, Attributes, Gift, Sex};
 use crate::command::Order;
 use crate::family::Carrying;
 use crate::goods::Resource;
@@ -320,6 +320,8 @@ pub struct Person {
     pub kept: bool,
     /// The mother and the father, of those born in the tribe.
     pub parents: Option<[PersonId; 2]>,
+    /// Which of the two each attribute is from.
+    pub gifts: Option<[Gift; Attribute::ALL.len()]>,
     pub partner: Option<PersonId>,
     /// The child she expects.
     pub carrying: Option<Carrying>,
@@ -467,7 +469,7 @@ impl Person {
     /// What a blow or a shot takes off them is divided by it.
     #[must_use]
     pub fn toughness(&self) -> f32 {
-        self.attributes.share(Attribute::Strength, 0.5)
+        self.attributes[Attribute::Toughness]
     }
 
     /// How fast they get hungry; the strong eat more and children less.
