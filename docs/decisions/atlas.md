@@ -335,9 +335,9 @@ this milestone and open to correction.
   with the seconds left while it is held. With fighters left the match goes on, and they can win the camp back.
   *Recommendation:* keep it; the last fighters rarely turn it, but it is the player who should see that.
 - **Q6.m5** What does an order to go somewhere mean once they are there? *Interim:* to guard the place: they fight whoever comes
-  near, and by turns, a third or at most half of them at once, they go home to eat, sleep and heal. It replaces "stay there", which let
-  guards of a far place starve. *Recommendation:* keep it; a guard far away costs a third more people, which is
-  its price.
+  near, and by turns, never more than half of them at once, they go home to eat, sleep and heal, whoever has the least left first. Only
+  somebody who starves does not wait for a turn. It replaces "stay there", which let guards of a far place starve. *Recommendation:*
+  keep it; a guard far away takes twice the people, which is its price.
 - **Q7.m5** Does the game need trade and treaties? *Interim:* neither exists; every tribe is every other's enemy.
   *Recommendation:* not yet. Trade needs tribes that lack different things, and today all of them run short of the same
   two, scrap and water, so there would be little to exchange. What a war lacks is a way to end it short of

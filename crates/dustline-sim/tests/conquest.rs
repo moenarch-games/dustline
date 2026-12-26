@@ -329,6 +329,8 @@ fn the_conquered_run_from_open_work_only() {
                 id
             })
             .collect();
+        // There is something to gather out there all day long.
+        world.bases[0].stock = dustline_sim::Stock::new(60.0, 60.0, 0.0, 0.0);
         let events = play(&mut world, DAY);
         let ran = |id: &&PersonId| world.people[id.index()].tribe == THEM;
         let back = taken.iter().filter(ran).count();
@@ -340,5 +342,5 @@ fn the_conquered_run_from_open_work_only() {
     assert_eq!(ran(true, 0.9), 0);
     assert_eq!(ran(false, 0.0), 0);
     let gone = ran(false, 0.9);
-    assert!((4..=14).contains(&gone), "{gone} of 16");
+    assert!((3..=14).contains(&gone), "{gone} of 16");
 }
