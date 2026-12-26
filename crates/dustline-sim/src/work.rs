@@ -789,6 +789,7 @@ impl World {
                 let good = found.good;
                 let at = found.at + heading(id.0 as f32 * 1.7) * 2.6;
                 if self.walk(i, at, WALK, 1.6) {
+                    let person = &self.people[i];
                     let strong = person_vigour(person) * person.attributes[Attribute::Strength];
                     let done = done + TICK * strong;
                     self.people[i].task = Task::Gather { deposit, done };

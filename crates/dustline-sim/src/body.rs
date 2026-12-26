@@ -301,7 +301,7 @@ mod tests {
         let father = Attributes::usual(Sex::Man).with(Attribute::Strength, more);
         for sex in Sex::ALL {
             let usual = Attribute::Strength.mean(sex);
-            let (mut above, mut handed) = (0.0, [0; 3]);
+            let (mut above, mut handed) = (0.0, [0_usize; 3]);
             for _ in 0..4000 {
                 let (child, gifts) = Attributes::inherit(sex, &mother, &father, &mut chance);
                 let off = child[Attribute::Strength] - usual;
