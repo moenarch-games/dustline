@@ -632,7 +632,9 @@ fn main() {
         {
             level = skill;
         } else {
-            let plan = PLANS.iter().find(|plan| named(plan.name));
+            let plan = PLANS
+                .iter()
+                .find(|plan| named(plan.name) || named(&plan.name.replace(' ', "-")));
             chosen.push(plan.unwrap_or_else(|| panic!("what is {arg}?")));
         }
     }
