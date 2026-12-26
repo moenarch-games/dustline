@@ -249,13 +249,7 @@ fn a_raid_on_an_unescorted_hauler_all_but_stops_the_deliveries() {
         play(&mut world, 420.0);
         let truck = world.vehicles[0].clone();
         assert_eq!(truck.kind, VehicleKind::Truck);
-        for t in [560.0, 620.0, 700.0, 840.0] {
-            play(&mut world, t);
-            eprintln!(
-                "{seed} {raided} {t} {}",
-                world.vehicles[0].delivered - truck.delivered
-            );
-        }
+        play(&mut world, 700.0);
         (truck.gone, world.vehicles[0].delivered - truck.delivered)
     };
     let (mut before, mut after) = (0.0, 0.0);
@@ -265,7 +259,7 @@ fn a_raid_on_an_unescorted_hauler_all_but_stops_the_deliveries() {
         // Wrecked, or left standing where its driver died; a single load may slip through.
         let (_, delivered) = haul(seed, true);
         assert!(
-            delivered < 6.6 * usual,
+            delivered < 0.6 * usual,
             "seed {seed}: {delivered} of {usual}"
         );
         before += usual;
