@@ -332,7 +332,10 @@ this milestone and open to correction.
   guards of a far place starve. *Recommendation:* keep it; a guard far away costs a third more people, which is
   its price.
 - **Q7.m5** Does the game need trade and treaties? *Interim:* neither exists; every tribe is every other's enemy.
-  *Recommendation:* TRADE
+  *Recommendation:* not yet. Trade needs tribes that lack different things, and today all of them run short of the same
+  two, scrap and water, so there would be little to exchange. What a war lacks is a way to end it short of
+  conquest: if more is wanted, begin with a truce that either side can offer and break, bought with goods a truck
+  has to bring. It uses the hauling, the raids and the guards that are there; a market would need rules of its own.
 - **Q8.m5** Which jobs deal with the unwillingness of the conquered (D5.m5)? The sentence can be read in two ways: (a) what
   work a conquered person is given matters, because the unwilling are not to be trusted with everything;
   (b) one of the professions has the work of keeping the unwilling in hand. *Interim:* neither yet, only what
