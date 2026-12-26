@@ -272,37 +272,40 @@ impl World {
             person.hunger > need && has(Resource::Food)
                 || person.thirst > need && has(Resource::Water)
         };
+        let stocked = base.stock[Resource::Food].min(base.stock[Resource::Water]) > 15.0;
         if away {
             if self.in_danger(person, 30.0) {
                 return None;
             }
-            if eats(0.3) || person.task == Task::Supper && eats(0.05) {
+            let packs = person.takes_rations() && person.rations < person.pack() && stocked;
+            if eats(0.3) || packs || person.task == Task::Supper && eats(0.05) {
                 return Some(Task::Supper);
             }
             return (person.fatigue > 0.3 || person.health < 85.0 || person.sick)
                 .then(|| self.rest(i));
         }
         // The first go while there is still something in the packs, so that not all are hungry at once.
-        let half = person.takes_rations()
-            && person.rations < person.pack() / 2.0
-            && base.stock[Resource::Food].min(base.stock[Resource::Water]) > 15.0;
+        let half = person.takes_rations() && person.rations < person.pack() / 2.0 && stocked;
         let worn = eats(0.75) || person.fatigue > 0.95 || person.is_wounded();
         if !worn && !half || self.in_danger(person, 45.0) {
             return None;
         }
-        // Never more than half at once.
+        // Never more than half at once, and who has the least left goes first. Nobody starves for it.
+        let starves = person.rations <= 0.0 && eats(0.8);
         let guards = self.folk(person.tribe).filter(|p| match p.order {
             Some(Order::Guard { at: other }) => {
                 p.id != person.id && p.is_up() && other.distance(at) < 20.0
             }
             _ => false,
         });
+        let left = |p: &Person| p.rations - p.hunger.max(p.thirst);
         let (mut all, mut gone) = (1_usize, 0);
         for guard in guards {
             all += 1;
-            gone += usize::from(off(guard) || guard.spot().distance(at) > 45.0);
+            let first = (left(guard), guard.id) < (left(person), person.id);
+            gone += usize::from(first || off(guard) || guard.spot().distance(at) > 45.0);
         }
-        if all == 1 && !worn || gone >= all.div_ceil(2) {
+        if all == 1 && !worn || gone >= all.div_ceil(2) && !starves {
             return None;
         }
         Some(if half || eats(0.3) {

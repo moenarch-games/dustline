@@ -256,14 +256,15 @@ pub const fn holds(trade: Profession) -> &'static str {
     if trade.is_closed() { HOLDS } else { OPEN }
 }
 
-/// How likely somebody who was taken from their people runs away.
+/// How likely somebody who was taken from their people runs away, and when that is over.
 pub fn flight(person: &Person) -> Option<String> {
     let risk = (person.uprooted * 100.0).ceil();
     (risk > 0.0 && person.is_grown()).then(|| {
+        let over = while_ago(person.settles_in());
         if person.kept {
-            format!("kept in: {risk:.0}% a day would run")
+            format!("kept in: {risk:.0}% a day would run, none in {over}")
         } else {
-            format!("may run, {risk:.0}% a day outside")
+            format!("may run, {risk:.0}% a day outside, none in {over}")
         }
     })
 }

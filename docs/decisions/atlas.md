@@ -54,14 +54,14 @@ What works today is described in the [README](../../README.md).
   predispositions for men and women, as a matter of balance. Women are of course very valuable because
   they are the bottleneck of baby production, in the game."
 
-The next five answer questions about D1.m5 to D3.m5 (owner, 2026-12-26).
+The next six answer questions about D1.m5 to D3.m5 (owner, 2026-12-26).
 
 - **D4.m5** Customs are deferred: "I would defer customs for now." Nothing new is built about them, those there
   are (Q3.m4) stay as they are, and the conquered live by the victor's rules. It answers Q2.m5.
 - **D5.m5** The conquered may run away, and their work decides whether they can: "The conquered have to get jobs that deal
   with potential unwillingness.", and on the same day: "the conquered person has a risk to run away. That's why they
   need to be put into places of work where they can't run away, like a mine or a nursery or something". It answers
-  Q3.m5 and Q8.m5.
+  Q8.m5.
 - **D6.m5** What only one people builds comes with it: "The unique building comes with them". It answers Q4.m5.
 - **D7.m5** A player who is conquered has lost: "when you get conquered you lose." It answers Q5.m5.
 - **D8.m5** There are about ten professions, of several kinds: "Let's say we have 10 different professions, some
@@ -69,6 +69,8 @@ The next five answer questions about D1.m5 to D3.m5 (owner, 2026-12-26).
 - **D9.m5** There are about six values: "Let's get about 6 important values which are influences by gender and
   inheritance". Which six was not said. With D8.m5 it goes beyond the interim answer of Q1.m3; both are still to
   be built.
+- **D10.m5** The risk that a conquered person runs away gets smaller as time passes since they were taken: "the risk fades with
+  time." (2026-12-26). It answers whether it fades in Q3.m5; how fast was not said.
 
 ### Applied from elsewhere
 
@@ -316,11 +318,13 @@ this milestone and open to correction.
 - **Q2.m5** Whose ways do the conquered follow? *Answered by D4.m5:* the victor's in everything: who may bear arms
   from now on, how fast they learn, how many children they have. What they know and what they are stays with
   them, and the panel says which people they came from.
-- **Q3.m5** Does the risk that the conquered run (D5.m5) fade? *Interim:* yes. Whoever was just taken would run with a
-  chance of 20 in 100 for each day of open work, and by more the more of their own were mourned when they were
-  taken. It falls by 10 a day if they lack nothing, and by a third of that if they do; then they may work
-  anywhere. They work as well as anybody. Whoever is won back by their own tribe is willing at once.
-  *Recommendation:* keep it; if it never faded, taking people would never fully pay.
+- **Q3.m5** How fast does the risk that the conquered run (D5.m5) fade, does it end, and does anything but time move it? *By
+  D10.m5* it fades with time. *Interim:* whoever was just taken would run with a chance of 20 in 100 for each day of
+  open work, and by more the more of their own were mourned when they were taken. It falls by 10 a day (a day is not quite three
+  minutes) until it is nothing; then they may work anywhere, like everybody else. Nothing but time moves it, neither food nor a
+  bed nor care. The panel says how high it is and when it will be over. They work as well as anybody meanwhile. Whoever is won back by their own tribe is
+  willing at once. *Recommendation:* keep all of it; two to five days are long enough to need closed work and short enough that
+  taking people pays.
 - **Q4.m5** What comes with a people that only it has? *By D6.m5:* its building goes on working for the victor: a lantern
   house teaches, a deep well draws what its ground still holds, an eyrie can be manned. *Interim, beyond the
   words of D6.m5:* its vehicle likewise, and the right to build and make both, as long as one grown person of

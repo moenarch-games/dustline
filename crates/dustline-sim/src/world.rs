@@ -1483,7 +1483,7 @@ impl World {
             person.fatigue = (person.fatigue + FATIGUE * TICK * effort).min(1.3);
         }
         person.regret = (person.regret - 0.18 * TICK / (4.0 * DAY)).max(0.0);
-        person.settle(grief);
+        person.settle();
         let mut change = 0.0;
         if person.hunger >= 1.0 {
             change -= 34.0;

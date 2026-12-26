@@ -6,7 +6,7 @@ use dustline_sim::people::DAY;
 use dustline_sim::world::Defeat;
 use dustline_sim::{
     BaseId, BuildingKind, Clan, Command, Event, FogOfWar, LandSize, Order, PersonId, Profession,
-    Refusal, Resource, Setup, TICK, Target, Task, TribeId, Unit, World,
+    Refusal, Resource, Setup, TICK, Target, TribeId, Unit, World,
 };
 use glam::Vec2;
 
@@ -238,6 +238,10 @@ fn guards_take_turns() {
             base.stock[Resource::Food] = 200.0;
             base.stock[Resource::Water] = 200.0;
         }
+        // An illness is not what this is about.
+        for person in &mut world.people {
+            person.sick = false;
+        }
         play(&mut world, 1.0);
         let mut there = 0;
         for (i, guard) in guards.iter().enumerate() {
@@ -280,7 +284,7 @@ fn falling_back_ends_at_home() {
     }
 }
 
-/// Who was taken gets used to it, sooner if they lack nothing, and works as well as anybody meanwhile.
+/// The risk that somebody runs who was taken fades with time alone; they work as well as anybody meanwhile.
 #[test]
 fn the_conquered_settle() {
     let mut world = quiet(Setup::duel(3));
@@ -294,15 +298,18 @@ fn the_conquered_settle() {
     let days = |mut person: dustline_sim::Person| {
         let mut ticks = 0.0;
         while person.uprooted > 0.0 {
-            person.settle(0.0);
+            let before = person.uprooted;
+            person.settle();
+            assert!(person.uprooted < before);
             ticks += 1.0;
         }
         assert!(!person.kept);
         ticks * TICK / DAY
     };
-    assert!((days(person.clone()) - 3.0).abs() < 0.1);
-    person.bedded = false;
-    assert!((days(person) - 9.0).abs() < 0.3);
+    let told = person.settles_in() / DAY;
+    assert!((days(person.clone()) - 3.0).abs() < 0.1 && (told - 3.0).abs() < 0.1);
+    (person.bedded, person.hunger) = (false, 0.9);
+    assert!((days(person) - 3.0).abs() < 0.1);
 }
 
 /// Whoever was taken runs from work out on the land and never from the camp, back to their own people as
@@ -311,23 +318,17 @@ fn the_conquered_settle() {
 fn the_conquered_run_from_open_work_only() {
     let ran = |kept: bool, uprooted: f32| {
         let mut world = quiet(Setup::duel(3));
-        let taken: Vec<PersonId> = world
-            .folk(THEM)
-            .filter(|p| p.is_grown())
-            .take(16)
-            .map(|p| p.id)
-            .collect();
         let camp = world.bases[0].at;
-        for (i, id) in taken.iter().enumerate() {
-            let angle = i as f32 * 0.4;
-            let at = camp + dustline_sim::land::heading(angle) * 14.0;
-            let up = world.land.above(at, 0.0);
-            let person = &mut world.people[id.index()];
-            (person.tribe, person.base, person.at) = (US, BaseId(0), up);
-            (person.uprooted, person.kept) = (uprooted, kept);
-            person.profession = Profession::Hand;
-            (person.task, person.order, person.load) = (Task::Idle, None, None);
-        }
+        let taken: Vec<PersonId> = (0..16)
+            .map(|i| {
+                let at = camp + dustline_sim::land::heading(i as f32 * 0.4) * 14.0;
+                let id = world.recruit(US, BaseId(0), at);
+                let person = &mut world.people[id.index()];
+                (person.origin, person.uprooted, person.kept) = (THEM, uprooted, kept);
+                (person.hunger, person.thirst, person.fatigue) = (0.0, 0.0, 0.0);
+                id
+            })
+            .collect();
         let events = play(&mut world, DAY);
         let ran = |id: &&PersonId| world.people[id.index()].tribe == THEM;
         let back = taken.iter().filter(ran).count();

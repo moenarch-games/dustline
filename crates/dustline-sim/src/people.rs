@@ -500,15 +500,18 @@ impl Person {
         all
     }
 
-    /// One tick of getting used to who took them in: as long as they lack anything, three times as
-    /// slowly.
-    pub fn settle(&mut self, grief: f32) {
+    /// One tick of getting used to who took them in.
+    pub fn settle(&mut self) {
         if self.uprooted > 0.0 {
-            let lacks = !self.grievances(grief).is_empty();
-            let pace = if lacks { 1.0 / 3.0 } else { 1.0 };
-            self.uprooted = (self.uprooted - SETTLING * pace * TICK / DAY).max(0.0);
+            self.uprooted = (self.uprooted - SETTLING * TICK / DAY).max(0.0);
             self.kept &= self.uprooted > 0.0;
         }
+    }
+
+    /// Seconds until they no longer think of running away.
+    #[must_use]
+    pub fn settles_in(&self) -> f32 {
+        self.uprooted / SETTLING * DAY
     }
 
     /// The morale their life leads to.
