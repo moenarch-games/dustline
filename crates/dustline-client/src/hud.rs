@@ -754,10 +754,12 @@ impl Hud {
         let gap = 5.0 * s;
         let wide = 417.0 * s;
         let all: Vec<BuildingKind> = shown.world.buildings_for(shown.us).collect();
-        let columns = all.len().div_ceil(2);
+        // Who lives with other peoples can build more.
+        let rows = if all.len() > 12 { 3 } else { 2 };
+        let columns = all.len().div_ceil(rows);
         let across = (wide - gap * (columns + 1) as f32) / columns as f32;
         let key = Vec2::new(across, 42.0 * s);
-        let high = 2.0 * key.y + 3.0 * gap + 20.0 * s;
+        let high = rows as f32 * (key.y + gap) + gap + 20.0 * s;
         let at = Vec2::new(EDGE * s, size.y - high - EDGE * s);
         self.panel(at, Vec2::new(wide, high));
         self.text(
@@ -1123,7 +1125,7 @@ mod tests {
             let trades = Profession::TRADES.map(|trade| Button::Choose(Choice::Trade(trade)));
             let buildings = world.buildings_for(TribeId(0));
             let buildings: Vec<Button> = buildings.map(Button::Build).collect();
-            assert_eq!(buildings.len(), 9);
+            assert_eq!(buildings.len(), 11);
             let orders = [
                 Button::Haul(haul),
                 Button::Found,

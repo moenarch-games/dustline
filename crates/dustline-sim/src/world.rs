@@ -9,7 +9,7 @@ use glam::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::body::{Attribute, Attributes, Sex};
-use crate::building::{Base, Building, BuildingKind};
+use crate::building::{Base, Building, BuildingKind, SEAM};
 use crate::clan::{Clan, Ways};
 use crate::command::{Command, Order, Refusal, Source};
 use crate::family::{Carrying, GROWN};

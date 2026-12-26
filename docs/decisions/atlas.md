@@ -102,7 +102,7 @@ this milestone and open to correction.
   person's morale suffers for days. *Recommendation:* keep it. It hurts but can save a tribe that lost
   its last farmer.
 - **Q6** Which buildings are there, and at what price? *Interim:* camp, shelter, greenhouse,
-  condenser, workshop, storehouse, barracks, infirmary and guard post; the numbers are in
+  condenser, workshop, storehouse, barracks, infirmary, guard post, mine and nursery; the numbers are in
   `building.rs` and are tuned by scripted matches, not by people playing. *Recommendation:* let the
   owner play a few matches and tune what feels slow or pointless.
 - **Q7** How is a second base founded? *Interim:* a truck loads 60 scrap, 30 water and 30 food at the
