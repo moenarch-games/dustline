@@ -10,7 +10,7 @@ use crate::body::Attribute;
 use crate::building::{BuildingKind, SICKBEDS};
 use crate::command::Order;
 use crate::goods::Resource;
-use crate::ids::{BaseId, BuildingId, DepositId, PersonId, Target, Unit, VehicleId};
+use crate::ids::{BaseId, BuildingId, DepositId, PersonId, Target, TribeId, Unit, VehicleId};
 use crate::land::{Land, bearing, heading};
 use crate::nav::Mover;
 use crate::people::{Lack, PATIENCE, Person, Place, Profession, Task};
@@ -38,15 +38,26 @@ const DOOR: f32 = 2.4;
 const FRIGHT: f32 = 24.0;
 /// Seconds a medic needs at a bleeding person's side.
 const BANDAGING: f32 = 4.0;
+/// How far from their place guards go for somebody.
+const GUARDED: f32 = 36.0;
+/// How near to a camp whoever falls back is there.
+const BACK: f32 = 18.0;
 /// Builders on one site, beyond which others look for something else.
 const CREW: usize = 5;
 
 impl World {
     /// Whether an armed enemy of `person` is within `reach`.
     pub(crate) fn in_danger(&self, person: &Person, reach: f32) -> bool {
+        self.is_near_foe(person, reach, false)
+    }
+
+    /// The same, of the `merciless` alone if asked: those who give no quarter.
+    fn is_near_foe(&self, person: &Person, reach: f32, merciless: bool) -> bool {
         let at = person.spot();
+        let counts = |tribe: TribeId| !merciless || !self.tribes[tribe.index()].quarter;
         self.people.iter().any(|p| {
             p.is_soldier()
+                && counts(p.tribe)
                 && p.is_up()
                 && p.is_outside()
                 && p.spot().distance_squared(at) < reach * reach
@@ -54,6 +65,7 @@ impl World {
                 && self.sees(person.tribe, Target::Person(p.id))
         }) || self.vehicles.iter().any(|v| {
             !v.gone
+                && counts(v.tribe)
                 && v.is_manned()
                 && v.spot().distance_squared(at) < reach * reach
                 && self.is_hostile(person.tribe, v.tribe)
@@ -142,7 +154,10 @@ impl World {
             let drives = vehicle.driver == Some(person.id);
             let still = vehicle.speed.abs() < 0.5;
             // Whoever rides along does not get off when it is about to go somewhere.
-            let leaves = !drives && vehicle.order.is_some();
+            let leaves = !drives
+                && vehicle
+                    .order
+                    .is_some_and(|order| !matches!(order, Order::Guard { .. }));
             let breather =
                 home && still && !leaves && (served || tired) && !self.in_danger(person, 60.0);
             let done = drives && !vehicle.is_wanted() || !drives && person.order.is_none();
@@ -171,9 +186,14 @@ impl World {
             let waits = match order {
                 Order::Go { to, .. } => settled && person.spot().distance(to) < 90.0,
                 Order::Man { .. } => true,
-                Order::Hold | Order::Escort { .. } => settled,
-                Order::Attack { .. } => false,
+                Order::Guard { .. } | Order::Escort { .. } => settled,
+                Order::Attack { .. } | Order::Home => false,
             };
+            if let Order::Guard { at } = order
+                && let Some(task) = self.relief(i, at)
+            {
+                return task;
+            }
             if home && waits && (served || tired || person.is_wounded()) && calm(self) {
                 if served {
                     return Task::Supper;
@@ -213,7 +233,8 @@ impl World {
                 }
                 return if !person.is_grown() {
                     Task::Flee
-                } else if cornered {
+                } else if cornered && self.is_near_foe(person, reach, true) {
+                    // Nobody will spare them: they fight with what they have.
                     Task::Fight
                 } else {
                     Task::Flee
@@ -234,6 +255,55 @@ impl World {
             return self.rest(i);
         }
         self.duty(i)
+    }
+
+    /// What a guard of a place too far from home to eat there does instead of guarding: goes home when it
+    /// is their turn, sees to all their needs there, and only then comes back.
+    fn relief(&self, i: usize, at: Vec2) -> Option<Task> {
+        let person = &self.people[i];
+        let base = &self.bases[person.base.index()];
+        if base.lost || base.at.distance(at) < NEAR_HOME {
+            return None;
+        }
+        let off = |p: &Person| matches!(p.task, Task::Supper | Task::Rest { .. });
+        let away = off(person) || base.at.distance(person.spot()) < NEAR_HOME;
+        let has = |good| base.stock[good] > 1.0;
+        let eats = |need: f32| {
+            person.hunger > need && has(Resource::Food)
+                || person.thirst > need && has(Resource::Water)
+        };
+        if away {
+            if self.in_danger(person, 30.0) {
+                return None;
+            }
+            if eats(0.3) || person.task == Task::Supper && eats(0.05) {
+                return Some(Task::Supper);
+            }
+            return (person.fatigue > 0.3 || person.health < 85.0 || person.sick)
+                .then(|| self.rest(i));
+        }
+        let worn = eats(0.9) || person.fatigue > 1.0 || person.is_wounded();
+        if !worn || self.in_danger(person, 45.0) {
+            return None;
+        }
+        // Never more than a third at once.
+        let guards = self.folk(person.tribe).filter(|p| match p.order {
+            Some(Order::Guard { at: other }) => p.is_up() && other.distance(at) < 20.0,
+            _ => false,
+        });
+        let (mut all, mut gone) = (0_usize, 0);
+        for guard in guards {
+            all += 1;
+            gone += usize::from(off(guard) || guard.spot().distance(at) > 45.0);
+        }
+        if gone >= all.div_ceil(3) {
+            return None;
+        }
+        Some(if eats(0.3) {
+            Task::Supper
+        } else {
+            self.rest(i)
+        })
     }
 
     /// A bed for `i`, or the ground beside the camp.
@@ -942,7 +1012,29 @@ impl World {
                     self.close_in(i, RUN);
                 } else {
                     let still = person.velocity == Vec2::ZERO;
-                    self.walk(i, to, RUN, if still { 3.0 } else { 1.0 });
+                    if self.walk(i, to, RUN, if still { 3.0 } else { 1.0 }) {
+                        self.people[i].order = Some(Order::Guard { at: to });
+                    }
+                }
+            }
+            Order::Guard { at } => {
+                let near = person.aim.and_then(|aim| self.target_spot(aim));
+                let near = near.is_some_and(|foe| foe.distance(at) < GUARDED);
+                if near && person.is_soldier() {
+                    self.close_in(i, RUN);
+                } else {
+                    let still = person.velocity == Vec2::ZERO;
+                    self.walk(i, at, RUN, if still { 3.0 } else { 1.0 });
+                }
+            }
+            Order::Home => {
+                let at = person.spot();
+                let camp = self.nearest_own_camp(person.tribe, at);
+                match camp.filter(|camp| camp.distance(at) > BACK) {
+                    Some(camp) => {
+                        self.walk(i, camp, RUN * 1.1, BACK);
+                    }
+                    None => self.release(Unit::Person(person.id)),
                 }
             }
             Order::Attack { target } => {
@@ -957,14 +1049,14 @@ impl World {
                     self.people[i].order = Some(Order::Go { to, engage: true });
                 }
             }
-            Order::Hold => self.people[i].velocity = Vec2::ZERO,
             Order::Escort { unit } => {
                 if let Some(at) = self.unit_spot(unit) {
                     let beside = at + heading(person.id.0 as f32 * 2.4) * 6.0;
                     let still = person.velocity == Vec2::ZERO;
                     self.walk(i, beside, RUN * 1.1, if still { 5.0 } else { 1.5 });
                 } else {
-                    self.people[i].order = Some(Order::Hold);
+                    let at = person.spot();
+                    self.people[i].order = Some(Order::Guard { at });
                 }
             }
             Order::Man { vehicle } => self.climb_in(i, vehicle, false),
@@ -1000,6 +1092,13 @@ impl World {
         person.task = Task::Ride;
         person.way.clear();
         self.physics.remove(Unit::Person(id));
+    }
+
+    /// The nearest camp `tribe` still has.
+    pub(crate) fn nearest_own_camp(&self, tribe: TribeId, at: Vec2) -> Option<Vec2> {
+        self.bases_of(tribe)
+            .map(|base| base.at)
+            .min_by(|a, b| a.distance_squared(at).total_cmp(&b.distance_squared(at)))
     }
 
     /// Puts `i` back on their feet beside the vehicle or the building they are in.

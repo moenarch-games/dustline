@@ -346,6 +346,15 @@ impl Game {
                 self.order(Order::Attack { target });
                 self.mark(place, FOE);
             }
+            // Whoever gives quarter takes camps instead of tearing them down.
+            Under::Building(id)
+                if !ours
+                    && world.tribes[super::US.index()].quarter
+                    && !world.buildings[id.index()].kind.is_post() =>
+            {
+                self.go(place, quiet);
+                self.mark(place, FOE);
+            }
             Under::Building(id) if !ours => {
                 let target = Target::Building(id);
                 self.order(Order::Attack { target });
@@ -389,6 +398,19 @@ impl Game {
                 self.mark(place, GREEN);
             }
         }
+    }
+
+    /// Has the selected guard the place they are at.
+    pub(super) fn guard(&mut self) {
+        let world = &self.play.world;
+        let units = self.selection.units.iter();
+        let spots: Vec<Vec2> = units.filter_map(|unit| world.unit_spot(*unit)).collect();
+        if spots.is_empty() {
+            return;
+        }
+        let at = spots.iter().sum::<Vec2>() / spots.len() as f32;
+        self.order(Order::Guard { at });
+        self.mark(at, OURS);
     }
 
     fn go(&mut self, to: Vec2, quiet: bool) {

@@ -43,6 +43,30 @@ What works today is described in the [README](../../README.md).
 - **D1.m4** (owner, 2026-12-25): The tribes are to differ in more than name and colour: "start the
   differing tribes milestone for Dustline". How they differ was not said; every choice below that
   carries it is a question. It supersedes the interim answer of Q1.i12.
+- **D1.m5** (owner, 2026-12-26): A tribe can be conquered: "In Dustline the idea must be that you can not
+  only destroy, but also conquer other tribes." How was not said, see Q1.m5. It supersedes what Q6.m3 said,
+  that nobody can be taken over, and adds to the defeats of Q5.m3.
+- **D2.m5** (owner, 2026-12-26): People take after their ancestors: "It should have a rudimentary genetic
+  system, so that some stats of workers are influenced by their ancestors. a worker's stats makes him or
+  her walk faster, gather faster, have more health and so on." Which attributes, and how they are handed
+  down, was not said.
+- **D3.m5** (owner, 2026-12-26): Women and men are made differently, evenly: "There are some inherent
+  predispositions for men and women, as a matter of balance. Women are of course very valuable because
+  they are the bottleneck of baby production, in the game."
+
+The next five answer questions about D1.m5 to D3.m5 (owner, 2026-12-26).
+
+- **D4.m5** Customs are deferred: "I would defer customs for now." Nothing new is built about them, those there
+  are (Q3.m4) stay as they are, and the conquered live by the victor's rules. It answers Q2.m5.
+- **D5.m5** The conquered can be unwilling, and jobs deal with it: "The conquered have to get jobs that deal with
+  potential unwillingness." It answers whether Q3.m5; how it is meant is Q8.m5.
+- **D6.m5** What only one people builds comes with it: "The unique building comes with them". It answers Q4.m5.
+- **D7.m5** A player who is conquered has lost: "when you get conquered you lose." It answers Q5.m5.
+- **D8.m5** There are about ten professions, of several kinds: "Let's say we have 10 different professions, some
+  for gathering resources, some for being soldier, some for being medics/nurses and so on." Which ten was not said.
+- **D9.m5** There are about six values: "Let's get about 6 important values which are influences by gender and
+  inheritance". Which six was not said. With D8.m5 it goes beyond the interim answer of Q1.m3; both are still to
+  be built.
 
 ### Applied from elsewhere
 
@@ -157,17 +181,17 @@ this milestone and open to correction.
 - **Q4.m3** Do people from outside still join? *Interim:* rarely: one wanderer every 240 s, and only to
   a tribe that has children or expects some, free beds, supplies and high morale. *Recommendation:* keep
   it as a small reward; it cannot replace births.
-- **Q5.m3** What is a defeat? *Interim:* one of three. *Destroyed:* no camp and nobody who fights.
+- **Q5.m3** What is a defeat? *Interim:* one of four. *Conquered:* the last camp is another tribe's and
+  nobody is left who fights, see Q1.m5. *Destroyed:* no camp and nobody who fights.
   *Deserted:* no grown people left. *Childless:* no woman and man, girl or boy, are left between them
   and nobody expects a child; the tribe then lasts another 340 s, which the player sees counted down,
-  and people taken in meanwhile can still save it. *Recommendation:* keep all three; the third makes
+  and people taken in meanwhile can still save it. *Recommendation:* keep all four; the last makes
   losing the last women or men a defeat one can see coming.
 - **Q6.m3** What becomes of the people of a beaten tribe, and of children in a war? *Interim:* nobody can
   aim at, order an attack on or run over a child, and no child is shown being hurt. Children go
   indoors when enemies come near. When a shelter or camp falls, each child in it is lost off screen
-  with a chance of one in four, and the news says so. Of a beaten tribe the victor takes in every child
-  and about half of the grown people who are no soldiers; the others walk away. *Recommendation:* keep
-  it; taking them in is the sober answer and a reward for winning that is people, not goods.
+  with a chance of one in four, and the news says so. What becomes of the grown is Q1.m5 since the owner's
+  D1.m5. *Recommendation:* keep the rules about children.
 - **Q7.m3** How does sight work, and what can a scout do? *Interim:*
   - *Range:* grown people see 42 m, children 26, vehicles 46, a camp 55, other buildings 24, a manned
     guard post 72 and a scout 68; a person's eyes add or take some. High ground adds up to a third,
@@ -275,3 +299,43 @@ this milestone and open to correction.
   the news says so. Thornwell's couples trust in their well until the ground is empty too. Before, up to one in ten
   matches between two led tribes was undecided after 90 minutes; now none is after 120. *Recommendation:* keep it; it is
   what the settlers of such a land would do, and it is felt only late.
+- **Q1.m5** How is a tribe conquered? *Interim:* a camp yields to three soldiers of one tribe who stand in it for
+  15 seconds while nobody there can fight any more. It is theirs then, with its buildings, its store, the
+  vehicles beside it and everybody near it who does not fight; with a tribe's last camp goes everybody of
+  that tribe who does not. Fighters who are away fight on, and may win the camp back.
+  - *Quarter* is what decides between taking and destroying: a tribe that gives it (the usual) spares who does
+    not fight, and they do not shoot at it. One that gives none shoots everybody, is fought by everybody to
+    the last, tears camps down, and only children come to it. It can change its mind at any time.
+  - *Leaders* weigh the same: they spare whom they can hope to take, and bleed whom they cannot. With 130
+    people they burn camps instead of feeding more.
+
+  *Recommendation:* keep it. It makes a careful attack worth more than a massacre, and a tribe's women the
+  most that can be won or lost.
+- **Q2.m5** Whose ways do the conquered follow? *Answered by D4.m5:* the victor's in everything: who may bear arms
+  from now on, how fast they learn, how many children they have. What they know and what they are stays with
+  them, and the panel says which people they came from.
+- **Q3.m5** How unwilling are the conquered? *Interim:* by a fifth, and by more the more of their own were mourned when
+  they were taken. By that much they work slower and are less content, so that hunger, thirst or no bed on top
+  makes them leave. Two or three days settle them if they lack nothing, three times as many if they do. Whoever
+  is won back by their own tribe is willing at once. *Recommendation:* keep it, and let trades matter with Q8.m5.
+- **Q4.m5** What comes with a people that only it has? *By D6.m5:* its building goes on working for the victor: a lantern
+  house teaches, a deep well draws what its ground still holds, an eyrie can be manned. *Interim, beyond the
+  words of D6.m5:* its vehicle likewise, and the right to build and make both, as long as one grown person of
+  that people lives with the victor. Even the Thornwell keep a camp they took, though they never found one.
+  *Recommendation:* keep it; it makes whom one takes first a choice, and those people worth keeping.
+- **Q5.m5** When is a player conquered? *Interim:* when the last camp is taken and nobody fights any more: the match ends as a
+  defeat (D7.m5), and the player may watch their people live on under others. The camp shows a warning
+  with the seconds left while it is held. With fighters left the match goes on, and they can win the camp back.
+  *Recommendation:* keep it; the last fighters rarely turn it, but it is the player who should see that.
+- **Q6.m5** What does an order to go somewhere mean once they are there? *Interim:* to guard the place: they fight whoever comes
+  near, and never more than a third at once goes home to eat, sleep and heal. It replaces "stay there", which let
+  guards of a far place starve. *Recommendation:* keep it; a guard far away costs a third more people, which is
+  its price.
+- **Q7.m5** Does the game need trade and treaties? *Interim:* neither exists; every tribe is every other's enemy.
+  *Recommendation:* TRADE
+- **Q8.m5** Which jobs deal with the unwillingness of the conquered (D5.m5)? The sentence can be read in two ways: (a) what
+  work a conquered person is given matters, because the unwilling are not to be trusted with everything;
+  (b) one of the professions has the work of keeping the unwilling in hand. *Interim:* neither yet, only what
+  Q3.m5 says. *Recommendation:* both, as one small rule that comes with the ten professions of D8.m5: who is
+  unwilling may run or turn at a bad moment, more so with a weapon, a vehicle or the stores in their hands;
+  and who watches over them lowers that and costs a pair of hands.

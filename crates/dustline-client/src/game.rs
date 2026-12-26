@@ -499,7 +499,11 @@ impl Game {
             Button::Focus(base, good) => {
                 self.command(Command::Focus { base, good });
             }
-            Button::Hold => self.order(Order::Hold),
+            Button::Quarter(give) => {
+                self.command(Command::Quarter { give });
+            }
+            Button::Hold => self.guard(),
+            Button::FallBack => self.order(Order::Home),
             Button::Release => {
                 let units = self.selection.units.clone();
                 self.command(Command::Release { units });
@@ -739,7 +743,10 @@ impl Game {
                     };
                 }
                 controls::NEXT_IDLE => self.next_idle(),
-                controls::HOLD => self.order(Order::Hold),
+                controls::HOLD => self.guard(),
+                controls::FALL_BACK if !self.selection.units.is_empty() => {
+                    self.order(Order::Home);
+                }
                 controls::RELEASE if !self.selection.units.is_empty() => {
                     self.push(gpu, Button::Release);
                 }
@@ -847,8 +854,14 @@ impl Game {
     fn tidy(&mut self) {
         let world = &self.play.world;
         self.selection.units.retain(|unit| match unit {
-            Unit::Person(id) => world.people[id.index()].is_here(),
-            Unit::Vehicle(id) => !world.vehicles[id.index()].gone,
+            Unit::Person(id) => {
+                let person = &world.people[id.index()];
+                person.is_here() && person.tribe == US
+            }
+            Unit::Vehicle(id) => {
+                let vehicle = &world.vehicles[id.index()];
+                !vehicle.gone && vehicle.tribe == US
+            }
         });
         let stays = match self.selection.thing {
             Some(Thing::Building(id)) => self.knows(&world.buildings[id.index()]),
@@ -860,7 +873,7 @@ impl Game {
             self.selection.thing = None;
         }
         if let Some(Mode::Found(id)) = self.mode
-            && world.vehicles[id.index()].gone
+            && (world.vehicles[id.index()].gone || world.vehicles[id.index()].tribe != US)
         {
             self.mode = None;
         }

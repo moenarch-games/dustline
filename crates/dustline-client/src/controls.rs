@@ -27,6 +27,7 @@ pub const CANCEL: &str = "game.cancel";
 pub const SOLDIERS: &str = "select.soldiers";
 pub const NEXT_IDLE: &str = "select.nextIdle";
 pub const HOLD: &str = "order.hold";
+pub const FALL_BACK: &str = "order.fallBack";
 pub const RELEASE: &str = "order.release";
 pub const ESCORT: &str = "order.escort";
 pub const TURN_BUILDING: &str = "build.turn";
@@ -34,7 +35,7 @@ pub const TURN_BUILDING: &str = "build.turn";
 pub const SQUAD: &str = "squad.select";
 pub const FORM_SQUAD: &str = "squad.form";
 
-const CATALOG: [(&str, &str, &[&str]); 21] = [
+const CATALOG: [(&str, &str, &[&str]); 22] = [
     (PAN_AHEAD, "Move the camera ahead", &["KeyW", "ArrowUp"]),
     (PAN_BACK, "Move the camera back", &["KeyS", "ArrowDown"]),
     (PAN_LEFT, "Move the camera left", &["KeyA", "ArrowLeft"]),
@@ -52,7 +53,8 @@ const CATALOG: [(&str, &str, &[&str]); 21] = [
     (CANCEL, "Cancel, or select nothing", &["Escape"]),
     (SOLDIERS, "Select all soldiers", &["KeyF"]),
     (NEXT_IDLE, "Next idle person", &["KeyI"]),
-    (HOLD, "Stay there", &["KeyG"]),
+    (HOLD, "Guard this place", &["KeyG"]),
+    (FALL_BACK, "Fall back to the nearest camp", &["KeyB"]),
     (RELEASE, "Back to work", &["KeyX"]),
     (ESCORT, "Escort", &["KeyT"]),
     (TURN_BUILDING, "Turn the building", &["KeyR"]),

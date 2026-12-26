@@ -28,6 +28,8 @@ pub struct Bent {
     pub scouts: usize,
     /// Seconds after which it founds a second camp at the latest.
     pub expands: Option<f32>,
+    /// The share of a party below which it breaks off: who cannot replace the fallen does so early.
+    pub bears: f32,
     /// What only it has comes as soon as it has one of these.
     pub own_after: BuildingKind,
 }
@@ -46,12 +48,14 @@ const PLAIN: Bent = Bent {
     hauler: VehicleKind::Truck,
     scouts: 0,
     expands: None,
+    bears: 0.4,
     own_after: BuildingKind::Workshop,
 };
 
 /// They are soon many, and arm some more of their women.
 const LANTERNFOLK: Bent = Bent {
     armed_women: 0.3,
+    bears: 0.55,
     own_after: BuildingKind::Barracks,
     ..PLAIN
 };
@@ -92,6 +96,7 @@ const KESTRELS: Bent = Bent {
     armed_women: 0.3,
     strike_size: 1.1,
     scouts: 2,
+    bears: 0.65,
     own_after: BuildingKind::Barracks,
     ..PLAIN
 };

@@ -13,7 +13,7 @@ use crate::vehicle::VehicleKind;
 /// What a unit in the field is to do until it is told otherwise.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Order {
-    /// Go there; with `engage`, stop and fight whoever is met on the way.
+    /// Go there and guard the place; with `engage`, stop and fight whoever is met on the way.
     Go {
         to: Vec2,
         engage: bool,
@@ -21,8 +21,14 @@ pub enum Order {
     Attack {
         target: Target,
     },
-    /// Stay where it is and shoot what comes in range.
-    Hold,
+    /// Keep a place against whoever comes near, for as long as it takes: by turns the guards go home
+    /// to eat, sleep and heal, and come back.
+    Guard {
+        at: Vec2,
+    },
+    /// Fall back to the nearest camp of their own, shooting but stopping for nobody. There the order
+    /// ends.
+    Home,
     /// Stay beside another unit and fight for it.
     Escort {
         unit: Unit,
@@ -109,6 +115,11 @@ pub enum Command {
     Children {
         welcome: bool,
     },
+    /// Whether the tribe spares who does not fight, and takes camps instead of burning them; see
+    /// [`crate::conquest`].
+    Quarter {
+        give: bool,
+    },
     Squad {
         people: Vec<PersonId>,
         squad: Option<u8>,
@@ -136,6 +147,8 @@ pub enum Refusal {
     /// Against the customs of the clan.
     NotOurWay,
     OnlyOne,
+    /// There is nowhere to fall back to.
+    NoCamp,
     Nonsense,
 }
 
@@ -158,6 +171,7 @@ impl fmt::Display for Refusal {
             Self::NotOurs => "Our people do not know how to make that",
             Self::NotOurWay => "That is not the way of our people",
             Self::OnlyOne => "The tribe has one already",
+            Self::NoCamp => "We have no camp to go back to",
             Self::Nonsense => "That cannot be done",
         })
     }

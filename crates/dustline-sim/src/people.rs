@@ -269,6 +269,8 @@ pub enum Grievance {
     Mourning,
     /// Lost a partner, a parent or a child.
     Bereaved,
+    /// Another tribe took them, not long ago.
+    Uprooted,
     Retrained,
 }
 
@@ -283,6 +285,7 @@ impl fmt::Display for Grievance {
             Self::Sick => "sick",
             Self::Mourning => "mourns the dead",
             Self::Bereaved => "lost somebody close",
+            Self::Uprooted => "serves unwillingly",
             Self::Retrained => "misses the old trade",
         })
     }
@@ -307,6 +310,10 @@ pub struct Person {
     pub sex: Sex,
     /// The age of a child; it stays at [`crate::family::GROWN`] for the grown.
     pub years: f32,
+    /// The tribe they were born into, or came to on their own.
+    pub origin: TribeId,
+    /// How much it still hurts to have been taken from it.
+    pub uprooted: f32,
     /// The mother and the father, of those born in the tribe.
     pub parents: Option<[PersonId; 2]>,
     pub partner: Option<PersonId>,
@@ -432,7 +439,8 @@ impl Person {
         let body = over(self.hunger) * over(self.thirst) * over(self.fatigue);
         let hurt = if self.is_wounded() { 0.6 } else { 1.0 };
         let sick = if self.sick { 0.6 } else { 1.0 };
-        body * hurt * sick * (0.55 + 0.6 * self.morale).min(1.0)
+        let willing = 1.0 - self.uprooted;
+        body * hurt * sick * willing * (0.55 + 0.6 * self.morale).min(1.0)
     }
 
     /// How fast they work at something their profession taught them, if `attribute` counts for
@@ -482,11 +490,26 @@ impl Person {
             (Grievance::Sick, if self.sick { 0.12 } else { 0.0 }),
             (Grievance::Mourning, grief),
             (Grievance::Bereaved, self.loss),
+            (Grievance::Uprooted, self.uprooted),
             (Grievance::Retrained, self.regret),
         ];
         all.retain(|(_, weight)| *weight > 0.01);
         all.sort_by(|a, b| b.1.total_cmp(&a.1));
         all
+    }
+
+    /// One tick of getting used to who took them in: as long as they lack anything, three times as
+    /// slowly.
+    pub fn settle(&mut self, grief: f32) {
+        if self.uprooted > 0.0 {
+            let lack = |(what, _): &(Grievance, f32)| *what != Grievance::Uprooted;
+            let pace = if self.grievances(grief).iter().any(lack) {
+                1.0 / 3.0
+            } else {
+                1.0
+            };
+            self.uprooted = (self.uprooted - SETTLING * pace * TICK / DAY).max(0.0);
+        }
     }
 
     /// The morale their life leads to.
@@ -497,6 +520,8 @@ impl Person {
     }
 }
 
+/// How much of their unwillingness somebody who lacks nothing loses in a day.
+pub const SETTLING: f32 = 0.1;
 /// The morale of somebody who lacks nothing.
 pub const CONTENT: f32 = 0.85;
 /// Below this health somebody is wounded: slow, and in need of a bed or a medic.

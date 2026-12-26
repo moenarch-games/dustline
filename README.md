@@ -2,7 +2,7 @@
 
 A real-time strategy game for desktop and browser, seen from above. You lead a tribe of
 survivors in a post-apocalyptic wasteland. Water, fuel, food and scrap are scarce and other
-tribes want them too, so you fight over them. You win by defeating the enemy tribes.
+tribes want them too, so you fight over them. You win by conquering the enemy tribes, or by wiping them out.
 
 - **Your people are the resource that matters.** You decide who becomes a soldier, a farmer,
   a driver, a mechanic, a medic or a scout, and you keep them fed, rested, healthy and willing to
@@ -14,6 +14,8 @@ tribes want them too, so you fight over them. You win by defeating the enemy tri
 - **You build a base.** When the resources around it run out, you either build transport to
   bring distant resources home, or you build a new base where the resources are.
 - **You command the fighting yourself**: squads on foot and armed vehicles.
+- **People are the prize.** A camp whose fighters are beaten yields to whoever holds it: its women, men and
+  children, its buildings and its stores. How you attack decides how much of it is left to win.
 
 Play a skirmish against one to four enemy tribes in the browser:
 **<https://moenarch-games.github.io/dustline/>** (WebGPU, or WebGL 2 without it).
@@ -52,7 +54,7 @@ same land. A match that is left can be continued later.
 You start with about thirty people, a camp, two vehicles and a small store; what exactly depends on your people.
 Every enemy starts as its people do and plays by the same rules; a hard one arms early,
 meets an attack with everybody together and sees its own through, but gets nothing for free. They want the same few sites as you and as each other,
-so they fight among themselves too. A tribe is out when its camps and its fighters are gone, when
+so they fight among themselves too. A tribe is out when it is conquered, when its camps and its fighters are gone, when
 its people have had enough and leave, or when no other generation can follow. The last one left wins.
 
 - **Teach** people with the + beside a profession: it lists who suits it. Men and women differ in
@@ -71,7 +73,15 @@ its people have had enough and leave, or when no other generation can follow. Th
   gather, carry and build by themselves.
 - **Haul or move**: the site beside the camp runs dry after some minutes. Select the truck and let
   it haul from the far site once you have found it, with an escort, or found a second base there. The truck needs a driver.
-- **Fight**: raiders come after about five minutes. Medics save the badly wounded.
+- **Fight**: raiders come after about five minutes, for your truck and whoever is out alone as much as for your
+  camp; the news says whom they are at. Medics save the badly wounded. Whoever is sent somewhere guards the place (G), and
+  by turns goes home to eat, sleep and heal. When a fight is lost, fall back (B).
+- **Conquer or destroy**: three of your soldiers who stand in a camp for 15 seconds while nobody there can fight
+  take it, with its people, buildings and stores. They serve unwillingly at first, the more the more of theirs fell: they work
+  slower, and without food and beds they leave. Lacking nothing, they settle in two or three days. As long as one of them is
+  with you, you can build what only their people can. A camp yields only while you give quarter, the switch under the list of tribes: your people then spare
+  who does not fight, and are not shot at by them. Without quarter everybody fights you to the last, camps burn, and only children come to you.
+  The others choose too: a leader who cannot hope to take you will bleed you.
 - **Watch the others**: the panel at the top right lists every tribe and what yours knows about it: how
   many people a scout counted there and how long ago, and which sites it holds. They know as little of
   you. Let two enemies wear each other down, or take the site they fight over.
@@ -86,7 +96,8 @@ its people have had enough and leave, or when no other generation can follow. Th
 | Right click | go, attack, board a vehicle, haul from a site, settle in a base |
 | Ctrl + right click | go without stopping to fight |
 | F, I | all soldiers, the next idle person |
-| G, T, X | stay there, escort, back to work |
+| G, B | guard this place, fall back to the nearest camp |
+| T, X | escort, back to work |
 | Shift + 1–9, 1–9 | make a squad, select it |
 | W A S D or the edges, right drag | move the camera |
 | Q E, middle drag, wheel | turn and zoom |
@@ -114,5 +125,7 @@ input-bindings and settings.
 - `cargo run --release -p dustline-sim --example tribes -- pairs small normal 1 2 >played.jsonl` plays every
   people against every other, and `… --example tribes -- table played.jsonl` sums it up. The *Balance*
   workflow does it with many seeds on every land
+- `cargo run --release -p dustline-sim --example plans -- small normal steady 0 1 >played.jsonl` plays a careful leader who does one
+  thing otherwise (few soldiers, no trucks, a second base …) and `… --example plans -- table played.jsonl` says what that is worth
 - `cargo run --release -p dustline-sim --example crowd` measures a tick with crowds of people
 - `cargo run -p dustline-sim --example map -- SEED…` draws the generated wasteland as text

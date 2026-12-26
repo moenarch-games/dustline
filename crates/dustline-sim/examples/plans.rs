@@ -28,6 +28,7 @@ struct Plan {
     children: bool,
     /// Whether it teaches those who are the worst at it instead of the best.
     misfits: bool,
+    quarter: bool,
 }
 
 const fn plan(name: &'static str, doctrine: Doctrine) -> Plan {
@@ -36,6 +37,7 @@ const fn plan(name: &'static str, doctrine: Doctrine) -> Plan {
         doctrine,
         children: true,
         misfits: false,
+        quarter: true,
     }
 }
 
@@ -107,6 +109,10 @@ const PLANS: &[Plan] = &[
     Plan {
         misfits: true,
         ..plan("misfits", STEADY)
+    },
+    Plan {
+        quarter: false,
+        ..plan("no quarter", STEADY)
     },
     plan(
         "no guns on wheels",
@@ -202,6 +208,7 @@ impl Fallen {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 struct Side {
     clan: String,
     won: bool,
@@ -216,6 +223,9 @@ struct Side {
     camps: u32,
     lost_camps: u32,
     born: u32,
+    /// People and camps of others it took.
+    taken_in: u32,
+    taken_camps: u32,
     /// Soldiers it had in all, and those of them who were born in the match.
     soldiers: u32,
     raised: u32,
@@ -305,6 +315,7 @@ fn play(plan: &Plan, land: LandSize, level: Difficulty, enemies: usize, seed: u6
             welcome: plan.children,
         },
     );
+    let _ = world.apply(us, &Command::Quarter { give: plan.quarter });
     let mut sides: Vec<Side> = world
         .tribes
         .iter()
@@ -326,7 +337,9 @@ fn play(plan: &Plan, land: LandSize, level: Difficulty, enemies: usize, seed: u6
                 if let (true, Command::Train { people, to }) = (plan.misfits, &mut command) {
                     *people = vec![misfit(&world, people[0], *to)];
                 }
-                let _ = world.apply(us, &command);
+                if !matches!(command, Command::Quarter { .. }) {
+                    let _ = world.apply(us, &command);
+                }
             }
         }
         world.tick();
@@ -359,6 +372,9 @@ fn play(plan: &Plan, land: LandSize, level: Difficulty, enemies: usize, seed: u6
                     } else {
                         side.guns += 1;
                     }
+                }
+                Event::Yielded { base, .. } => {
+                    sides[world.bases[base.index()].tribe.index()].taken_camps += 1;
                 }
                 Event::Defeated { tribe, .. } => {
                     let how = world.tribes[tribe.index()].defeat;
@@ -428,6 +444,7 @@ fn play(plan: &Plan, land: LandSize, level: Difficulty, enemies: usize, seed: u6
         let vehicles = world.vehicles.iter().filter(|v| v.tribe == tribe.id);
         side.delivered = vehicles.map(|v| v.delivered).sum();
         (side.born, side.left) = (tribe.born, tribe.left);
+        side.taken_in = tribe.taken_in;
         side.gloom /= people[i].max(1.0);
         side.want /= people[i].max(1.0);
         side.idle /= grown[i].max(1.0);
@@ -500,7 +517,7 @@ fn describe(name: &str, group: &Group) {
         .collect();
     let rounds = group.iter().map(|(_, g)| g.embattled as f32).sum::<f32>() / n;
     println!(
-        "| {name} | **{:.0}** ({}) | {:.0} ({:.0}–{:.0}) | {:.0} | {} | {} | {} | {:.1} | {} | {:.0} | {:.1} (−{:.1}) | {:.1} | {:.1} of {:.1} | {:.1} | {:.0}/{:.0}/{:.0} | {} | {:.0} | {:.0} s | {} |",
+        "| {name} | **{:.0}** ({}) | {:.0} ({:.0}–{:.0}) | {:.0} | {} | {} | {} | {:.1} | {} | {:.0} | {:.1} (−{:.1}, +{:.1}) | {:.1} | {:.1} | {:.1} of {:.1} | {:.1} | {:.0}/{:.0}/{:.0} | {} | {:.0} | {:.0} s | {} |",
         100.0 * mean(&|s| f32::from(u8::from(s.won))),
         group.len(),
         lengths[lengths.len() / 2],
@@ -515,6 +532,8 @@ fn describe(name: &str, group: &Group) {
         mean(&|s| s.delivered),
         mean(&|s| s.camps as f32),
         mean(&|s| s.lost_camps as f32),
+        mean(&|s| s.taken_camps as f32),
+        mean(&|s| s.taken_in as f32),
         mean(&|s| s.born as f32),
         mean(&|s| s.raised as f32),
         mean(&|s| s.soldiers as f32),
@@ -555,9 +574,9 @@ fn tables(files: &[String]) {
         );
         println!("Fallen and lost: in all: at home/at an enemy's camp/at a site/on the way.\n");
         println!(
-            "| plan | won % | minutes (80 % between) | minutes with shots | soldiers fallen | others fallen | haulers lost | guns lost | parties | hauled | camps | born | soldiers born here | left | % of time low morale/in want/idle | scrap in store at 10/20/30 min | % of soldiers' time afield | camp found | ends |"
+            "| plan | won % | minutes (80 % between) | minutes with shots | soldiers fallen | others fallen | haulers lost | guns lost | parties | hauled | camps (lost, taken) | people taken in | born | soldiers born here | left | % of time low morale/in want/idle | scrap in store at 10/20/30 min | % of soldiers' time afield | camp found | ends |"
         );
-        println!("|---|{}", "---|".repeat(18));
+        println!("|---|{}", "---|".repeat(19));
         for plan in PLANS {
             let games = games.iter().filter(|game| game.plan == plan.name);
             let group: Group = games.map(|game| (&game.sides[0], *game)).collect();

@@ -91,7 +91,7 @@ fn a_steady_hand_wins_a_fight() {
             let id = world.recruit(tribe, world.bases[tribe.index()].id, at);
             let person = &mut world.people[id.index()];
             person.profession = Profession::Soldier;
-            person.order = Some(Order::Hold);
+            person.order = Some(Order::Guard { at: person.spot() });
             person.task = Task::March;
             let hand = if tribe == sure { 1.2 } else { 0.8 };
             person.attributes = Attributes::usual(Sex::Man).with(Attribute::Steadiness, hand);

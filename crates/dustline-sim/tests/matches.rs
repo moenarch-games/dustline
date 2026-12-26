@@ -59,7 +59,7 @@ fn a_competent_player_wins() {
         let mut seen = world.deposits.len();
         let buried = scrap(&world);
         let mut wrecks = 0.0;
-        let (mut placed, mut made, mut paid, mut come) = ([0.0; 2], [0; 2], 0.0, 0);
+        let (mut placed, mut made, mut paid, mut come) = ([0.0; 2], 0, 0.0, 0);
         while !world.is_over() && world.seconds() < 3000.0 {
             world.tick();
             for deposit in &world.deposits[seen..] {
@@ -74,7 +74,7 @@ fn a_competent_player_wins() {
                     }
                     Event::Made(id) => {
                         let vehicle = &world.vehicles[id.index()];
-                        made[vehicle.tribe.index()] += 1;
+                        made += 1;
                         paid += world.price(vehicle.tribe, vehicle.kind)[Resource::Scrap];
                     }
                     Event::Joined(_) | Event::Born(_) => come += 1,
@@ -97,11 +97,7 @@ fn a_competent_player_wins() {
         assert!(spent <= brought[0] + brought[1] + dug, "seed {seed}");
         let all = world.people.len();
         assert_eq!(all, 2 * 30 + come, "people from nowhere");
-        for tribe in [US, THEM] {
-            let i = tribe.index();
-            let vehicles = world.vehicles.iter().filter(|v| v.tribe == tribe).count();
-            assert_eq!(vehicles, 2 + made[i], "vehicles from nowhere");
-        }
+        assert_eq!(world.vehicles.len(), 4 + made, "vehicles from nowhere");
     }
 }
 

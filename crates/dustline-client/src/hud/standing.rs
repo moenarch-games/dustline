@@ -21,7 +21,7 @@ impl Hud {
         let standings = world.standings(shown.us);
         let row = Vec2::new(272.0, 23.0) * s;
         let at = Vec2::new(size.x - row.x - EDGE * s, 56.0 * s);
-        let high = row.y * standings.len() as f32 + 24.0 * s;
+        let high = row.y * standings.len() as f32 + 54.0 * s;
         self.panel(at, Vec2::new(row.x, high));
         for (x, title, side) in [
             (12.0, "TRIBE", Side::Left),
@@ -118,6 +118,9 @@ impl Hud {
                 }
                 None => lines.push("Who they are is learned by seeing something of theirs."),
             }
+            if !ours && world.view(shown.us).quarter(standing.tribe) == Some(false) {
+                lines.push("They spare nobody now: our people fight back with what they have.");
+            }
             self.hint(line, row, &lines);
             let camp = if ours {
                 world.bases_of(shown.us).next().map(|base| base.at)
@@ -131,6 +134,26 @@ impl Hud {
                 self.click(line, row, Button::Visit(at));
             }
         }
+        // How we treat them.
+        let give = world.tribes[shown.us.index()].quarter;
+        let key = Vec2::new(row.x - 20.0 * s, 22.0 * s);
+        let place = at + Vec2::new(10.0 * s, high - 27.0 * s);
+        let label = if give {
+            "We give quarter: camps yield"
+        } else {
+            "We give no quarter: camps burn"
+        };
+        self.push(label, place, key, !give, true, Button::Quarter(!give));
+        self.hint(
+            place,
+            key,
+            &[
+                "With quarter our people spare who does not fight, and are not shot at by them. Three soldiers who",
+                "stand in a camp for 15 s while nobody there can fight take it: people, buildings and stores.",
+                "The more of theirs died, the longer they miss their own, and without food they leave.",
+                "Without quarter everybody and everything is shot at, all of them fight, and only children come to us.",
+            ],
+        );
         at.y + high + 7.0 * s
     }
 }

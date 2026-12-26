@@ -41,6 +41,8 @@ pub enum Button {
     Teach(PersonId, Profession),
     /// Whether children should come now.
     Children(bool),
+    /// Whether our people spare who does not fight.
+    Quarter(bool),
     /// Teach everybody selected.
     Train(Profession),
     SelectTrade(Profession),
@@ -51,6 +53,7 @@ pub enum Button {
     Demolish(BuildingId),
     Focus(BaseId, Option<Resource>),
     Hold,
+    FallBack,
     Release,
     Escort,
     /// Let the trucks fetch from the site.
@@ -712,8 +715,7 @@ impl Hud {
         let s = self.scale;
         let gap = 5.0 * s;
         let wide = 417.0 * s;
-        let clan = shown.world.clan(shown.us);
-        let all: Vec<BuildingKind> = clan.buildings().collect();
+        let all: Vec<BuildingKind> = shown.world.buildings_for(shown.us).collect();
         let columns = all.len().div_ceil(2);
         let across = (wide - gap * (columns + 1) as f32) / columns as f32;
         let key = Vec2::new(across, 42.0 * s);
@@ -742,8 +744,8 @@ impl Hud {
             let sizes = [14.0, 13.0, 12.0, 11.0];
             let size = sizes.into_iter().find(small).unwrap_or(10.0);
             self.text(spec.name, middle, size, ink, Side::Middle);
-            let own = kind.owner().is_some();
-            if own {
+            let owner = kind.owner();
+            if let Some(clan) = owner {
                 self.outline(place, key, banner(clan));
             }
             let cost = format!("{:.0} scrap", spec.scrap);
@@ -752,11 +754,16 @@ impl Hud {
             let stands = shown.world.buildings_of(shown.base);
             let stands = stands.filter(|b| b.kind == kind).count();
             let stands = format!("You have {stands} here.");
-            let only = format!("Only the {} build this.", clan.name());
+            let only = owner.map(|clan| {
+                let name = clan.name();
+                if clan == shown.world.clan(shown.us) {
+                    format!("Only the {name} build this.")
+                } else {
+                    format!("The {name} among us know how, as long as one of them is left.")
+                }
+            });
             let mut lines = vec![spec.purpose, &stands];
-            if own {
-                lines.push(&only);
-            }
+            lines.extend(only.as_deref());
             self.hint(place, key, &lines);
         }
     }
@@ -908,10 +915,17 @@ impl Hud {
         let (text, color) = match (shown.refusal, shown.mode) {
             (Some(refusal), _) => (refusal.to_string(), Vec4::new(1.0, 0.32, 0.18, 1.0)),
             (None, Some(mode)) => (mode.to_owned(), Vec4::new(0.45, 0.95, 1.0, 1.0)),
-            (None, None) => match tables::advice(shown.world, shown.us, shown.base) {
-                Some(text) => (text.to_owned(), GOLD),
-                None => return,
-            },
+            (None, None) => {
+                let advice = || tables::advice(shown.world, shown.us, shown.base);
+                match tables::held(shown.world, shown.us) {
+                    Some((text, true)) => (text, GOOD),
+                    Some((text, false)) => (text, BAD),
+                    None => match advice() {
+                        Some(text) => (text.to_owned(), GOLD),
+                        None => return,
+                    },
+                }
+            }
         };
         let wide = advance(&text, (15.0 * s).round()) + 26.0 * s;
         let bases = shown.world.bases_of(shown.us).count();
@@ -948,6 +962,9 @@ impl Hud {
                 Some(dustline_sim::world::Defeat::Childless) => {
                     "No other generation could follow, and the last of you gave up."
                 }
+                Some(dustline_sim::world::Defeat::Conquered) => {
+                    "Your last camp is another's now, and your people live on among them."
+                }
                 _ => "Your camp has fallen and nobody is left to fight for it.",
             };
             ("YOUR TRIBE IS NO MORE", how.to_owned(), BAD)
@@ -971,8 +988,8 @@ impl Hud {
             Side::Middle,
         );
         let line = format!(
-            "{} children were born to you. {} died, {} left. {} enemies were brought down.",
-            us.born, us.dead, us.left, us.kills
+            "{} were born to you, {} came from the beaten. {} died, {} left. {} enemies fell.",
+            us.born, us.taken_in, us.dead, us.left, us.kills
         );
         self.text(
             &line,
@@ -1063,13 +1080,14 @@ mod tests {
             hud.lay_out(&shown(&world, &selection, &settings), size, density);
             let haul = tables::nearest_site(&world, TribeId(0), world.bases[0].at).unwrap();
             let trades = Profession::TRADES.map(Button::Choose);
-            let clan = world.clan(TribeId(0));
-            let buildings: Vec<Button> = clan.buildings().map(Button::Build).collect();
+            let buildings = world.buildings_for(TribeId(0));
+            let buildings: Vec<Button> = buildings.map(Button::Build).collect();
             assert_eq!(buildings.len(), 9);
             let orders = [
                 Button::Haul(haul),
                 Button::Found,
                 Button::Hold,
+                Button::Quarter(false),
                 Button::Pause,
             ];
             for button in trades.into_iter().chain(buildings).chain(orders) {

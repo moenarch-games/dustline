@@ -190,7 +190,8 @@ fn ordered(world: &World, order: Order) -> String {
                 format!("Attacking a {}", kind.spec().name.to_lowercase())
             }
         },
-        Order::Hold => "Holding".into(),
+        Order::Guard { at } => format!("On guard {}", beside(world, at)),
+        Order::Home => "Falling back".into(),
         Order::Escort { unit } => format!("Escorting {}", unit_name(world, unit)),
         Order::Man { .. } => "Manning a vehicle".into(),
     }

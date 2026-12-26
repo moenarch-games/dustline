@@ -16,7 +16,7 @@ use crate::people::Person;
 use crate::setup::Difficulty;
 use crate::world::World;
 pub use bent::Bent;
-use war::Party;
+use war::{Party, Rumour};
 
 /// Ticks between two thoughts of the quickest.
 pub const THINKS_EVERY: u64 = 30;
@@ -174,6 +174,7 @@ pub struct Mind {
     pub doctrine: Doctrine,
     thoughts: u32,
     parties: Vec<Party>,
+    rumours: Vec<Rumour>,
     /// The second of the match before which nobody is sent out.
     rests_until: f32,
 }
@@ -208,6 +209,7 @@ impl Mind {
             doctrine,
             thoughts: 0,
             parties: Vec::new(),
+            rumours: Vec::new(),
             rests_until: doctrine.raids.map_or(0.0, |(first, _)| first),
         }
     }

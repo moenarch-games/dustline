@@ -259,14 +259,18 @@ impl Mind {
             modest.to_vec()
         };
         let clan = world.clan(base.tribe);
-        if let (true, Some(own)) = (main, clan.own_building()) {
-            let after = Bent::of(clan).own_after;
-            let place = goals.iter().position(|(kind, _)| *kind == after);
-            goals.insert(place.map_or(goals.len(), |i| i + 1), (own, 1));
+        let after = Bent::of(clan).own_after;
+        let may = |own: &B| main && world.may_build(base.tribe, *own).is_ok();
+        for own in world.buildings_for(base.tribe).filter(may) {
+            if let Some(whose) = own.owner() {
+                // What they learnt from others comes when all the rest stands.
+                let place = goals.iter().position(|(kind, _)| *kind == after);
+                let place = place.filter(|_| whose == clan);
+                goals.insert(place.map_or(goals.len(), |i| i + 1), (own, 1));
+            }
         }
         // A vehicle only they make comes before what is not needed yet.
         if let (true, Some(own)) = (main && self.doctrine.buggies > 0, clan.own_vehicle()) {
-            let after = Bent::of(clan).own_after;
             let has = world.vehicles_of(base.tribe).any(|v| v.kind == own);
             if !has && own.build().gun.is_some() && count(B::Workshop) > 0 {
                 let place = goals.iter().position(|(kind, _)| *kind == after);
