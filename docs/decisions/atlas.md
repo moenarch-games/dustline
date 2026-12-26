@@ -296,7 +296,7 @@ this milestone and open to correction.
 
   All lands together are within the band. On single lands five of fifteen are not: the Lanternfolk win too much on small land
   and the Kestrels too little, and by a little the Rustmarch there, the Thornwell and the Saltwalkers on medium land. Since a
-  camp can be taken the Thornwell won 71 of a hundred at first, for they lose fewer to a siege; they shoot worse
+  camp can be taken the Thornwell won 71 of a hundred at first; they shoot worse
   abroad for it (0.85 instead of 0.95 of usual). Each figure is of 64 matches and may be off by six either
   way. *Recommendation:* keep the band over all lands and let the land favour some. Tune against
   people who play once the owner has; scripts do not use what is special as well as a person can.
