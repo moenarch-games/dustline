@@ -74,8 +74,8 @@ pub struct Doctrine {
 impl Doctrine {
     /// An ordinary enemy: raids early and often, and attacks late.
     pub const RAIDERS: Self = Self {
-        tempo: 1,
-        soldiers: 0.28,
+        tempo: 2,
+        soldiers: 0.24,
         armed_women: 0.3,
         arms_first: 0,
         medics: 1,
@@ -127,6 +127,7 @@ impl Doctrine {
     /// until it is twice as strong as a camp, for people at home beat as many who come. Then it sees
     /// that through: who turns back is shot on the way.
     pub const WARLORDS: Self = Self {
+        tempo: 1,
         soldiers: 0.5,
         armed_women: 0.3,
         raids: Some((700.0, 400.0)),
@@ -157,11 +158,12 @@ impl Doctrine {
 
     /// A careful player: feeds everybody, arms steadily and strikes with all it has.
     pub const STEADY: Self = Self {
+        tempo: 1,
         soldiers: 0.46,
         armed_women: 0.25,
         raids: None,
-        strike_size: 18,
-        advantage: 1.6,
+        strike_size: 15,
+        advantage: 1.25,
         buggies: 2,
         scouts: 2,
         matches: true,
