@@ -22,45 +22,83 @@ pub const DAY: f32 = 170.0;
 pub enum Profession {
     /// No profession: gathers, carries and lends a hand.
     Hand,
-    Soldier,
+    // Who brings something in.
     Farmer,
+    Miner,
+    Scavenger,
     Driver,
+    // Who makes it easier.
     Mechanic,
-    Medic,
     Scout,
+    // Who bears arms.
+    Soldier,
+    Marksman,
+    // Who looks after the others.
+    Medic,
+    Nurse,
 }
 
 impl Profession {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 11] = [
         Self::Hand,
-        Self::Soldier,
         Self::Farmer,
+        Self::Miner,
+        Self::Scavenger,
         Self::Driver,
         Self::Mechanic,
-        Self::Medic,
         Self::Scout,
+        Self::Soldier,
+        Self::Marksman,
+        Self::Medic,
+        Self::Nurse,
     ];
 
     /// What people can be trained for.
-    pub const TRADES: [Self; 6] = [
-        Self::Soldier,
+    pub const TRADES: [Self; 10] = [
         Self::Farmer,
+        Self::Miner,
+        Self::Scavenger,
         Self::Driver,
         Self::Mechanic,
-        Self::Medic,
         Self::Scout,
+        Self::Soldier,
+        Self::Marksman,
+        Self::Medic,
+        Self::Nurse,
     ];
 
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Hand => "Hand",
-            Self::Soldier => "Soldier",
             Self::Farmer => "Farmer",
+            Self::Miner => "Miner",
+            Self::Scavenger => "Scavenger",
             Self::Driver => "Driver",
             Self::Mechanic => "Mechanic",
-            Self::Medic => "Medic",
             Self::Scout => "Scout",
+            Self::Soldier => "Soldier",
+            Self::Marksman => "Marksman",
+            Self::Medic => "Medic",
+            Self::Nurse => "Nurse",
+        }
+    }
+
+    /// Several of them.
+    #[must_use]
+    pub const fn plural(self) -> &'static str {
+        match self {
+            Self::Hand => "hands",
+            Self::Farmer => "farmers",
+            Self::Miner => "miners",
+            Self::Scavenger => "scavengers",
+            Self::Driver => "drivers",
+            Self::Mechanic => "mechanics",
+            Self::Scout => "scouts",
+            Self::Soldier => "soldiers",
+            Self::Marksman => "marksmen",
+            Self::Medic => "medics",
+            Self::Nurse => "nurses",
         }
     }
 
@@ -68,25 +106,42 @@ impl Profession {
     pub const fn purpose(self) -> &'static str {
         match self {
             Self::Hand => "Gathers water, fuel and scrap on foot and helps to build",
-            Self::Soldier => "Fights; without soldiers a base falls",
             Self::Farmer => "Grows food in a greenhouse; one feeds about six people",
+            Self::Miner => "Digs scrap or fuel out of the ground in a mine, whatever is shorter",
+            Self::Scavenger => {
+                "Gathers scrap and fuel twice as fast, carries half as much again, goes twice as far"
+            }
             Self::Driver => "Drives vehicles; without drivers nothing moves",
             Self::Mechanic => "Builds fast, makes vehicles and mends them",
-            Self::Medic => "Saves the badly wounded and heals the sick",
             Self::Scout => "Explores by themselves; sees far, is hard to see, counts exactly",
+            Self::Soldier => {
+                "Fights on the move and at every distance; without soldiers a base falls"
+            }
+            Self::Marksman => {
+                "Shoots far and hard, but slowly, badly on the move and badly up close"
+            }
+            Self::Medic => "Saves the badly wounded and heals the wounded and sick in an infirmary",
+            Self::Nurse => {
+                "Makes births safer; children grow up a third faster with a nurse in a nursery"
+            }
         }
+    }
+
+    /// Whether they fight for a living.
+    #[must_use]
+    pub const fn is_armed(self) -> bool {
+        matches!(self, Self::Soldier | Self::Marksman)
     }
 
     /// Seconds a first training takes, and the scrap for the gear.
     const fn schooling(self) -> (f32, f32) {
         match self {
             Self::Hand => (0.0, 0.0),
-            Self::Soldier => (36.0, 0.0),
-            Self::Farmer => (24.0, 0.0),
+            Self::Farmer | Self::Miner | Self::Scavenger => (24.0, 0.0),
             Self::Driver => (28.0, 0.0),
-            Self::Mechanic => (36.0, 0.0),
-            Self::Medic => (44.0, 0.0),
-            Self::Scout => (30.0, 0.0),
+            Self::Scout | Self::Nurse => (30.0, 0.0),
+            Self::Mechanic | Self::Soldier => (36.0, 0.0),
+            Self::Marksman | Self::Medic => (44.0, 0.0),
         }
     }
 }
@@ -157,6 +212,8 @@ pub enum Place {
 pub enum Lack {
     NoGreenhouse,
     NoWater,
+    NoMine,
+    NoNursery,
     NoVehicle,
     NoErrand,
     NothingToBuild,
@@ -175,6 +232,8 @@ impl fmt::Display for Lack {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::NoGreenhouse => "no free place in a greenhouse",
+            Self::NoMine => "no free place in a mine that is not dug out",
+            Self::NoNursery => "no free place in a nursery",
             Self::NoWater => "no water for the greenhouse",
             Self::NoVehicle => "no vehicle to drive",
             Self::NoErrand => "no vehicle has orders",
@@ -397,9 +456,10 @@ impl Person {
         Vec2::new(self.at.x, self.at.z)
     }
 
+    /// Whether they bear arms: soldiers and marksmen.
     #[must_use]
     pub fn is_soldier(&self) -> bool {
-        self.profession == Profession::Soldier && self.training.is_none() && !self.is_spared()
+        self.profession.is_armed() && self.training.is_none() && !self.is_spared()
     }
 
     #[must_use]
@@ -412,7 +472,11 @@ impl Person {
     pub fn takes_rations(&self) -> bool {
         matches!(
             self.profession,
-            Profession::Soldier | Profession::Driver | Profession::Medic | Profession::Scout
+            Profession::Soldier
+                | Profession::Marksman
+                | Profession::Driver
+                | Profession::Medic
+                | Profession::Scout
         )
     }
 

@@ -33,6 +33,12 @@ pub struct Doctrine {
     /// Soldiers it teaches before anything but two farmers.
     pub arms_first: usize,
     pub medics: usize,
+    pub nurses: usize,
+    pub scavengers: usize,
+    /// The share of those it arms who shoot from afar.
+    pub marksmen: f32,
+    /// Miners it has whoever they are. Whoever might run and has no other work in the camp digs too.
+    pub miners: usize,
     /// How many people it thinks one farmer feeds.
     pub mouths: usize,
     /// Seconds until the first raid and between raids; `None` never raids.
@@ -68,11 +74,15 @@ pub struct Doctrine {
 impl Doctrine {
     /// An ordinary enemy: raids early and often, and attacks late.
     pub const RAIDERS: Self = Self {
-        tempo: 1,
-        soldiers: 0.28,
+        tempo: 2,
+        soldiers: 0.24,
         armed_women: 0.3,
         arms_first: 0,
-        medics: 2,
+        medics: 1,
+        nurses: 1,
+        scavengers: 1,
+        marksmen: 0.25,
+        miners: 0,
         mouths: 6,
         raids: Some((280.0, 150.0)),
         raid_size: 5,
@@ -91,15 +101,19 @@ impl Doctrine {
         matches: false,
     };
 
-    /// Slow to decide, few soldiers, raids at random and waits long before it dares.
+    /// Slow to decide, few soldiers, raids at random and waits long before it dares. It makes little of the
+    /// finer trades.
     pub const DRIFTERS: Self = Self {
         tempo: 4,
-        soldiers: 0.18,
+        nurses: 0,
+        scavengers: 0,
+        marksmen: 0.0,
+        soldiers: 0.14,
         armed_women: 0.5,
         raids: Some((480.0, 280.0)),
         raid_size: 3,
-        strike_size: 16,
-        advantage: 1.9,
+        strike_size: 24,
+        advantage: 2.6,
         guard: 0.4,
         trucks: 1,
         buggies: 0,
@@ -113,6 +127,7 @@ impl Doctrine {
     /// until it is twice as strong as a camp, for people at home beat as many who come. Then it sees
     /// that through: who turns back is shot on the way.
     pub const WARLORDS: Self = Self {
+        tempo: 1,
         soldiers: 0.5,
         armed_women: 0.3,
         raids: Some((700.0, 400.0)),
@@ -143,6 +158,7 @@ impl Doctrine {
 
     /// A careful player: feeds everybody, arms steadily and strikes with all it has.
     pub const STEADY: Self = Self {
+        tempo: 1,
         soldiers: 0.46,
         armed_women: 0.25,
         raids: None,

@@ -55,6 +55,11 @@ pub fn advice(world: &World, us: TribeId, base: BaseId) -> Option<&'static str> 
             .filter(|p| p.training.map_or(p.profession, |t| t.to) == trade)
             .count()
     };
+    let armed: usize = Profession::TRADES
+        .into_iter()
+        .filter(|trade| trade.is_armed())
+        .map(count)
+        .sum();
     let stands = |kind| world.buildings_of(base).any(|b| b.kind == kind);
     let people = world.residents(base).count();
     let stock = world.bases.get(base.index())?.stock;
@@ -105,7 +110,7 @@ pub fn advice(world: &World, us: TribeId, base: BaseId) -> Option<&'static str> 
             && world.view(us).camps().next().is_none()
         {
             "Nobody knows who else lives here, or where the sites are: teach a scout"
-        } else if count(Profession::Soldier) < 4 {
+        } else if armed < 4 {
             "Teach soldiers before the first raid, in about five minutes"
         } else if count(Profession::Driver) == 0 {
             "Teach a driver: the truck can haul from the sites farther away"
@@ -158,7 +163,7 @@ impl Hud {
         let left = (EDGE + 417.0 + EDGE) * s;
         let right = size.x - (EDGE + MAP + 4.0 + EDGE) * s;
         let wide = (right - left).min(620.0 * s);
-        let high = 166.0 * s;
+        let high = 190.0 * s;
         let at = Vec2::new(
             ((left + right - wide) / 2.0).round(),
             size.y - high - EDGE * s,
@@ -494,10 +499,16 @@ impl Hud {
             self.bar(bar, Vec2::new(wide - 236.0 * s, 9.0 * s), share, GOLD);
             return;
         }
-        let count = Profession::TRADES.len() as f32;
-        let key = Vec2::new((wide - 28.0 * s - (count - 1.0) * gap) / count, 38.0 * s);
+        // Two rows of five.
+        let count = Profession::TRADES.len().div_ceil(2);
+        let across = wide - 28.0 * s - (count as f32 - 1.0) * gap;
+        let key = Vec2::new(across / count as f32, 31.0 * s);
         for (i, trade) in Profession::TRADES.into_iter().enumerate() {
-            let place = Vec2::new(at.x + 14.0 * s + i as f32 * (key.x + gap), y);
+            let (column, line) = ((i % count) as f32, (i / count) as f32);
+            let place = Vec2::new(
+                at.x + 14.0 * s + column * (key.x + gap),
+                y + line * (key.y + 3.0 * s),
+            );
             let learners: Vec<_> = people
                 .iter()
                 .filter(|id| {
@@ -511,9 +522,9 @@ impl Hud {
             let longest = learners.iter().map(|t| t.seconds).fold(0.0, f32::max);
             let lost = learners.iter().map(|t| t.lost_skill).fold(0.0, f32::max);
             self.push("", place, key, false, able, Button::Train(trade));
-            let middle = place + Vec2::new(key.x / 2.0, 13.0 * s);
+            let middle = place + Vec2::new(key.x / 2.0, 10.0 * s);
             let ink = if able { INK } else { FADED };
-            self.text(trade.name(), middle, 14.0, ink, Side::Middle);
+            self.text(trade.name(), middle, 13.0, ink, Side::Middle);
             if !able {
                 continue;
             }
@@ -524,7 +535,7 @@ impl Hud {
                 format!("{longest:.0} s")
             };
             let ink = if again { BAD } else { FADED };
-            self.text(&cost, middle + Vec2::Y * 16.0 * s, 12.0, ink, Side::Middle);
+            self.text(&cost, middle + Vec2::Y * 13.0 * s, 11.0, ink, Side::Middle);
             if again {
                 let price = format!(
                     "A change of profession: {RETRAINING:.0} times as long, {scrap:.0} scrap,"

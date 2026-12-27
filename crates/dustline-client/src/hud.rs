@@ -454,11 +454,11 @@ impl Hud {
     fn tribe(&mut self, shown: &Shown) {
         let s = self.scale;
         let world = shown.world;
-        let (wide, row) = (262.0 * s, 27.0 * s);
+        let (wide, row) = (262.0 * s, 20.0 * s);
         let at = Vec2::splat(EDGE * s);
         let people: Vec<&Person> = world.residents(shown.base).collect();
         let count = people.len();
-        self.panel(at, Vec2::new(wide, 447.0 * s));
+        self.panel(at, Vec2::new(wide, 451.0 * s));
         let left = at.x + 12.0 * s;
         let right = at.x + wide - 10.0 * s;
         let mut y = at.y + 17.0 * s;
@@ -650,15 +650,26 @@ impl Hud {
         self.text(
             name,
             Vec2::new(at.x + 12.0 * s, middle),
-            15.0,
+            14.0,
             INK,
             Side::Left,
         );
         let number = Vec2::new(at.x + 150.0 * s, middle);
-        self.text(&here.to_string(), number, 16.0, INK, Side::Right);
+        self.text(&here.to_string(), number, 15.0, INK, Side::Right);
+        let base = &shown.world.bases[shown.base.index()];
+        let cared = match trade {
+            Profession::Nurse if people.iter().any(|p| !p.is_grown()) => {
+                Some((base.reared, "reared"))
+            }
+            _ => None,
+        };
         if learning > 0 {
             let text = format!("+{learning} learning");
             self.text(&text, number + Vec2::X * 8.0 * s, 12.0, GOLD, Side::Left);
+        } else if let Some((share, what)) = cared {
+            let ink = if share < 0.7 { GOLD } else { FADED };
+            let text = format!("{:.0}% {what}", share * 100.0);
+            self.text(&text, number + Vec2::X * 8.0 * s, 11.0, ink, Side::Left);
         }
         let holds = crate::words::holds(trade);
         self.hint(
@@ -667,7 +678,7 @@ impl Hud {
             &[trade.purpose(), holds, "Click to select them all."],
         );
         if trade != Profession::Hand {
-            let key = Vec2::splat(23.0 * s);
+            let key = Vec2::splat(18.0 * s);
             let place = Vec2::new(at.x + size.x - key.x - 10.0 * s, at.y + 1.0 * s);
             let on = shown.choosing == Some(Choice::Trade(trade));
             self.push(
@@ -743,10 +754,12 @@ impl Hud {
         let gap = 5.0 * s;
         let wide = 417.0 * s;
         let all: Vec<BuildingKind> = shown.world.buildings_for(shown.us).collect();
-        let columns = all.len().div_ceil(2);
+        // Who lives with other peoples can build more.
+        let rows = if all.len() > 12 { 3 } else { 2 };
+        let columns = all.len().div_ceil(rows);
         let across = (wide - gap * (columns + 1) as f32) / columns as f32;
         let key = Vec2::new(across, 42.0 * s);
-        let high = 2.0 * key.y + 3.0 * gap + 20.0 * s;
+        let high = rows as f32 * (key.y + gap) + gap + 20.0 * s;
         let at = Vec2::new(EDGE * s, size.y - high - EDGE * s);
         self.panel(at, Vec2::new(wide, high));
         self.text(
@@ -768,8 +781,8 @@ impl Hud {
             let ink = if enough { INK } else { FADED };
             let middle = place + Vec2::new(key.x / 2.0, 14.0 * s);
             let small = |size: &f32| advance(spec.name, (size * s).round()) < key.x - 6.0 * s;
-            let sizes = [14.0, 13.0, 12.0, 11.0];
-            let size = sizes.into_iter().find(small).unwrap_or(10.0);
+            let sizes = [14.0, 13.0, 12.0, 11.0, 10.0];
+            let size = sizes.into_iter().find(small).unwrap_or(9.0);
             self.text(spec.name, middle, size, ink, Side::Middle);
             let owner = kind.owner();
             if let Some(clan) = owner {
@@ -1112,7 +1125,7 @@ mod tests {
             let trades = Profession::TRADES.map(|trade| Button::Choose(Choice::Trade(trade)));
             let buildings = world.buildings_for(TribeId(0));
             let buildings: Vec<Button> = buildings.map(Button::Build).collect();
-            assert_eq!(buildings.len(), 9);
+            assert_eq!(buildings.len(), 11);
             let orders = [
                 Button::Haul(haul),
                 Button::Found,

@@ -319,6 +319,10 @@ fn the_conquered_run_from_open_work_only() {
     let ran = |kept: bool, uprooted: f32| {
         let mut world = quiet(Setup::duel(3));
         let camp = world.bases[0].at;
+        // The heaps are left to those who were taken.
+        let grown = world.folk(US).filter(|p| p.is_grown());
+        let ours: Vec<Unit> = grown.map(|p| Unit::Person(p.id)).collect();
+        order(&mut world, US, &ours, Order::Guard { at: camp });
         let taken: Vec<PersonId> = (0..16)
             .map(|i| {
                 let at = camp + dustline_sim::land::heading(i as f32 * 0.4) * 14.0;

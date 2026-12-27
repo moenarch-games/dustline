@@ -35,10 +35,13 @@ pub const RECOVERY: f32 = 60.0;
 const WAIT: f32 = 110.0;
 /// The chance that a single woman finds somebody by herself in a second.
 const MEETING: f32 = 0.0125;
-/// The chance that a birth goes wrong: without help, with a medic near, and in an infirmary with a
-/// medic near.
+/// The chance that a birth goes wrong: without help, with a nurse near, and in an infirmary with a
+/// nurse near.
 pub const BIRTH_RISKS: [f32; 3] = [0.10, 0.05, 0.015];
-/// How near a medic has to be to help.
+/// Children one nurse in a nursery looks after, and how much faster they grow up then.
+pub const NURSED: f32 = 8.0;
+pub const REARED: f32 = 0.3;
+/// How near a nurse has to be to help.
 const CALL: f32 = 70.0;
 /// Seconds a tribe without a future lasts before the last of them give up.
 pub const FADING: f32 = 340.0;
@@ -267,20 +270,20 @@ impl World {
         let home = self.bases[mother.base.index()].at;
         let ways = self.ways(mother.tribe);
         let away = mother.spot().distance(home) > CALL && !ways.born_on_the_road;
-        // The best of the medics who can come.
-        let medic = self
+        // The best of the nurses who can come.
+        let nurse = self
             .folk(mother.tribe)
-            .filter(|p| p.profession == Profession::Medic && p.is_up() && p.id != mother.id)
+            .filter(|p| p.profession == Profession::Nurse && p.is_up() && p.id != mother.id)
             .filter(|p| p.spot().distance(mother.spot()) < CALL)
             .map(|p| p.attributes[Attribute::Care] * (0.8 + 0.8 * p.skill))
             .fold(0.0, f32::max);
         let infirmary = self
             .buildings_of(mother.base)
             .any(|b| b.kind == BuildingKind::Infirmary && b.is_ready());
-        let mut risk = match (medic > 0.0, infirmary && !away) {
+        let mut risk = match (nurse > 0.0, infirmary && !away) {
             (false, _) => BIRTH_RISKS[0],
-            (true, false) => BIRTH_RISKS[1] / medic,
-            (true, true) => BIRTH_RISKS[2] / medic,
+            (true, false) => BIRTH_RISKS[1] / nurse,
+            (true, true) => BIRTH_RISKS[2] / nurse,
         };
         if mother.hunger > 0.9 || mother.thirst > 0.9 || mother.is_wounded() || mother.sick {
             risk *= 2.0;
@@ -291,9 +294,25 @@ impl World {
         (risk * ways.birth_risk / mother.toughness()).min(0.6)
     }
 
+    /// Once a second: how many of the children of each base nurses look after.
+    pub(crate) fn look_after(&mut self) {
+        for i in 0..self.bases.len() {
+            let id = self.bases[i].id;
+            let nurses = |b: &Building| b.kind == BuildingKind::Nursery && b.is_ready();
+            let nurseries = self.buildings_of(id).filter(|b| nurses(b));
+            let able: f32 = nurseries
+                .flat_map(|b| self.staff(b.id))
+                .map(|p| NURSED * p.attributes[Attribute::Care])
+                .sum();
+            let children = self.residents(id).filter(|p| !p.is_grown()).count();
+            self.bases[i].reared = (able / children.max(1) as f32).min(1.0);
+        }
+    }
+
     /// What a tick does to a child, a couple and a woman who expects.
     pub(crate) fn grow(&mut self, i: usize) {
         let ways = self.ways(self.people[i].tribe);
+        let reared = self.bases[self.people[i].base.index()].reared;
         let person = &mut self.people[i];
         if !person.is_up() {
             return;
@@ -304,7 +323,7 @@ impl World {
             // A hungry child does not grow.
             if person.hunger < 1.0 {
                 let before = person.years;
-                person.years += TICK / (YEAR * ways.childhood);
+                person.years += (1.0 + REARED * reared) * TICK / (YEAR * ways.childhood);
                 let (id, now) = (person.id, person.years);
                 if before < INFANCY && now >= INFANCY {
                     self.get_out(i);

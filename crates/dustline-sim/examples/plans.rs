@@ -132,6 +132,55 @@ const PLANS: &[Plan] = &[
         },
     ),
     plan(
+        "no nurse",
+        Doctrine {
+            nurses: 0,
+            ..STEADY
+        },
+    ),
+    plan(
+        "no scavengers",
+        Doctrine {
+            scavengers: 0,
+            ..STEADY
+        },
+    ),
+    plan(
+        "three scavengers",
+        Doctrine {
+            scavengers: 3,
+            ..STEADY
+        },
+    ),
+    plan(
+        "two miners",
+        Doctrine {
+            miners: 2,
+            ..STEADY
+        },
+    ),
+    plan(
+        "a full mine",
+        Doctrine {
+            miners: 4,
+            ..STEADY
+        },
+    ),
+    plan(
+        "no marksmen",
+        Doctrine {
+            marksmen: 0.0,
+            ..STEADY
+        },
+    ),
+    plan(
+        "mostly marksmen",
+        Doctrine {
+            marksmen: 0.7,
+            ..STEADY
+        },
+    ),
+    plan(
         "no introducing",
         Doctrine {
             matches: false,
@@ -418,7 +467,7 @@ fn play(plan: &Plan, land: LandSize, level: Difficulty, enemies: usize, seed: u6
                 Event::Down(id) => {
                     let person = &world.people[id.index()];
                     let side = &mut sides[person.tribe.index()];
-                    let fallen = if person.profession == Profession::Soldier {
+                    let fallen = if person.profession.is_armed() {
                         &mut side.fighters
                     } else {
                         &mut side.others
