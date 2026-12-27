@@ -113,7 +113,7 @@ this milestone and open to correction.
   differ in how quickly they decide, how many they arm, whether they look at the odds, whether they
   guard their haulers and how early they strike. In scripted matches of all five peoples (small land, 500 each) a careful
   leader who never raids beats *easy* in 87 %, *normal* in 48 % and *hard* in 42 %; one who plays as *hard* does beats
-  *normal* in 67 % (100 matches). *Easy* arms few, knows fewer trades and hardly dares to attack a camp; *normal* decides half as
+  *normal* in about 55 %. *Easy* arms few, knows fewer trades and hardly dares to attack a camp; *normal* decides half as
   often as *hard* and arms half as many. They go for whoever holds what they
   need, the player or not. *Recommendation:* keep three levels and tune them once the owner has
   played against each, not before.
@@ -284,22 +284,22 @@ this milestone and open to correction.
 
   | | Small | Medium | Large | all |
   | --- | ---: | ---: | ---: | ---: |
-  | Lanternfolk | 71 | 48 | 47 | 55 |
-  | Rustmarch | 44 | 46 | 48 | 46 |
-  | Saltwalkers | 57 | 50 | 48 | 52 |
-  | Thornwell | 44 | 45 | 39 | 42 |
-  | Kestrels | 34 | 61 | 68 | 54 |
+  | Lanternfolk | 73 | 60 | 46 | 60 |
+  | Rustmarch | 43 | 48 | 46 | 46 |
+  | Saltwalkers | 59 | 45 | 52 | 52 |
+  | Thornwell | 48 | 32 | 48 | 42 |
+  | Kestrels | 27 | 66 | 59 | 51 |
 
   | won in % against | Lanternfolk | Rustmarch | Saltwalkers | Thornwell | Kestrels |
   | --- | ---: | ---: | ---: | ---: | ---: |
-  | Lanternfolk |  | 51 | 55 | 59 | 56 |
-  | Rustmarch | 49 |  | 45 | 53 | 38 |
-  | Saltwalkers | 45 | 55 |  | 60 | 46 |
-  | Thornwell | 41 | 47 | 40 |  | 43 |
-  | Kestrels | 44 | 62 | 54 | 57 |  |
+  | Lanternfolk |  | 68 | 58 | 57 | 55 |
+  | Rustmarch | 32 |  | 43 | 55 | 52 |
+  | Saltwalkers | 42 | 57 |  | 59 | 49 |
+  | Thornwell | 43 | 45 | 41 |  | 42 |
+  | Kestrels | 45 | 48 | 51 | 58 |  |
 
-  All lands together are within the band. On single lands the Lanternfolk win too much on small land, where the Kestrels win too
-  little, and the Kestrels too much on large land. Since a camp can be taken the Thornwell won up to 70 of a hundred. Their
+  All lands together are within the band, the Lanternfolk at its upper edge. On small land they win too much and the Kestrels
+  too little. Since a camp can be taken the Thornwell won up to 70 of a hundred. Their
   harvest, well, walls, families and aim were each tried and are not why: their leader raided less than half as often as
   the others and kept more guards, and whoever stays at home wins. It is led like the others now; they still shoot worse
   abroad than before (0.85 instead of 0.95 of usual), and others reckon their camp 1.1 instead of 1.4 times as hard to take. A person who plays
@@ -390,12 +390,15 @@ this milestone and open to correction.
   twice as far away, between hands and trucks; the marksman outranges a soldier and is worth little on the move or up
   close; the nurse works in a nursery and helps at births, which was the medic's. They wear the garb of the six there are in
   other colours, and mine and nursery use two buildings there are, until the owner has settled which ten there are.
-  What a leader wins without one of them who weighs what is worth going out for (100 matches each on small land against
-  *normal*, 67 % with all; a figure may be off by ten): without scouts 28, marksmen 55, a scavenger 55, a medic 55, a nurse 54; without
-  hauling 18, without plates 53. Since Q1.m6 to Q3.m6 each is missed. For that the scavenger carries three times as much as a hand and alone takes
-  dead machines apart, the nurse's children grow up 70 instead of 30 % faster, and the medic saves enemies too. The mine
-  still pays only with people who were taken.
-  *Recommendation:* keep these ten and play with them; each has to do something no other does.
+  Without scouts a leader who weighs what is worth going out for wins 19 of 100 matches fewer, without hauling far fewer still.
+  For the medic, the nurse, the scavenger and the marksman no use can be measured: without one of them the same leader wins
+  between 4 fewer and 1 more (small land against *normal*, 120 matches each on seeds nothing was tuned on; a figure may be off by
+  ten). Before Q1.m6 to Q3.m6 a leader without a medic, scavengers or marksmen won 7 to 8 more (200 matches), so they no longer
+  cost anything. For that the scavenger carries three times as much as a hand and alone takes dead machines
+  apart, the nurse's children grow up 70 instead of 30 % faster, and the medic saves enemies too. The mine still pays only with
+  people who were taken.
+  *Recommendation:* play with these ten before changing them again; a person may use them better than a script. If they still
+  do not matter then, join the marksman to the soldier and the nurse to the medic rather than raise numbers further.
 - **Q1.m6** What does a raid bring home? *Interim:* people, vehicles and what they carry, not only shots. Whoever does not
   fight and is reached far from their camp (90 m) by an armed enemy who gives quarter gives up, unless one of their own who can
   fight is within 48 m. On foot one has to come within 6 m, 10 m to a slow vehicle, with a manned gun 15 m. The driver
@@ -404,8 +407,9 @@ this milestone and open to correction.
   hauling, gathering, scouting and raiding, and the answer to it, an escort, was there already.
 - **Q2.m6** What is scrap for once the camp stands? *Interim:* plates. A soldier or marksman at a camp puts a set on for 10 scrap
   while the tribe has a workshop somewhere; it stops two fifths of a hit for as long as they live, but nothing of a marksman's round
-  or a gun on wheels. *Recommendation:* keep it. It gives what is hauled a use to the end and marksmen and buggies
-  somebody to be good against.
+  or a gun on wheels. Without plates the leader wins 5 of 100 fewer, which may be chance (nine
+  either way), and on medium and large land scrap still piles up from the twentieth minute on. *Recommendation:* keep it, and
+  play with it; it gives marksmen and buggies somebody to be good against.
 - **Q3.m6** Who may take the wounded? *Interim:* a medic saves the wounded of an enemy too where nobody of theirs can fight
   within 30 m, and those are the medic's tribe's then. Whoever falls bleeds for 80 seconds instead of 50. *Recommendation:* keep
   it; holding the field after a fight is now worth something.
@@ -413,4 +417,17 @@ this milestone and open to correction.
   camp and feeds who is within 26 m of it. *Recommendation:* keep it, and watch whether anybody uses it; leaders do beyond 220 m.
 - **Q5.m6** How should a leader go out? *Interim:* a second camp gets four soldiers who stay there and guard posts first; trucks are
   replaced before guns and plates are bought; guns on wheels go with those on foot instead of ahead of them. Leaders no longer call everybody back when their camp is
-  attacked: that cost a plan about 15 of 100 matches, and nobody plays that way any more. *Recommendation:* keep it.
+  attacked: that cost a plan about 15 of 100 matches, and nobody plays that way any more.
+  What going out is worth now, against *normal*, in % of matches won (small: 120 matches, medium and large: 200, guards only 80
+  there; a figure may be off by seven to eleven):
+
+  | | Small | Medium | Large |
+  | --- | ---: | ---: | ---: |
+  | stays at home | 4 | | |
+  | only guards what it hauls, never attacks | 23 | 30 | 30 |
+  | attacks camps, never raids | 37 | 52 | 45 |
+  | raids too | 52 | 48 | 52 |
+  | weighs both, escorts and plates | 52 | 46 | 61 |
+
+  Before, raids were worth nothing on small land and cost 6 to 10 on the others. On medium land they still are not worth it.
+  *Recommendation:* keep it, and play on medium land before tuning it.
