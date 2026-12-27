@@ -253,6 +253,29 @@ const PLANS: &[Plan] = &[
             ..STEADY
         },
     ),
+    // Hauls and looks around, but its soldiers never leave the camp.
+    plan(
+        "guards only",
+        Doctrine {
+            strike_size: usize::MAX,
+            buggies: 0,
+            posts: 4,
+            ..STEADY
+        },
+    ),
+    // Nobody goes farther than they carry on foot.
+    plan(
+        "stays home",
+        Doctrine {
+            strike_size: usize::MAX,
+            buggies: 0,
+            trucks: 0,
+            scouts: 0,
+            scavengers: 0,
+            posts: 4,
+            ..STEADY
+        },
+    ),
 ];
 
 /// Who fell, and where.
@@ -297,7 +320,14 @@ struct Side {
     fighters: Fallen,
     others: Fallen,
     haulers: Fallen,
-    guns: u32,
+    guns: Fallen,
+    /// Minutes somebody of a party was out for, and who of them fell: on raids, and on the way to
+    /// take a camp.
+    raiding: (f32, u32),
+    striking: (f32, u32),
+    /// Scrap spent on buildings and on vehicles.
+    built: f32,
+    made: f32,
     /// Parties it sent out, by what for, and how many of them turned back.
     sent: Vec<(String, u32)>,
     delivered: f32,
@@ -354,6 +384,15 @@ fn aims(mind: &Mind) -> Vec<String> {
         aim => aim.as_str().unwrap_or_default().to_owned(),
     };
     parties.iter().map(name).collect()
+}
+
+/// Who is out for `what`.
+fn out_for(mind: &Mind, what: &str) -> Vec<u64> {
+    let value = serde_json::to_value(mind).expect("a mind can be saved");
+    let parties = value["parties"].as_array().cloned().unwrap_or_default();
+    let out = parties.iter().filter(|p| p["aim"].get(what).is_some());
+    let people = out.flat_map(|p| p["people"].as_array().cloned().unwrap_or_default());
+    people.filter_map(|id| id.as_u64()).collect()
 }
 
 /// The hand of the same base who is the worst at `to`.
@@ -425,6 +464,7 @@ fn play(plan: &Plan, land: LandSize, level: Difficulty, enemies: usize, seed: u6
         })
         .collect();
     let mut before: Vec<Vec<String>> = vec![Vec::new(); sides.len()];
+    let mut out: Vec<[Vec<u64>; 2]> = vec![Default::default(); sides.len()];
     let mut people = vec![0.0_f32; sides.len()];
     let mut grown = people.clone();
     let mut soldiers = people.clone();
@@ -473,15 +513,29 @@ fn play(plan: &Plan, land: LandSize, level: Difficulty, enemies: usize, seed: u6
                         &mut side.others
                     };
                     fallen.add(&world, person.tribe, person.spot());
+                    let [raid, strike] = &out[person.tribe.index()];
+                    let of = |party: &[u64]| u32::from(party.contains(&u64::from(id.0)));
+                    side.raiding.1 += of(raid);
+                    side.striking.1 += of(strike);
+                }
+                Event::Placed(id) => {
+                    let building = &world.buildings[id.index()];
+                    sides[building.tribe.index()].built += building.kind.spec().scrap;
+                }
+                Event::Made(id) => {
+                    let vehicle = &world.vehicles[id.index()];
+                    let price = world.price(vehicle.tribe, vehicle.kind)[Resource::Scrap];
+                    sides[vehicle.tribe.index()].made += price;
                 }
                 Event::Destroyed(Target::Vehicle(id)) => {
                     let vehicle = &world.vehicles[id.index()];
                     let side = &mut sides[vehicle.tribe.index()];
-                    if vehicle.kind.hauls() {
-                        side.haulers.add(&world, vehicle.tribe, vehicle.spot());
+                    let lost = if vehicle.kind.hauls() {
+                        &mut side.haulers
                     } else {
-                        side.guns += 1;
-                    }
+                        &mut side.guns
+                    };
+                    lost.add(&world, vehicle.tribe, vehicle.spot());
                 }
                 Event::Yielded { base, .. } => {
                     sides[world.bases[base.index()].tribe.index()].taken_camps += 1;
@@ -536,6 +590,10 @@ fn play(plan: &Plan, land: LandSize, level: Difficulty, enemies: usize, seed: u6
                 tribe.mind.as_ref()
             };
             let now = led.map(aims).unwrap_or_default();
+            out[i] = ["Raid", "Strike"]
+                .map(|what| led.map(|mind| out_for(mind, what)).unwrap_or_default());
+            side.raiding.0 += out[i][0].len() as f32 / 60.0;
+            side.striking.0 += out[i][1].len() as f32 / 60.0;
             for what in &now {
                 let count = |all: &[String]| all.iter().filter(|other| *other == what).count();
                 if count(&now) > count(&before[i]) {
@@ -641,7 +699,7 @@ fn describe(name: &str, group: &Group) {
         .collect();
     let rounds = group.iter().map(|(_, g)| g.embattled as f32).sum::<f32>() / n;
     println!(
-        "| {name} | **{:.0}** ({}) | {:.0} ({:.0}–{:.0}) | {:.0} | {} | {} | {} | {:.1} | {} | {:.0} | {:.1} (−{:.1}, +{:.1}) | {:.1} ({:.1}) | {:.1} | {:.1} of {:.1} | {:.1} | {:.0}/{:.0}/{:.0} | {} | {:.0} | {:.0} s | {:.0}, {:.0} ({:.0}) | {} |",
+        "| {name} | **{:.0}** ({}) | {:.0} ({:.0}–{:.0}) | {:.0} | {} | {} | {} | {} | {} | {:.0} ({:.1}), {:.0} ({:.1}) | {:.0} | {:.1} (−{:.1}, +{:.1}) | {:.1} ({:.1}) | {:.1} | {:.1} of {:.1} | {:.1} | {:.0}/{:.0}/{:.0} | {} | {:.0}, {:.0} | {:.0} | {:.0} s | {:.0}, {:.0} ({:.0}) | {} |",
         100.0 * mean(&|s| f32::from(u8::from(s.won))),
         group.len(),
         lengths[lengths.len() / 2],
@@ -651,8 +709,12 @@ fn describe(name: &str, group: &Group) {
         fallen(&|s| s.fighters),
         fallen(&|s| s.others),
         fallen(&|s| s.haulers),
-        mean(&|s| s.guns as f32),
+        fallen(&|s| s.guns),
         aims.join(", "),
+        mean(&|s| s.raiding.0),
+        mean(&|s| s.raiding.1 as f32),
+        mean(&|s| s.striking.0),
+        mean(&|s| s.striking.1 as f32),
         mean(&|s| s.delivered),
         mean(&|s| s.camps as f32),
         mean(&|s| s.lost_camps as f32),
@@ -667,6 +729,8 @@ fn describe(name: &str, group: &Group) {
         100.0 * mean(&|s| s.want),
         100.0 * mean(&|s| s.idle),
         scrap.join("/"),
+        mean(&|s| s.built),
+        mean(&|s| s.made),
         100.0 * mean(&|s| s.afield),
         found.iter().sum::<f32>() / found.len().max(1) as f32,
         100.0 * mean(&|s| s.founders),
@@ -702,9 +766,9 @@ fn tables(files: &[String]) {
         );
         println!("Fallen and lost: in all: at home/at an enemy's camp/at a site/on the way.\n");
         println!(
-            "| plan | won % | minutes (80 % between) | minutes with shots | soldiers fallen | others fallen | haulers lost | guns lost | parties | hauled | camps (lost, taken) | people taken in (ran away) | born | soldiers born here | left | % of time low morale/in want/idle | scrap in store at 10/20/30 min | % of soldiers' time afield | camp found | best at their best trade: founders, heirs (attribute moved most) | ends |"
+            "| plan | won % | minutes (80 % between) | minutes with shots | soldiers fallen | others fallen | haulers lost | guns lost | parties | minutes of a person on raids (fell), on strikes (fell) | hauled | camps (lost, taken) | people taken in (ran away) | born | soldiers born here | left | % of time low morale/in want/idle | scrap in store at 10/20/30 min | scrap built, made into vehicles | % of soldiers' time afield | camp found | best at their best trade: founders, heirs (attribute moved most) | ends |"
         );
-        println!("|---|{}", "---|".repeat(20));
+        println!("|---|{}", "---|".repeat(22));
         for plan in PLANS {
             let games = games.iter().filter(|game| game.plan == plan.name);
             let group: Group = games.map(|game| (&game.sides[0], *game)).collect();
