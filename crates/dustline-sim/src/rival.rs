@@ -16,7 +16,7 @@ use crate::people::Person;
 use crate::setup::Difficulty;
 use crate::world::World;
 pub use bent::Bent;
-use war::Party;
+use war::{Party, Rumour};
 
 /// Ticks between two thoughts of the quickest.
 pub const THINKS_EVERY: u64 = 30;
@@ -30,6 +30,9 @@ pub struct Doctrine {
     pub soldiers: f32,
     /// The share of its women it arms at most: whoever sends them all to die has no children.
     pub armed_women: f32,
+    /// Soldiers it teaches before anything but two farmers.
+    pub arms_first: usize,
+    pub medics: usize,
     /// How many people it thinks one farmer feeds.
     pub mouths: usize,
     /// Seconds until the first raid and between raids; `None` never raids.
@@ -56,6 +59,8 @@ pub struct Doctrine {
     /// Whether it meets an attack with everybody together, calls its raiders back for that, guards
     /// where it hauls, and keeps raiders from places that are guarded.
     pub covers: bool,
+    /// How likely to run within a day whoever it took may be to work outside the camp.
+    pub trusts: f32,
 }
 
 impl Doctrine {
@@ -64,6 +69,8 @@ impl Doctrine {
         tempo: 1,
         soldiers: 0.28,
         armed_women: 0.3,
+        arms_first: 0,
+        medics: 2,
         mouths: 6,
         raids: Some((280.0, 150.0)),
         raid_size: 5,
@@ -78,6 +85,7 @@ impl Doctrine {
         expands: None,
         weighs: true,
         covers: false,
+        trusts: 0.15,
     };
 
     /// Slow to decide, few soldiers, raids at random and waits long before it dares.
@@ -93,6 +101,7 @@ impl Doctrine {
         trucks: 1,
         buggies: 0,
         weighs: false,
+        trusts: 1.0,
         ..Self::RAIDERS
     };
 
@@ -169,6 +178,7 @@ pub struct Mind {
     pub doctrine: Doctrine,
     thoughts: u32,
     parties: Vec<Party>,
+    rumours: Vec<Rumour>,
     /// The second of the match before which nobody is sent out.
     rests_until: f32,
 }
@@ -189,6 +199,7 @@ fn is_fresh(person: &Person) -> bool {
     person.is_soldier()
         && person.is_up()
         && person.order.is_none()
+        && !person.kept
         && person.carrying.is_none()
         && person.health > 65.0
         && person.hunger < 0.6
@@ -203,6 +214,7 @@ impl Mind {
             doctrine,
             thoughts: 0,
             parties: Vec::new(),
+            rumours: Vec::new(),
             rests_until: doctrine.raids.map_or(0.0, |(first, _)| first),
         }
     }
@@ -235,6 +247,7 @@ impl Mind {
         if let Some(home) = home {
             self.train(world, tribe, home, &mut orders);
             self.teach_the_young(world, home, &mut orders);
+            self.let_out(world, tribe, &mut orders);
             for base in world.bases_of(tribe) {
                 self.build(world, base.id, base.id == home, &mut orders);
             }

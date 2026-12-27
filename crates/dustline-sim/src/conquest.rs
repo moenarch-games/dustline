@@ -1,0 +1,306 @@
+//! What becomes of those who are beaten: a tribe can be taken, not only wiped out.
+//!
+//! A tribe that gives quarter ([`Tribe::quarter`]) spares who does not fight, and those do not fight
+//! it. When nobody at a camp fights any more and enough of its soldiers stand there for a while, the
+//! camp yields: it is theirs with its buildings, its store and everybody near it. They do not stay
+//! gladly at first, see [`crate::custody`]. Who gives no quarter shoots everybody, burns
+//! what it finds and is fought by everybody to the last; to them only the children come.
+//!
+//! [`Tribe::quarter`]: crate::world::Tribe::quarter
+
+use glam::Vec2;
+
+use crate::building::{Base, BuildingKind};
+use crate::clan::Clan;
+use crate::combat::HOMELAND;
+use crate::command::Order;
+use crate::custody::UPROOTED;
+use crate::ids::{BaseId, BuildingId, TribeId, Unit};
+use crate::people::{PATIENCE, Person, Task};
+use crate::vehicle::{Vehicle, VehicleKind};
+use crate::world::{Event, World};
+
+/// Soldiers it takes to hold a camp, and how near to it they stand.
+pub const HOLDERS: usize = 3;
+pub const HOLD: f32 = 28.0;
+/// How near to it one of its own who can fight keeps it from yielding.
+pub const DEFENDED: f32 = 48.0;
+/// Seconds until it yields.
+pub const YIELDING: f32 = 15.0;
+
+impl World {
+    /// Whether `person` takes part in fights: with a rifle, or sent to fight without one.
+    #[must_use]
+    pub fn fights(&self, person: &Person) -> bool {
+        self.bears_rifle(person)
+            || matches!(
+                person.order,
+                Some(Order::Attack { .. } | Order::Go { engage: true, .. })
+            )
+    }
+
+    /// Whether `person` can fight now.
+    fn is_fit(&self, person: &Person) -> bool {
+        person.is_up() && !person.is_wounded() && self.fights(person)
+    }
+
+    /// Who stands in the camp of `base` with enough soldiers while nobody there can fight, if it is one
+    /// tribe alone and gives quarter.
+    fn holder_of(&self, base: &Base) -> Option<TribeId> {
+        let near = |at: Vec2, reach: f32| at.distance_squared(base.at) < reach * reach;
+        let mut held: Vec<(TribeId, usize)> = Vec::new();
+        for person in self.people.iter().filter(|p| p.is_here()) {
+            if person.tribe == base.tribe {
+                if near(person.spot(), DEFENDED) && self.is_fit(person) {
+                    return None;
+                }
+            } else if near(person.spot(), HOLD)
+                && person.is_soldier()
+                && person.is_up()
+                && self.is_hostile(person.tribe, base.tribe)
+            {
+                match held.iter_mut().find(|(tribe, _)| *tribe == person.tribe) {
+                    Some((_, count)) => *count += 1,
+                    None => held.push((person.tribe, 1)),
+                }
+            }
+        }
+        let gun = |v: &Vehicle| v.is_manned() && near(v.spot(), DEFENDED);
+        if self.vehicles_of(base.tribe).any(gun) {
+            return None;
+        }
+        match held[..] {
+            [(by, count)] if count >= HOLDERS && self.tribes[by.index()].quarter => Some(by),
+            _ => None,
+        }
+    }
+
+    /// Once a second: counts for how long camps are held, and lets them yield.
+    pub(crate) fn besiege(&mut self) {
+        for i in 0..self.bases.len() {
+            let base = &self.bases[i];
+            if base.lost {
+                continue;
+            }
+            let held = self.holder_of(base).map(|by| match base.held {
+                Some((before, seconds)) if before == by => (by, seconds + 1.0),
+                _ => (by, 1.0),
+            });
+            self.bases[i].held = held;
+            if let Some((by, seconds)) = held
+                && seconds >= YIELDING
+            {
+                self.take_camp(BaseId(i as u32), by);
+            }
+        }
+    }
+
+    /// `old` becomes a base of `by`, with who is near and does not fight; with a tribe's last camp
+    /// goes everybody who does not fight, wherever they are.
+    fn take_camp(&mut self, old: BaseId, by: TribeId) {
+        let new = BaseId(self.bases.len() as u32);
+        let base = &mut self.bases[old.index()];
+        let (of, at) = (base.tribe, base.at);
+        let taken = Base {
+            id: new,
+            tribe: by,
+            focus: None,
+            held: None,
+            ..base.clone()
+        };
+        base.lost = true;
+        base.held = None;
+        base.stock = Default::default();
+        self.bases.push(taken);
+        self.tribes[of.index()].struck_by = Some(by);
+        let mut moved = Vec::new();
+        for building in &mut self.buildings {
+            if building.base == old && !building.gone {
+                building.base = new;
+                building.tribe = by;
+                moved.push(building.id);
+                if building.kind == BuildingKind::DeepWell {
+                    // The water is under the well, whoever draws it.
+                    self.tribes[by.index()].groundwater = self.tribes[of.index()].groundwater;
+                }
+            }
+        }
+        self.tell_of(&moved, of, by);
+        let last = self.bases_of(of).next().is_none();
+        let yields = |spot: Vec2| last || spot.distance(at) < HOMELAND;
+        let mut people = 0;
+        for i in 0..self.people.len() {
+            let person = &self.people[i];
+            if person.tribe == of
+                && person.is_here()
+                && yields(person.spot())
+                && !self.is_fit(person)
+            {
+                self.join(i, new);
+                people += 1;
+            }
+        }
+        for i in 0..self.vehicles.len() {
+            let vehicle = &self.vehicles[i];
+            if vehicle.tribe == of
+                && !vehicle.gone
+                && yields(vehicle.spot())
+                && !vehicle.is_manned()
+            {
+                self.hand_over(i, new);
+            }
+        }
+        self.events.push(Event::Yielded {
+            base: new,
+            of,
+            people,
+        });
+    }
+
+    /// Everybody hears whose `buildings` of `of` are now; `of` itself knows where it lived.
+    fn tell_of(&mut self, buildings: &[BuildingId], of: TribeId, by: TribeId) {
+        let now = self.seconds();
+        for (tribe, known) in self.known.iter_mut().enumerate() {
+            let tribe = TribeId(tribe as u32);
+            known.hand_over(buildings, &self.buildings, tribe, (of, by), now);
+        }
+    }
+
+    /// Whether `tribe` can build and make what only `clan` can: as that people itself, or as long as
+    /// one of them who is grown lives with it.
+    #[must_use]
+    pub fn has_craft(&self, tribe: TribeId, clan: Clan) -> bool {
+        let taught = |p: &Person| p.is_grown() && self.clan(p.origin) == clan;
+        self.clan(tribe) == clan || self.folk(tribe).any(taught)
+    }
+
+    /// What `tribe` can build beside a camp.
+    pub fn buildings_for(&self, tribe: TribeId) -> impl Iterator<Item = BuildingKind> {
+        let shared = BuildingKind::ALL
+            .into_iter()
+            .filter(|kind| *kind != BuildingKind::Camp && kind.owner().is_none());
+        let owned = BuildingKind::ALL.into_iter();
+        let owned = owned.filter(move |k| k.owner().is_some_and(|c| self.has_craft(tribe, c)));
+        shared.chain(owned)
+    }
+
+    /// What the workshops of `tribe` can make.
+    pub fn vehicles_for(&self, tribe: TribeId) -> impl Iterator<Item = VehicleKind> {
+        VehicleKind::ALL
+            .into_iter()
+            .filter(move |k| k.owner().is_none_or(|clan| self.has_craft(tribe, clan)))
+    }
+
+    /// `i` belongs to `base` from now on, and to its tribe.
+    pub(crate) fn join(&mut self, i: usize, base: BaseId) {
+        self.get_out(i);
+        let by = self.bases[base.index()].tribe;
+        let from = self.people[i].tribe;
+        let mourned = self.tribes[from.index()].grief;
+        let person = &mut self.people[i];
+        person.tribe = by;
+        person.base = base;
+        person.order = None;
+        person.training = None;
+        person.squad = None;
+        person.aim = None;
+        person.load = None;
+        person.way.clear();
+        person.task = Task::Idle;
+        person.despair = 0.0;
+        if person.origin == by {
+            // Back among their own.
+            person.uprooted = 0.0;
+            person.kept = false;
+            person.morale = person.morale.max(0.6);
+        } else {
+            person.uprooted = UPROOTED + mourned;
+            person.kept = person.is_grown();
+            person.morale = person.morale.clamp(0.45, 0.6);
+        }
+        let id = person.id;
+        if self.people[i].is_infant() {
+            self.cradle(i);
+        }
+        self.tribes[by.index()].taken_in += 1;
+        self.events.push(Event::TakenIn { person: id, by });
+    }
+
+    /// Vehicle `i` belongs to `base` from now on.
+    fn hand_over(&mut self, i: usize, base: BaseId) {
+        let id = self.vehicles[i].id;
+        self.release(Unit::Vehicle(id));
+        let crew = self.vehicles[i].driver.into_iter();
+        let crew: Vec<_> = crew
+            .chain(self.vehicles[i].riders.iter().copied())
+            .collect();
+        for person in crew {
+            self.get_out(person.index());
+        }
+        let vehicle = &mut self.vehicles[i];
+        vehicle.tribe = self.bases[base.index()].tribe;
+        vehicle.base = base;
+        vehicle.aim = None;
+    }
+
+    /// Whether the last camp of `tribe` stands and is another's.
+    pub(crate) fn is_conquered(&self, tribe: TribeId) -> bool {
+        let last = self.bases.iter().rev().find(|b| b.tribe == tribe);
+        last.is_some_and(|base| self.buildings[base.camp.index()].tribe != tribe)
+    }
+
+    /// Who takes the people of a beaten `tribe` in: whoever struck it last, if they have a camp.
+    fn victor(&self, tribe: TribeId) -> Option<BaseId> {
+        let by = self.tribes[tribe.index()].struck_by?;
+        let alive = by != tribe && self.tribes[by.index()].defeat.is_none();
+        let ruins = self.bases.iter().find(|b| b.tribe == tribe)?.at;
+        self.bases_of(by)
+            .filter(|_| alive)
+            .min_by(|a, b| {
+                let far = |at: Vec2| at.distance_squared(ruins);
+                far(a.at).total_cmp(&far(b.at))
+            })
+            .map(|b| b.id)
+    }
+
+    /// Ends `tribe`. Who gave quarter takes in everybody who is left, with what they drive; else only the
+    /// children come, and the others walk away.
+    pub(crate) fn scatter(&mut self, tribe: TribeId) {
+        let victor = self.victor(tribe);
+        let quarter = victor.is_some_and(|base| {
+            let by = self.bases[base.index()].tribe;
+            self.tribes[by.index()].quarter
+        });
+        for i in 0..self.people.len() {
+            let person = &self.people[i];
+            if person.tribe != tribe || !person.is_here() {
+                continue;
+            }
+            let joins = quarter || !person.is_grown();
+            match victor.filter(|_| joins) {
+                Some(base) => self.join(i, base),
+                None if self.people[i].is_infant() => self.leave(i),
+                None => {
+                    self.release(Unit::Person(self.people[i].id));
+                    let person = &mut self.people[i];
+                    person.training = None;
+                    person.squad = None;
+                    person.despair = PATIENCE;
+                    person.task = Task::Leave;
+                }
+            }
+        }
+        for i in 0..self.vehicles.len() {
+            if self.vehicles[i].tribe != tribe || self.vehicles[i].gone {
+                continue;
+            }
+            match victor.filter(|_| quarter) {
+                Some(base) => self.hand_over(i, base),
+                None => {
+                    self.release(Unit::Vehicle(self.vehicles[i].id));
+                    self.vehicles[i].aim = None;
+                }
+            }
+        }
+    }
+}

@@ -121,6 +121,26 @@ pub fn advice(world: &World, us: TribeId, base: BaseId) -> Option<&'static str> 
     )
 }
 
+/// Which camp is held just now, and whether that is good: ours by them, or one of theirs by us.
+pub fn held(world: &World, us: TribeId) -> Option<(String, bool)> {
+    let held = |base: &dustline_sim::Base| {
+        let (by, seconds) = base.held.filter(|_| !base.lost)?;
+        let left = (dustline_sim::conquest::YIELDING - seconds).max(0.0);
+        if base.tribe == us {
+            let name = words::people(world, us, by);
+            let text = format!("The {name} hold our camp: it is theirs in {left:.0} s");
+            Some((text, false))
+        } else {
+            let name = words::people(world, us, base.tribe);
+            let text = format!("We hold a camp of the {name}: it is ours in {left:.0} s");
+            (by == us).then_some((text, true))
+        }
+    };
+    let mut all: Vec<_> = world.bases.iter().filter_map(held).collect();
+    all.sort_by_key(|(_, good)| *good);
+    all.into_iter().next()
+}
+
 fn unbuilt(world: &World, base: BaseId, kind: BuildingKind) -> bool {
     let mut stands = world.buildings_of(base);
     stands.any(|b| b.kind == kind && b.built < 1.0)
@@ -189,7 +209,7 @@ impl Hud {
                 let bar = Vec2::new(220.0, 9.0) * s;
                 let share = amount / deposit.full;
                 self.bar(at + Vec2::new(14.0, 64.0) * s, bar, share, mood(share));
-                let text = "People gather what is near their camp by themselves.";
+                let text = "People gather what is near their camp by themselves. It is open work.";
                 self.text(
                     text,
                     at + Vec2::new(14.0, 96.0) * s,
@@ -269,6 +289,12 @@ impl Hud {
             format!("{}, {trade}", words::who(person))
         } else {
             words::who(person)
+        };
+        let trade = if person.origin == person.tribe {
+            trade
+        } else {
+            let own = shown.world.clan(person.origin).name();
+            format!("{trade}, of the {own}")
         };
         self.heading(at, &person.name, &trade, INK);
         let text = words::doing(shown.world, person);
@@ -376,21 +402,50 @@ impl Hud {
                 .selection
                 .vehicles()
                 .any(|id| world.vehicles[id.index()].is_wanted());
+        // Whether those who might run are kept in, if there are any.
+        let mut unwilling = people
+            .iter()
+            .map(|id| &world.people[id.index()])
+            .filter(|p| p.uprooted > 0.0 && p.is_grown())
+            .map(|p| p.kept);
+        let unwilling = unwilling
+            .next()
+            .map(|first| first || unwilling.any(|kept| kept));
         let gap = 5.0 * s;
-        let key = Vec2::new((wide - 28.0 * s - 2.0 * gap) / 3.0, 25.0 * s);
+        let key = Vec2::new((wide - 28.0 * s - 3.0 * gap) / 4.0, 25.0 * s);
         let y = at.y + 90.0 * s;
         let keys = [
             (
-                "Stay there (G)",
+                "Guard here (G)",
                 Button::Hold,
                 true,
-                "They hold the place and shoot what comes near.",
+                "They keep this place, and by turns go home to eat, sleep and heal. Whoever is sent somewhere does so there.",
             ),
+            match unwilling {
+                None => (
+                    "Escort (T)",
+                    Button::Escort,
+                    true,
+                    "Then click whom to stay with.",
+                ),
+                Some(true) => (
+                    "Let them out",
+                    Button::Keep(false),
+                    true,
+                    "They work outside too, gather and drive. Out there they may run away.",
+                ),
+                Some(false) => (
+                    "Keep them in",
+                    Button::Keep(true),
+                    true,
+                    "They work in the camp and its buildings only. Nobody runs from there.",
+                ),
+            },
             (
-                "Escort (T)",
-                Button::Escort,
+                "Fall back (B)",
+                Button::FallBack,
                 true,
-                "Then click whom to stay with.",
+                "They run to the nearest camp of ours and stop for nobody.",
             ),
             (
                 "Back to work (X)",
@@ -518,10 +573,10 @@ impl Hud {
             )
         });
         let mut keys = vec![(
-            "Stay there (G)",
+            "Guard here (G)",
             Button::Hold,
             true,
-            ["It waits where it is.", ""],
+            ["It keeps this place, and drives home to refuel.", ""],
         )];
         let home = world.bases[shown.base.index()].at;
         let site = nearest_site(world, shown.us, home);
@@ -568,7 +623,7 @@ impl Hud {
             "End orders (X)",
             Button::Release,
             vehicle.is_wanted(),
-            ["It parks and waits.", ""],
+            ["It parks and waits. B brings it home.", ""],
         ));
         let gap = 5.0 * s;
         let key = Vec2::new((wide - 28.0 * s - 2.0 * gap) / 3.0, 28.0 * s);
@@ -633,9 +688,14 @@ impl Hud {
                 INK,
             ),
             (clan.lore().fights.to_owned(), GOLD),
+            (
+                "Ours, once three soldiers stood in it for 15 s and nobody there can fight."
+                    .to_owned(),
+                FADED,
+            ),
         ];
         for (i, (line, ink)) in lines.into_iter().enumerate() {
-            let place = at + Vec2::new(14.0, 72.0 + 21.0 * i as f32) * s;
+            let place = at + Vec2::new(14.0, 68.0 + 19.0 * i as f32) * s;
             self.text(&line, place, 14.0, ink, Side::Left);
         }
     }
@@ -680,6 +740,8 @@ impl Hud {
                 words::names(world, staff),
                 spec.places
             );
+            let hint = at + Vec2::new(14.0, 54.0) * s;
+            self.hint(hint, Vec2::new(300.0, 18.0) * s, &[words::HOLDS]);
             self.text(
                 &text,
                 at + Vec2::new(14.0, 62.0) * s,
@@ -702,7 +764,7 @@ impl Hud {
                 let bar = place + Vec2::new(130.0, 6.0) * s;
                 self.bar(bar, Vec2::new(240.0, 9.0) * s, done, GOLD);
             } else {
-                for kind in world.clan(shown.us).vehicles() {
+                for kind in world.vehicles_for(shown.us) {
                     let build = kind.build();
                     let price = world.price(shown.us, kind);
                     let stock = world.bases[building.base.index()].stock;
@@ -720,9 +782,9 @@ impl Hud {
                     let ink = if able { FADED } else { BAD };
                     self.text(&cost, middle + Vec2::Y * 16.0 * s, 12.0, ink, Side::Middle);
                     let mut lines = vec![build.purpose, "A mechanic has to work here."];
-                    if kind.owner().is_some() {
-                        self.outline(place, key, banner(world.clan(shown.us)));
-                        lines.push("Nobody else can make it.");
+                    if let Some(clan) = kind.owner() {
+                        self.outline(place, key, banner(clan));
+                        lines.push("Only who has their people can make it.");
                     }
                     self.hint(place, key, &lines);
                     place.x += key.x + gap;
@@ -937,8 +999,8 @@ impl Hud {
             Side::Left,
         );
         let intro = [
-            "Lead your tribe through a wasteland that cannot feed them all. Destroy the camps and the fighters of the",
-            "other tribes before they destroy yours, or each other. Your people are all you have: keep them alive.",
+            "Lead your tribe through a wasteland that cannot feed them all. Beat the fighters of the other tribes and",
+            "take their camps, or burn them, before they take yours. Your people are all you have: keep them alive.",
         ];
         for (i, line) in intro.iter().enumerate() {
             let place = at + Vec2::new(24.0, 64.0 + 20.0 * i as f32) * s;
@@ -969,6 +1031,7 @@ impl Hud {
                     ("Left click, drag", "select people and vehicles"),
                     ("Right click", "go there, attack, board, haul"),
                     ("Ctrl + right click", "go without stopping to fight"),
+                    ("G  B", "guard a place; fall back to a camp"),
                     ("F", "select all soldiers"),
                     ("Shift + 1 to 9", "make a squad; the number selects it"),
                     ("W A S D, edges", "move the camera"),

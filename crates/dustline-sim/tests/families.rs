@@ -244,35 +244,42 @@ fn nobody_attacks_a_child() {
     }
 }
 
-/// When a tribe is beaten its children and some of the grown go with the victor.
+/// Of a tribe whose camp is torn down the children go with the victor, and the grown only with one who
+/// gave quarter.
 #[test]
-fn the_victor_takes_the_children_in() {
-    let mut world = quiet(2);
-    let children: Vec<PersonId> = world.folk(THEM).take(5).map(|p| p.id).collect();
-    for id in &children {
-        world.people[id.index()].years = 8.0;
+fn the_victor_takes_in_who_was_spared() {
+    for quarter in [true, false] {
+        let mut world = quiet(2);
+        world
+            .apply(US, &Command::Quarter { give: quarter })
+            .unwrap();
+        let children: Vec<PersonId> = world.folk(THEM).take(5).map(|p| p.id).collect();
+        for id in &children {
+            world.people[id.index()].years = 8.0;
+        }
+        world.tribes[1].struck_by = Some(US);
+        // A third tribe would go on; with two the match ends here.
+        let camp = world.bases[1].camp;
+        world.buildings[camp.index()].health = 0.4;
+        let gunner = world.recruit(US, HOME, world.bases[1].at + glam::Vec2::new(16.0, 0.0));
+        world.people[gunner.index()].profession = Profession::Soldier;
+        let attack = Command::Order {
+            units: vec![Unit::Person(gunner)],
+            order: Order::Attack {
+                target: Target::Building(camp),
+            },
+        };
+        world.apply(US, &attack).unwrap();
+        play(&mut world, 30.0, true);
+        assert_eq!(world.tribes[1].defeat, Some(Defeat::Destroyed));
+        let lost = Fate::Dead(dustline_sim::people::Cause::Ruins);
+        for id in &children {
+            let child = &world.people[id.index()];
+            assert!(child.fate == lost || child.tribe == US);
+        }
+        let grown = world.folk(US).filter(|p| p.origin == THEM && p.is_grown());
+        assert_eq!(grown.count() > 20, quarter);
     }
-    world.tribes[1].struck_by = Some(US);
-    // A third tribe would go on; with two the match ends here.
-    let camp = world.bases[1].camp;
-    world.buildings[camp.index()].health = 0.4;
-    let gunner = world.recruit(US, HOME, world.bases[1].at + glam::Vec2::new(16.0, 0.0));
-    world.people[gunner.index()].profession = Profession::Soldier;
-    let attack = Command::Order {
-        units: vec![Unit::Person(gunner)],
-        order: Order::Attack {
-            target: Target::Building(camp),
-        },
-    };
-    world.apply(US, &attack).unwrap();
-    play(&mut world, 30.0, true);
-    assert_eq!(world.tribes[1].defeat, Some(Defeat::Destroyed));
-    for id in &children {
-        let child = &world.people[id.index()];
-        assert!(child.fate == Fate::Dead(dustline_sim::people::Cause::Ruins) || child.tribe == US);
-    }
-    let joined = world.tribes[0].taken_in as usize;
-    assert!(joined > children.len() && joined < 29, "{joined}");
 }
 
 /// A wound, a march, a raid on the homes: what war does to a tribe's future.

@@ -190,7 +190,8 @@ fn ordered(world: &World, order: Order) -> String {
                 format!("Attacking a {}", kind.spec().name.to_lowercase())
             }
         },
-        Order::Hold => "Holding".into(),
+        Order::Guard { at } => format!("On guard {}", beside(world, at)),
+        Order::Home => "Falling back".into(),
         Order::Escort { unit } => format!("Escorting {}", unit_name(world, unit)),
         Order::Man { .. } => "Manning a vehicle".into(),
     }
@@ -246,6 +247,28 @@ pub fn family(world: &World, person: &Person) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(", "))
 }
 
+/// What is said of work from which nobody runs, and of the other.
+pub const HOLDS: &str = "Closed work: whoever was taken from their people cannot run from here.";
+pub const OPEN: &str = "Open work: whoever was taken from their people may run away.";
+
+/// Whether the unwilling can run from the work of a `trade`.
+pub const fn holds(trade: Profession) -> &'static str {
+    if trade.is_closed() { HOLDS } else { OPEN }
+}
+
+/// How likely somebody who was taken from their people runs away, and when that is over.
+pub fn flight(person: &Person) -> Option<String> {
+    let risk = (person.uprooted * 100.0).ceil();
+    (risk > 0.0 && person.is_grown()).then(|| {
+        let over = while_ago(person.settles_in());
+        if person.kept {
+            format!("kept in: {risk:.0}% a day would run, none in {over}")
+        } else {
+            format!("may run, {risk:.0}% a day outside, none in {over}")
+        }
+    })
+}
+
 /// Everything that troubles somebody, the worst first.
 pub fn troubles(world: &World, person: &Person) -> Vec<String> {
     let grief = world.tribes[person.tribe.index()].grief;
@@ -254,6 +277,9 @@ pub fn troubles(world: &World, person: &Person) -> Vec<String> {
         .iter()
         .map(|(what, _)| what.to_string())
         .collect();
+    if let Some(risk) = flight(person) {
+        all.insert(0, risk);
+    }
     if let Some(lack) = person.lack {
         all.push(lack.to_string());
     }

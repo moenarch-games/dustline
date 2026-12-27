@@ -120,6 +120,8 @@ pub struct Count {
 pub enum Defeat {
     /// No camp and nobody left who fights.
     Destroyed,
+    /// The same, but the last camp still stands and is another tribe's now.
+    Conquered,
     /// Nobody left at all, or children alone.
     Deserted,
     /// No other generation could follow: the last of them gave up.
@@ -145,6 +147,8 @@ pub struct Tribe {
     pub newcomer: f32,
     /// Whether the leader wants children to come.
     pub welcomes_children: bool,
+    /// Whether its people spare who does not fight; see [`crate::conquest`].
+    pub quarter: bool,
     /// Seconds until people dare to have children again.
     pub fear: f32,
     /// Seconds without a future; see [`crate::family::Census::has_future`].
@@ -152,6 +156,8 @@ pub struct Tribe {
     pub born: u32,
     /// People of beaten tribes who were taken in.
     pub taken_in: u32,
+    /// Whom it had taken in and who ran away.
+    pub ran: u32,
     /// The water still in the ground, for a deep well.
     pub groundwater: f32,
 }
@@ -184,7 +190,18 @@ pub enum Event {
         person: PersonId,
         by: TribeId,
     },
+    /// Somebody taken in ran away from `from`.
+    Ran {
+        person: PersonId,
+        from: TribeId,
+    },
     Trained(PersonId),
+    /// A camp gave itself up and is `base` now, with so many people who came with it.
+    Yielded {
+        base: BaseId,
+        of: TribeId,
+        people: u32,
+    },
     Placed(BuildingId),
     Finished(BuildingId),
     Made(VehicleId),
@@ -309,10 +326,12 @@ impl World {
             struck_by: None,
             newcomer: ways.wanderers,
             welcomes_children: true,
+            quarter: true,
             fear: 0.0,
             fading: 0.0,
             born: 0,
             taken_in: 0,
+            ran: 0,
             groundwater: GROUNDWATER,
         });
         let base = self.add_base(id, at, ways.supplies);
@@ -414,6 +433,7 @@ impl World {
             camp,
             stock,
             focus: None,
+            held: None,
             lost: false,
         });
         id
@@ -465,6 +485,9 @@ impl World {
             sex,
             attributes: Attributes::draw(sex, &mut self.chance),
             years: GROWN,
+            origin: tribe,
+            uprooted: 0.0,
+            kept: false,
             parents: None,
             partner: None,
             carrying: None,
@@ -601,7 +624,10 @@ impl World {
     ///
     /// Why not.
     pub fn may_build(&self, tribe: TribeId, kind: BuildingKind) -> Result<(), Refusal> {
-        if kind.owner().is_some_and(|clan| clan != self.clan(tribe)) {
+        if kind
+            .owner()
+            .is_some_and(|clan| !self.has_craft(tribe, clan))
+        {
             return Err(Refusal::NotOurs);
         }
         let stands = |b: &Building| b.tribe == tribe && b.kind == kind && !b.gone;
@@ -977,7 +1003,10 @@ impl World {
                 Ok(())
             }
             Command::Make { workshop, kind } => {
-                if kind.owner().is_some_and(|clan| clan != self.clan(tribe)) {
+                if kind
+                    .owner()
+                    .is_some_and(|clan| !self.has_craft(tribe, clan))
+                {
                     return Err(Refusal::NotOurs);
                 }
                 let found = self
@@ -1039,8 +1068,9 @@ impl World {
                 let aboard = Order::Man { vehicle: *vehicle };
                 for i in 0..self.people.len() {
                     if self.people[i].order == Some(aboard) {
-                        self.people[i].order = Some(Order::Hold);
                         self.get_out(i);
+                        let at = self.people[i].spot();
+                        self.people[i].order = Some(Order::Guard { at });
                     }
                 }
                 Ok(())
@@ -1111,6 +1141,23 @@ impl World {
             }
             Command::Children { welcome } => {
                 self.tribes[tribe.index()].welcomes_children = *welcome;
+                Ok(())
+            }
+            Command::Quarter { give } => {
+                self.tribes[tribe.index()].quarter = *give;
+                Ok(())
+            }
+            Command::Keep { people, kept } => {
+                let units: Vec<Unit> = people.iter().map(|id| Unit::Person(*id)).collect();
+                for unit in self.own_units(tribe, &units)? {
+                    let Unit::Person(id) = unit else { continue };
+                    let person = &mut self.people[id.index()];
+                    person.kept = *kept && person.uprooted > 0.0;
+                    if person.kept && person.order.is_none() {
+                        person.task = Task::Idle;
+                        person.way.clear();
+                    }
+                }
                 Ok(())
             }
             Command::Squad { people, squad } => {
@@ -1220,9 +1267,12 @@ impl World {
     fn order(&mut self, tribe: TribeId, units: &[Unit], order: Order) -> Result<(), Refusal> {
         let own = self.own_units(tribe, units)?;
         match order {
-            Order::Go { to, .. } if !(to.is_finite() && self.land.contains(to, 0.0)) => {
+            Order::Go { to: at, .. } | Order::Guard { at }
+                if !(at.is_finite() && self.land.contains(at, 0.0)) =>
+            {
                 return Err(Refusal::Nonsense);
             }
+            Order::Home if self.bases_of(tribe).next().is_none() => return Err(Refusal::NoCamp),
             Order::Attack { target } if self.target_tribe(target) == Some(tribe) => {
                 return Err(Refusal::Nonsense);
             }
@@ -1248,11 +1298,11 @@ impl World {
             }
             let mut given = order;
             match (&mut given, unit) {
-                (Order::Go { to, .. }, Unit::Person(_)) => {
+                (Order::Go { to, .. } | Order::Guard { at: to }, Unit::Person(_)) => {
                     *to = self.formation(*to, placed, 1.9, Mover::Foot);
                     placed += 1;
                 }
-                (Order::Go { to, .. }, Unit::Vehicle(_)) => {
+                (Order::Go { to, .. } | Order::Guard { at: to }, Unit::Vehicle(_)) => {
                     *to = self.formation(*to, wide, 6.5, Mover::Wheels);
                     wide += 1;
                 }
@@ -1433,6 +1483,7 @@ impl World {
             person.fatigue = (person.fatigue + FATIGUE * TICK * effort).min(1.3);
         }
         person.regret = (person.regret - 0.18 * TICK / (4.0 * DAY)).max(0.0);
+        person.settle();
         let mut change = 0.0;
         if person.hunger >= 1.0 {
             change -= 34.0;
@@ -1610,8 +1661,12 @@ impl World {
         }
     }
 
-    /// Wanderers, grief and defeat.
+    /// Wanderers, grief, camps that yield and defeat.
     fn settle_tribes(&mut self) {
+        if self.tick.is_multiple_of(u64::from(TICKS_PER_SECOND)) {
+            self.besiege();
+            self.keep_custody();
+        }
         for t in 0..self.tribes.len() {
             let lamp = |b: &Building| {
                 b.kind == BuildingKind::LanternHouse && b.is_ready() && b.tribe.index() == t
@@ -1649,7 +1704,9 @@ impl World {
                 .filter(|p| p.is_soldier() && p.down.is_none())
                 .count();
             let faded = self.fade(id);
-            let defeat = if people == 0 {
+            let defeat = if camps == 0 && fighters == 0 && self.is_conquered(id) {
+                Some(Defeat::Conquered)
+            } else if people == 0 {
                 Some(Defeat::Deserted)
             } else if camps == 0 && fighters == 0 {
                 Some(Defeat::Destroyed)
@@ -1706,7 +1763,8 @@ impl World {
             h.word(p.partner.map_or(0, |id| u64::from(id.0) + 1));
             h.real(p.years);
             h.real(p.carrying.map_or(-1.0, |c| c.done));
-            h.real(p.recovery + p.loss);
+            h.real(p.recovery + p.loss + p.uprooted);
+            h.word(u64::from(p.kept));
             Attribute::ALL.iter().for_each(|a| h.real(p.attributes[*a]));
             for value in [
                 p.skill, p.hunger, p.thirst, p.fatigue, p.health, p.morale, p.at.x, p.at.y, p.at.z,
@@ -1717,7 +1775,7 @@ impl World {
             h.real(p.rations);
         }
         for tribe in &self.tribes {
-            h.word(tribe.clan as u64);
+            h.word(tribe.clan as u64 | u64::from(tribe.quarter) << 8);
             for value in [
                 tribe.grief,
                 tribe.fear,
@@ -1739,6 +1797,7 @@ impl World {
             h.real(b.built);
         }
         for base in &self.bases {
+            h.real(base.held.map_or(-1.0, |(_, seconds)| seconds));
             for good in Resource::ALL {
                 h.real(base.stock[good]);
             }

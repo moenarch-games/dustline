@@ -310,5 +310,8 @@ pub struct Base {
     pub stock: Stock,
     /// What gatherers bring first, where the player asked for something.
     pub focus: Option<Resource>,
+    /// The enemies who stand in it unopposed, and for how many seconds; see [`crate::conquest`].
+    pub held: Option<(TribeId, f32)>,
+    /// It fell or was taken. What is taken goes on as another base.
     pub lost: bool,
 }

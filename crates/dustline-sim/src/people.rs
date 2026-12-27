@@ -10,6 +10,7 @@ use crate::family::Carrying;
 use crate::goods::Resource;
 use crate::hash::Chance;
 use crate::ids::{BaseId, BuildingId, DepositId, PersonId, TribeId, VehicleId};
+use crate::world::TICK;
 
 /// What somebody of usual strength carries on foot.
 pub const LOAD: f32 = 7.0;
@@ -166,6 +167,8 @@ pub enum Lack {
     Homeless,
     /// Heavy work is too much so shortly before or after a birth.
     Spared,
+    /// Their work is out on the land, and they might run.
+    Kept,
 }
 
 impl fmt::Display for Lack {
@@ -182,6 +185,7 @@ impl fmt::Display for Lack {
             Self::NoWay => "cannot get there",
             Self::Homeless => "the base is lost",
             Self::Spared => "no heavy work around a birth",
+            Self::Kept => "kept in, or they might run",
         })
     }
 }
@@ -307,6 +311,13 @@ pub struct Person {
     pub sex: Sex,
     /// The age of a child; it stays at [`crate::family::GROWN`] for the grown.
     pub years: f32,
+    /// The tribe they were born into, or came to on their own.
+    pub origin: TribeId,
+    /// Until they settled among those who took them: how likely they run within a day of open
+    /// work, see [`crate::custody`].
+    pub uprooted: f32,
+    /// Kept to work in the camp, from where nobody runs.
+    pub kept: bool,
     /// The mother and the father, of those born in the tribe.
     pub parents: Option<[PersonId; 2]>,
     pub partner: Option<PersonId>,
@@ -489,6 +500,20 @@ impl Person {
         all
     }
 
+    /// One tick of getting used to who took them in.
+    pub fn settle(&mut self) {
+        if self.uprooted > 0.0 {
+            self.uprooted = (self.uprooted - SETTLING * TICK / DAY).max(0.0);
+            self.kept &= self.uprooted > 0.0;
+        }
+    }
+
+    /// Seconds until they no longer think of running away.
+    #[must_use]
+    pub fn settles_in(&self) -> f32 {
+        self.uprooted / SETTLING * DAY
+    }
+
     /// The morale their life leads to.
     #[must_use]
     pub fn outlook(&self, grief: f32) -> f32 {
@@ -497,6 +522,8 @@ impl Person {
     }
 }
 
+/// How much less likely to run somebody who lacks nothing gets in a day.
+pub const SETTLING: f32 = 0.1;
 /// The morale of somebody who lacks nothing.
 pub const CONTENT: f32 = 0.85;
 /// Below this health somebody is wounded: slow, and in need of a bed or a medic.

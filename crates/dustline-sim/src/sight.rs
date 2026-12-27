@@ -12,7 +12,7 @@ use glam::Vec2;
 use serde::{Deserialize, Serialize};
 
 use crate::body::Attribute;
-use crate::building::BuildingKind;
+use crate::building::{Building, BuildingKind};
 use crate::clan::Clan;
 use crate::ids::{BaseId, BuildingId, DepositId, PersonId, Target, TribeId, Unit};
 use crate::land::Land;
@@ -104,6 +104,21 @@ pub struct Memory {
     pub built: f32,
     /// The second it was last seen.
     pub when: f32,
+}
+
+impl Memory {
+    fn of(building: &Building, when: f32) -> Self {
+        Self {
+            id: building.id,
+            kind: building.kind,
+            tribe: building.tribe,
+            base: building.base,
+            at: building.at,
+            yaw: building.yaw,
+            built: building.built,
+            when,
+        }
+    }
 }
 
 /// Somebody of another tribe as they were last seen.
@@ -216,6 +231,36 @@ impl Knowledge {
     #[must_use]
     pub fn report(&self, base: BaseId) -> Option<&Report> {
         self.reports.iter().find(|r| r.base == base)
+    }
+
+    /// The word goes round that `moved` changed hands, `of` one tribe and to another. `tribe`, whose
+    /// knowledge this is, keeps no memory of what is its own; the old owner remembers where it lived.
+    pub(crate) fn hand_over(
+        &mut self,
+        moved: &[BuildingId],
+        all: &[Building],
+        tribe: TribeId,
+        (of, to): (TribeId, TribeId),
+        now: f32,
+    ) {
+        if tribe == to {
+            self.buildings.retain(|m| !moved.contains(&m.id));
+            self.units.retain(|s| s.tribe != of);
+            return;
+        }
+        if tribe == of {
+            for building in moved.iter().map(|id| &all[id.index()]) {
+                self.buildings.push(Memory::of(building, now));
+            }
+            self.buildings.sort_by_key(|memory| memory.id);
+            return;
+        }
+        for memory in &mut self.buildings {
+            if moved.contains(&memory.id) {
+                memory.tribe = to;
+                memory.base = all[memory.id.index()].base;
+            }
+        }
     }
 
     /// Folds it into the state's hash.
@@ -475,7 +520,7 @@ impl World {
     }
 
     /// A building is seen when one of its sides is.
-    fn sees_building(&self, tribe: TribeId, building: &crate::building::Building) -> bool {
+    fn sees_building(&self, tribe: TribeId, building: &Building) -> bool {
         (0..4).any(|i| {
             let half = building.kind.spec().half;
             let side = crate::land::heading(building.yaw + i as f32 * std::f32::consts::FRAC_PI_2);
@@ -660,16 +705,7 @@ impl World {
             .filter(|b| !b.gone && b.tribe != tribe)
         {
             if self.sees_building(tribe, building) {
-                buildings.push(Memory {
-                    id: building.id,
-                    kind: building.kind,
-                    tribe: building.tribe,
-                    base: building.base,
-                    at: building.at,
-                    yaw: building.yaw,
-                    built: building.built,
-                    when: now,
-                });
+                buildings.push(Memory::of(building, now));
             }
         }
         buildings.sort_by_key(|memory| memory.id);
@@ -934,6 +970,12 @@ impl<'a> View<'a> {
     #[must_use]
     pub fn clan(&self, of: TribeId) -> Option<Clan> {
         self.world.clan_known(self.tribe, of)
+    }
+
+    /// Whether `of` spares who does not fight, once somebody met them.
+    #[must_use]
+    pub fn quarter(&self, of: TribeId) -> Option<bool> {
+        self.clan(of).map(|_| self.world.tribes[of.index()].quarter)
     }
 
     /// The known camp of an enemy nearest to `at`.

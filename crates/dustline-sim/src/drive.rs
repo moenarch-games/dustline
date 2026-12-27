@@ -144,7 +144,32 @@ impl World {
                     return self.circle(i, aim?);
                 }
                 let reach = if vehicle.speed == 0.0 { 6.0 } else { 2.5 };
-                (at.distance(to) > reach).then_some(to)
+                if at.distance(to) <= reach {
+                    self.vehicles[i].order = Some(Order::Guard { at: to });
+                    return None;
+                }
+                Some(to)
+            }
+            Order::Guard { at: place } => {
+                if let Some(home) = self.supplies(i, place) {
+                    return (at.distance(home) > 20.0).then_some(home);
+                }
+                let aim = vehicle.aim.and_then(|aim| self.target_spot(aim));
+                if let Some(aim) = aim.filter(|aim| armed && aim.distance(place) < 45.0) {
+                    return self.circle(i, aim);
+                }
+                let reach = if vehicle.speed == 0.0 { 8.0 } else { 3.0 };
+                (at.distance(place) > reach).then_some(place)
+            }
+            Order::Home => {
+                let camp = self.nearest_own_camp(vehicle.tribe, at);
+                match camp.filter(|camp| camp.distance(at) > 22.0) {
+                    Some(camp) => Some(camp),
+                    None => {
+                        self.release(Unit::Vehicle(self.vehicles[i].id));
+                        None
+                    }
+                }
             }
             Order::Attack { target } => {
                 let Some(to) = self.sighted(vehicle.tribe, target) else {
@@ -159,16 +184,46 @@ impl World {
                     (at.distance(to) > 6.0).then_some(to)
                 }
             }
-            Order::Hold | Order::Man { .. } => None,
+            Order::Man { .. } => None,
             Order::Escort { unit } => {
                 let Some(to) = self.unit_spot(unit) else {
-                    self.vehicles[i].order = Some(Order::Hold);
+                    self.vehicles[i].order = Some(Order::Guard { at });
                     return None;
                 };
                 let reach = if vehicle.speed == 0.0 { 14.0 } else { 9.0 };
                 (at.distance(to) > reach).then_some(to)
             }
         }
+    }
+
+    /// The camp at which a vehicle that guards `place` far away fills up and lets its crew eat, while
+    /// either is needed.
+    fn supplies(&self, i: usize, place: Vec2) -> Option<Vec2> {
+        let vehicle = &self.vehicles[i];
+        let at = vehicle.spot();
+        let base = self
+            .bases_of(vehicle.tribe)
+            .min_by(|a, b| a.at.distance(place).total_cmp(&b.at.distance(place)))?;
+        if base.at.distance(place) < 60.0 {
+            return None;
+        }
+        let there = at.distance(base.at) < 40.0;
+        let aboard = Order::Man {
+            vehicle: vehicle.id,
+        };
+        let crew = self
+            .folk(vehicle.tribe)
+            .filter(|p| p.is_up() && (p.order == Some(aboard) || vehicle.driver == Some(p.id)));
+        let (tank, need) = if there { (0.85, 0.3) } else { (0.3, 0.95) };
+        let has = |good| base.stock[good] > 2.0;
+        let dry = vehicle.fuel < tank * TANK && has(Resource::Fuel);
+        let mut hungry = crew.filter(|p| {
+            // Whoever has got off is waited for.
+            there && p.is_outside() && p.spot().distance(base.at) < 70.0
+                || p.hunger > need && has(Resource::Food)
+                || p.thirst > need && has(Resource::Water)
+        });
+        (dry || hungry.next().is_some()).then_some(base.at)
     }
 
     /// Where to drive to keep `aim` in the gun's reach without stopping in front of it.

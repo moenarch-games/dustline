@@ -6,7 +6,8 @@ use crate::words;
 use dustline_sim::people::Fate;
 use dustline_sim::world::Defeat;
 use dustline_sim::{
-    BaseId, Event, FogOfWar, Known, Resource, Sex, TICKS_PER_SECOND, Target, TribeId, World,
+    BaseId, Event, FogOfWar, Known, Order, Person, Profession, Resource, Sex, TICKS_PER_SECOND,
+    Target, TribeId, VehicleKind, World,
 };
 use render_engine::glam::Vec2;
 
@@ -82,6 +83,7 @@ pub fn is_noticed(world: &World, event: &Event) -> bool {
         | Event::Grown(id)
         | Event::Trained(id) => person(id),
         Event::TakenIn { person: id, by } => by == US || person(id),
+        Event::Ran { person: id, from } => from == US || person(id),
         Event::Placed(id) | Event::Finished(id) => building(id),
         Event::Made(id) | Event::Delivered(id) | Event::RouteEnded(id) => vehicle(id),
         Event::Destroyed(Target::Person(id)) => person(id),
@@ -92,7 +94,8 @@ pub fn is_noticed(world: &World, event: &Event) -> bool {
             let base = &world.bases[id.index()];
             base.tribe == US || known(base.at)
         }
-        Event::DryAir | Event::Defeated { .. } => true,
+        // The word of these goes round.
+        Event::DryAir | Event::Defeated { .. } | Event::Yielded { .. } => true,
     }
 }
 
@@ -276,6 +279,43 @@ impl Reports {
                     self.say(text, false, Some(from));
                 }
             }
+            Event::Ran { person: id, from } => {
+                let person = &world.people[id.index()];
+                let to = person.tribe;
+                let text = if from == US {
+                    let whither = if to == US {
+                        "into the wasteland".to_owned()
+                    } else {
+                        format!("back to the {}", words::people(world, US, to))
+                    };
+                    format!("{} ran away from us, {whither}", person.name)
+                } else if to == US {
+                    let from = words::people(world, US, from);
+                    format!("{} got away from the {from} and is back", person.name)
+                } else {
+                    return;
+                };
+                self.say(text, from == US, Some(person.spot()));
+            }
+            Event::Yielded { base, of, people } => {
+                let base = &world.bases[base.index()];
+                let name = |tribe| words::people(world, US, tribe);
+                let text = if base.tribe == US {
+                    self.news.retain(|news| !news.text.ends_with("taken in"));
+                    format!(
+                        "A camp of the {} is ours now, and {people} people with it",
+                        name(of)
+                    )
+                } else if of == US {
+                    format!(
+                        "The {} took our camp and {people} of us: win it back",
+                        name(base.tribe)
+                    )
+                } else {
+                    format!("The {} took a camp of the {}", name(base.tribe), name(of))
+                };
+                self.say(text, of == US, Some(base.at));
+            }
             Event::Joined(id) => {
                 if let Some(person) = person(id) {
                     let text = format!("{}, a wanderer, joins the tribe", person.name);
@@ -358,6 +398,7 @@ impl Reports {
             } => self.shot(world, by, against, Vec2::new(to.x, to.z)),
             Event::Defeated { tribe, by } => {
                 let how = match world.tribes[tribe.index()].defeat {
+                    Some(Defeat::Conquered) => "are conquered",
                     Some(Defeat::Deserted) => "have nobody left",
                     Some(Defeat::Childless) => "have no future and give up",
                     _ => "are beaten",
@@ -431,21 +472,50 @@ impl Reports {
         };
         let camp = world
             .bases_of(US)
-            .find_map(|base| Some((armed(base.at, CLOSE)?, "Base", base.at)));
+            .find_map(|base| Some((armed(base.at, CLOSE)?, "come to", "our camp", base.at)));
         let vehicle = || {
             let mut driven = world.vehicles_of(US).filter(|v| v.driver.is_some());
-            driven.find_map(|v| Some((armed(v.spot(), 40.0)?, v.kind.build().name, v.spot())))
+            driven.find_map(|v| {
+                let what = match v.kind {
+                    VehicleKind::Truck => "our truck",
+                    VehicleKind::Wain => "our wain",
+                    _ => "our gun",
+                };
+                Some((armed(v.spot(), 40.0)?, "are at", what, v.spot()))
+            })
         };
-        let Some((tribe, what, at)) = camp.or_else(vehicle) else {
+        // Whoever is out alone, and who guards a place.
+        let people = || {
+            let far = |p: &&Person| p.is_up() && p.is_outside() && !world.is_at_home(US, p.spot());
+            let mut out = world.folk(US).filter(far);
+            out.find_map(|p| {
+                let what = match (p.order, p.profession) {
+                    (Some(Order::Guard { .. }), _) => "our guards",
+                    (Some(_), _) | (_, Profession::Scout | Profession::Soldier) => return None,
+                    _ => "our people",
+                };
+                Some((armed(p.spot(), 34.0)?, "are at", what, p.spot()))
+            })
+        };
+        let Some((tribe, come, what, at)) = camp.or_else(vehicle).or_else(people) else {
             return false;
         };
         self.alarmed = Some(now);
-        let text = format!(
-            "Raiders of the {} near the {}",
-            words::people(world, US, tribe),
-            what.to_lowercase()
+        let place = match what {
+            "our camp" => String::new(),
+            _ => format!(" {}", words::whereabouts(world, US, at)),
+        };
+        let mercy = if world.view(US).quarter(tribe) == Some(false) {
+            ", and spare nobody"
+        } else {
+            ""
+        };
+        let name = words::people(world, US, tribe);
+        self.say(
+            format!("The {name} {come} {what}{place}{mercy}"),
+            true,
+            Some(at),
         );
-        self.say(text, true, Some(at));
         true
     }
 }

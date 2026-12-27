@@ -214,7 +214,7 @@ const THORNWELL: Ways = Ways {
     bear_arms: &[Sex::Man],
     wait: 0.7,
     aim_at_home: 1.3,
-    aim_abroad: 0.95,
+    aim_abroad: 0.85,
     stands_firm: 1.4,
     ..USUAL
 };
@@ -281,21 +281,6 @@ impl Clan {
         VehicleKind::ALL
             .into_iter()
             .find(|kind| kind.owner() == Some(self))
-    }
-
-    /// What they build beside a camp.
-    pub fn buildings(self) -> impl Iterator<Item = BuildingKind> {
-        let shared = BuildingKind::ALL
-            .into_iter()
-            .filter(|kind| *kind != BuildingKind::Camp && kind.owner().is_none());
-        shared.chain(self.own_building())
-    }
-
-    /// What their workshops make.
-    pub fn vehicles(self) -> impl Iterator<Item = VehicleKind> {
-        VehicleKind::ALL
-            .into_iter()
-            .filter(move |kind| kind.owner().is_none_or(|clan| clan == self))
     }
 
     #[must_use]
@@ -388,8 +373,6 @@ mod tests {
             assert!(clan.lore().only.starts_with(own), "{clan:?}: {own}");
             for other in Clan::ALL.into_iter().filter(|other| *other != clan) {
                 assert_ne!(clan.ways(), other.ways());
-                assert!(other.buildings().all(|kind| kind.owner() != Some(clan)));
-                assert!(other.vehicles().all(|kind| kind.owner() != Some(clan)));
             }
         }
     }

@@ -141,13 +141,16 @@ impl World {
             .is_blocked(self.land.above(at, EYES), to, spare)
     }
 
-    /// The living enemies `tribe` sees and where they are, the unarmed weighed as farther away.
+    /// The living enemies `tribe` sees and where they are, the unarmed weighed as farther away, and
+    /// left out where it gives quarter.
     fn foes(&self, tribe: TribeId) -> impl Iterator<Item = (Target, Vec2, f32)> {
+        let quarter = self.tribes[tribe.index()].quarter;
         let people = self
             .people
             .iter()
             .filter(move |p| p.is_up() && p.is_outside() && p.is_grown())
             .filter(move |p| self.is_hostile(tribe, p.tribe))
+            .filter(move |p| !quarter || self.fights(p))
             .filter(move |p| self.sees(tribe, Target::Person(p.id)))
             .map(|p| {
                 let weight = if p.is_soldier() { 1.0 } else { 1.5 };
@@ -157,6 +160,8 @@ impl World {
             .vehicles
             .iter()
             .filter(move |v| !v.gone && self.is_hostile(tribe, v.tribe))
+            // What stands about is worth more whole.
+            .filter(move |v| !quarter || v.driver.is_some() || !v.riders.is_empty())
             .filter(move |v| self.sees(tribe, Target::Vehicle(v.id)))
             .map(|v| {
                 let weight = if v.driver.is_none() { 2.5 } else { 1.0 };
@@ -187,6 +192,7 @@ impl World {
         reach: f32,
         buildings: bool,
     ) -> Option<Target> {
+        let quarter = self.tribes[tribe.index()].quarter;
         let mut near: Vec<(f32, Target)> = self
             .foes(tribe)
             .filter_map(|(target, spot, weight)| {
@@ -207,6 +213,8 @@ impl World {
                         self.buildings
                             .iter()
                             .filter(|b| !b.gone && self.is_hostile(tribe, b.tribe))
+                            // Whoever gives quarter wants the camp whole.
+                            .filter(|_| !quarter)
                             .map(|b| (b.footprint().gap(at), b))
                             .filter(|(gap, b)| {
                                 *gap < reach && self.sees(tribe, Target::Building(b.id))
@@ -278,6 +286,20 @@ impl World {
         } else {
             ways.aim_abroad
         }
+    }
+
+    /// Whom somebody without a rifle shoots at within `range`: nobody who would spare them.
+    fn pick_merciless(&self, tribe: TribeId, at: Vec2, range: f32) -> Option<Target> {
+        let mercy = |target| {
+            self.target_tribe(target)
+                .is_none_or(|foe| self.tribes[foe.index()].quarter)
+        };
+        self.foes(tribe)
+            .filter(|(target, spot, _)| {
+                spot.distance(at) < range && !mercy(*target) && self.is_clear(at, *target)
+            })
+            .min_by(|a, b| (a.1.distance(at) * a.2).total_cmp(&(b.1.distance(at) * b.2)))
+            .map(|(target, ..)| target)
     }
 
     /// Moves person `i` to where they can shoot what they aim at, and stands there.
@@ -415,6 +437,9 @@ impl World {
                 let reach = if engage { 42.0 } else { range };
                 self.pick(tribe, at, range, reach, engage)
             }
+            (Some(Order::Guard { .. }), Task::March) if person.is_soldier() => {
+                self.pick(tribe, at, range, 42.0, false)
+            }
             (Some(Order::Escort { .. }), _) if person.is_soldier() => {
                 self.pick(tribe, at, range, 38.0, false)
             }
@@ -422,7 +447,8 @@ impl World {
             (_, Task::Fight) if person.is_soldier() => self
                 .pick(tribe, at, range, range, false)
                 .or(person.aim.filter(|aim| self.sighted(tribe, *aim).is_some())),
-            _ => self.pick(tribe, at, range, range, false),
+            _ if self.fights(person) => self.pick(tribe, at, range, range, false),
+            _ => self.pick_merciless(tribe, at, range),
         };
         self.people[i].aim = aim;
     }
@@ -569,7 +595,7 @@ impl World {
             self.get_out(person.index());
             let person = &mut self.people[person.index()];
             if matches!(person.order, Some(Order::Man { .. })) {
-                person.order = Some(Order::Hold);
+                person.order = Some(Order::Guard { at });
             }
             let id = person.id;
             self.hurt(Unit::Person(id), 30.0, by);

@@ -43,6 +43,34 @@ What works today is described in the [README](../../README.md).
 - **D1.m4** (owner, 2026-12-25): The tribes are to differ in more than name and colour: "start the
   differing tribes milestone for Dustline". How they differ was not said; every choice below that
   carries it is a question. It supersedes the interim answer of Q1.i12.
+- **D1.m5** (owner, 2026-12-26): A tribe can be conquered: "In Dustline the idea must be that you can not
+  only destroy, but also conquer other tribes." How was not said, see Q1.m5. It supersedes what Q6.m3 said,
+  that nobody can be taken over, and adds to the defeats of Q5.m3.
+- **D2.m5** (owner, 2026-12-26): People take after their ancestors: "It should have a rudimentary genetic
+  system, so that some stats of workers are influenced by their ancestors. a worker's stats makes him or
+  her walk faster, gather faster, have more health and so on." Which attributes, and how they are handed
+  down, was not said.
+- **D3.m5** (owner, 2026-12-26): Women and men are made differently, evenly: "There are some inherent
+  predispositions for men and women, as a matter of balance. Women are of course very valuable because
+  they are the bottleneck of baby production, in the game."
+
+The next six answer questions about D1.m5 to D3.m5 (owner, 2026-12-26).
+
+- **D4.m5** Customs are deferred: "I would defer customs for now." Nothing new is built about them, those there
+  are (Q3.m4) stay as they are, and the conquered live by the victor's rules. It answers Q2.m5.
+- **D5.m5** The conquered may run away, and their work decides whether they can: "The conquered have to get jobs that deal
+  with potential unwillingness.", and on the same day: "the conquered person has a risk to run away. That's why they
+  need to be put into places of work where they can't run away, like a mine or a nursery or something". It answers
+  Q8.m5.
+- **D6.m5** What only one people builds comes with it: "The unique building comes with them". It answers Q4.m5.
+- **D7.m5** A player who is conquered has lost: "when you get conquered you lose." It answers Q5.m5.
+- **D8.m5** There are about ten professions, of several kinds: "Let's say we have 10 different professions, some
+  for gathering resources, some for being soldier, some for being medics/nurses and so on." Which ten was not said.
+- **D9.m5** There are about six values: "Let's get about 6 important values which are influences by gender and
+  inheritance". Which six was not said. With D8.m5 it goes beyond the interim answer of Q1.m3; both are still to
+  be built.
+- **D10.m5** The risk that a conquered person runs away gets smaller as time passes since they were taken: "the risk fades with
+  time." (2026-12-26). It answers whether it fades in Q3.m5; how fast was not said.
 
 ### Applied from elsewhere
 
@@ -84,9 +112,8 @@ this milestone and open to correction.
 - **Q8** How do the other tribes behave, and what makes one difficult? *Interim:* every enemy tribe
   has its own difficulty, and none gets anything for free: the levels are doctrines (`rival.rs`) that
   differ in how quickly they decide, how many they arm, whether they look at the odds, whether they
-  guard their haulers and how early they strike. In scripted matches of all five peoples (small land, 60 each) a careful
-  leader beats *easy* in 67 %, *normal* in 63 % and *hard* in 45 %; one who is still learning in 82, 68 and
-  40 %. *Hard* waits until it is twice as strong as a camp, since people at home beat as many who come. They go for whoever holds what they
+  guard their haulers and how early they strike. In scripted matches of all five peoples (small land, 40 each) a careful
+  leader beats *easy* in 72 %, *normal* in 48 % and *hard* in 38 %. *Hard* waits until it is twice as strong as a camp, since people at home beat as many who come. They go for whoever holds what they
   need, the player or not. *Recommendation:* keep three levels and tune them once the owner has
   played against each, not before.
 - **Q9** Does the player see the whole map? *Interim:* no. A tribe sees what its people, vehicles and
@@ -157,17 +184,17 @@ this milestone and open to correction.
 - **Q4.m3** Do people from outside still join? *Interim:* rarely: one wanderer every 240 s, and only to
   a tribe that has children or expects some, free beds, supplies and high morale. *Recommendation:* keep
   it as a small reward; it cannot replace births.
-- **Q5.m3** What is a defeat? *Interim:* one of three. *Destroyed:* no camp and nobody who fights.
+- **Q5.m3** What is a defeat? *Interim:* one of four. *Conquered:* the last camp is another tribe's and
+  nobody is left who fights, see Q1.m5. *Destroyed:* no camp and nobody who fights.
   *Deserted:* no grown people left. *Childless:* no woman and man, girl or boy, are left between them
   and nobody expects a child; the tribe then lasts another 340 s, which the player sees counted down,
-  and people taken in meanwhile can still save it. *Recommendation:* keep all three; the third makes
+  and people taken in meanwhile can still save it. *Recommendation:* keep all four; the last makes
   losing the last women or men a defeat one can see coming.
 - **Q6.m3** What becomes of the people of a beaten tribe, and of children in a war? *Interim:* nobody can
   aim at, order an attack on or run over a child, and no child is shown being hurt. Children go
   indoors when enemies come near. When a shelter or camp falls, each child in it is lost off screen
-  with a chance of one in four, and the news says so. Of a beaten tribe the victor takes in every child
-  and about half of the grown people who are no soldiers; the others walk away. *Recommendation:* keep
-  it; taking them in is the sober answer and a reward for winning that is people, not goods.
+  with a chance of one in four, and the news says so. What becomes of the grown is Q1.m5 since the owner's
+  D1.m5. *Recommendation:* keep the rules about children.
 - **Q7.m3** How does sight work, and what can a scout do? *Interim:*
   - *Range:* grown people see 42 m, children 26, vehicles 46, a camp 55, other buildings 24, a manned
     guard post 72 and a scout 68; a person's eyes add or take some. High ground adds up to a third,
@@ -248,26 +275,28 @@ this milestone and open to correction.
 - **Q7.m4** How even must the five be? *Interim:* over all lands each people wins between 40 and 60 of a
   hundred matches when an ordinary leader leads both sides, and no pairing is decided in the setup (none beyond
   90 to 10). The land may favour some: many neighbours close by suit the Rustmarch, wide land the Kestrels. Measured on
-  2026-12-26, 240 matches on each land (12 seeds, each pairing from both places), won in %:
+  2026-12-27, 160 matches on each land (8 seeds, each pairing from both places), won in %:
 
   | | Small | Medium | Large | all |
   | --- | ---: | ---: | ---: | ---: |
-  | Lanternfolk | 54 | 35 | 47 | 45 |
-  | Rustmarch | 60 | 55 | 32 | 49 |
-  | Saltwalkers | 35 | 49 | 52 | 45 |
-  | Thornwell | 55 | 59 | 57 | 57 |
-  | Kestrels | 45 | 51 | 61 | 52 |
+  | Lanternfolk | 77 | 59 | 42 | 59 |
+  | Rustmarch | 38 | 41 | 52 | 43 |
+  | Saltwalkers | 52 | 38 | 52 | 47 |
+  | Thornwell | 56 | 62 | 55 | 58 |
+  | Kestrels | 28 | 50 | 50 | 43 |
 
   | won in % against | Lanternfolk | Rustmarch | Saltwalkers | Thornwell | Kestrels |
   | --- | ---: | ---: | ---: | ---: | ---: |
-  | Lanternfolk |  | 39 | 53 | 46 | 44 |
-  | Rustmarch | 61 |  | 50 | 43 | 43 |
-  | Saltwalkers | 47 | 50 |  | 36 | 49 |
-  | Thornwell | 54 | 57 | 64 |  | 54 |
-  | Kestrels | 56 | 57 | 51 | 46 |  |
+  | Lanternfolk |  | 62 | 69 | 50 | 56 |
+  | Rustmarch | 38 |  | 50 | 40 | 46 |
+  | Saltwalkers | 31 | 50 |  | 56 | 50 |
+  | Thornwell | 50 | 60 | 44 |  | 77 |
+  | Kestrels | 44 | 54 | 50 | 23 |  |
 
-  All lands together are within the band. On single lands four of fifteen are not: the Lanternfolk on medium land, the
-  Rustmarch and, by one, the Kestrels on large, the Saltwalkers on small. Each figure is of 96 matches and may be off by five either
+  All lands together are within the band. On single lands five of fifteen are not: the Lanternfolk win too much on small land
+  and the Kestrels too little, and by a little the Rustmarch there, the Thornwell and the Saltwalkers on medium land. Since a
+  camp can be taken the Thornwell won 71 of a hundred at first; they shoot worse
+  abroad for it (0.85 instead of 0.95 of usual). Each figure is of 64 matches and may be off by six either
   way. *Recommendation:* keep the band over all lands and let the land favour some. Tune against
   people who play once the owner has; scripts do not use what is special as well as a person can.
 - **Q8.m4** What keeps well matched tribes from outliving each other for ever? *Interim:* the drying air also
@@ -275,3 +304,55 @@ this milestone and open to correction.
   the news says so. Thornwell's couples trust in their well until the ground is empty too. Before, up to one in ten
   matches between two led tribes was undecided after 90 minutes; now none is after 120. *Recommendation:* keep it; it is
   what the settlers of such a land would do, and it is felt only late.
+- **Q1.m5** How is a tribe conquered? *Interim:* a camp yields to three soldiers of one tribe who stand in it for
+  15 seconds while nobody there can fight any more. It is theirs then, with its buildings, its store, the
+  vehicles beside it and everybody near it who does not fight; with a tribe's last camp goes everybody of
+  that tribe who does not. Fighters who are away fight on, and may win the camp back.
+  - *Quarter* is what decides between taking and destroying: a tribe that gives it (the usual) spares who does
+    not fight, and they do not shoot at it. One that gives none shoots everybody, is fought by everybody to
+    the last, tears camps down, and only children come to it. It can change its mind at any time.
+  - *Leaders* weigh the same: they spare whom they can hope to take, and bleed whom they cannot. With 130
+    people they burn camps instead of feeding more.
+
+  *Recommendation:* keep it. It makes a careful attack worth more than a massacre, and a tribe's women the
+  most that can be won or lost.
+- **Q2.m5** Whose ways do the conquered follow? *Answered by D4.m5:* the victor's in everything: who may bear arms
+  from now on, how fast they learn, how many children they have. What they know and what they are stays with
+  them, and the panel says which people they came from.
+- **Q3.m5** How fast does the risk that the conquered run (D5.m5) fade, does it end, and does anything but time move it? *By
+  D10.m5* it fades with time. *Interim:* whoever was just taken would run with a chance of 20 in 100 for each day of
+  open work, and by more the more of their own were mourned when they were taken. It falls by 10 a day (a day is not quite three
+  minutes) until it is nothing; then they may work anywhere, like everybody else. Nothing but time moves it, neither food nor a
+  bed nor care. The panel says how high it is and when it will be over. They work as well as anybody meanwhile. Whoever is won back by their own tribe is
+  willing at once. *Recommendation:* keep all of it; two to five days are long enough to need closed work and short enough that
+  taking people pays.
+- **Q4.m5** What comes with a people that only it has? *By D6.m5:* its building goes on working for the victor: a lantern
+  house teaches, a deep well draws what its ground still holds, an eyrie can be manned. *Interim, beyond the
+  words of D6.m5:* its vehicle likewise, and the right to build and make both, as long as one grown person of
+  that people lives with the victor. Even the Thornwell keep a camp they took, though they never found one.
+  *Recommendation:* keep it; it makes whom one takes first a choice, and those people worth keeping.
+- **Q5.m5** When is a player conquered? *Interim:* when the last camp is taken and nobody fights any more: the match ends as a
+  defeat (D7.m5), and the player may watch their people live on under others. The camp shows a warning
+  with the seconds left while it is held. With fighters left the match goes on, and they can win the camp back.
+  *Recommendation:* keep it; the last fighters rarely turn it, but it is the player who should see that.
+- **Q6.m5** What does an order to go somewhere mean once they are there? *Interim:* to guard the place: they fight whoever comes
+  near, and by turns, never more than half of them at once, they go home to eat, sleep and heal, whoever has the least left first. Only
+  somebody who starves does not wait for a turn. It replaces "stay there", which let guards of a far place starve. *Recommendation:*
+  keep it; a guard far away takes twice the people, which is its price.
+- **Q7.m5** Does the game need trade and treaties? *Interim:* neither exists; every tribe is every other's enemy.
+  *Recommendation:* not yet. Trade needs tribes that lack different things, and today all of them run short of the same
+  two, scrap and water, so there would be little to exchange. What a war lacks is a way to end it short of
+  conquest: if more is wanted, begin with a truce that either side can offer and break, bought with goods a truck
+  has to bring. It uses the hauling, the raids and the guards that are there; a market would need rules of its own.
+- **Q8.m5** From which work can the conquered not run (D5.m5)? *Interim:* from *closed* work: whatever is done in the camp and its
+  buildings, in greenhouse, workshop and infirmary, building and mending. *Open* is what is done out on the land: gathering,
+  hauling, scouting, fighting away from home. Whoever is taken is kept in at first, and the player lets them out one by one or all
+  together; the panels say which work is which and how likely each would run. *Recommendation:* keep that rule, and add the
+  mine and the nursery of D5.m5 together with the ten professions of D8.m5, so that there is closed work for many.
+- **Q9.m5** What becomes of somebody who runs? *Interim:* they are back with their own people if those still have a camp, and gone into
+  the wasteland if not. They take nothing along. *Recommendation:* keep it; it gives a beaten neighbour
+  a reason to hold out, and the victor one to finish what was begun.
+- **Q10.m5** Do conquered children count as conquered? *Interim:* no child runs, and none is kept in; by the time they are grown they
+  have settled. *Recommendation:* keep it; they grow up as the victor's own.
+- **Q11.m5** How many people does a closed place hold? *Interim:* as many as have work there, and the camp everybody, though whoever has no
+  work there stands about and eats. *Recommendation:* keep it; the price of too many captives is then food, not a rule of its own.

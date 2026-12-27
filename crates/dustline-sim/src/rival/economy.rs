@@ -105,7 +105,11 @@ impl Mind {
         } else {
             self.doctrine.scouts
         };
-        let first = if last_days { soldiers.max(6) } else { 0 };
+        let first = if last_days {
+            soldiers.max(6)
+        } else {
+            self.doctrine.arms_first
+        };
         let goals = [
             (Profession::Farmer, 2),
             (Profession::Soldier, first),
@@ -114,7 +118,7 @@ impl Mind {
             (Profession::Scout, scouts.min(1)),
             (Profession::Driver, 1),
             (Profession::Soldier, 4.min(soldiers)),
-            (Profession::Medic, 1),
+            (Profession::Medic, 1.min(self.doctrine.medics)),
             (Profession::Farmer, farmers),
             (Profession::Mechanic, 2),
             (Profession::Driver, 2),
@@ -122,7 +126,7 @@ impl Mind {
             (Profession::Soldier, soldiers.div_ceil(2)),
             (Profession::Driver, drivers),
             (Profession::Soldier, soldiers),
-            (Profession::Medic, 2),
+            (Profession::Medic, self.doctrine.medics),
         ];
         let short = goals
             .into_iter()
@@ -146,13 +150,16 @@ impl Mind {
             let best = hands
                 .iter()
                 .filter(|p| may(p.sex, to))
+                .filter(|p| to.is_closed() || !p.kept)
                 .filter(|p| p.sex == Sex::Man || !men_only && p.carrying.is_none())
-                // Where only some may bear arms, the others do what else there is to do.
+                // Where only some may bear arms, the others do what else there is to do; whoever
+                // might run gets the work in the camp before them.
                 .max_by(|a, b| {
                     let free =
                         |p: &Person| to != Profession::Soldier && !may(p.sex, Profession::Soldier);
-                    free(a)
-                        .cmp(&free(b))
+                    a.kept
+                        .cmp(&b.kept)
+                        .then(free(a).cmp(&free(b)))
                         .then(suit(a).total_cmp(&suit(b)))
                         .then(b.id.cmp(&a.id))
                 });
@@ -166,20 +173,42 @@ impl Mind {
         }
     }
 
+    /// Lets out whoever it trusts not to run by now.
+    pub(super) fn let_out(&self, world: &World, tribe: TribeId, orders: &mut Vec<Command>) {
+        let settled = |p: &&Person| p.kept && p.uprooted <= self.doctrine.trusts;
+        let people: Vec<_> = world.folk(tribe).filter(settled).map(|p| p.id).collect();
+        if !people.is_empty() {
+            orders.push(Command::Keep {
+                people,
+                kept: false,
+            });
+        }
+    }
+
     /// Has children who already lend a hand learn a trade where somebody teaches them: half of them
-    /// to fight, the others what they are best at.
+    /// to fight, the others what they are best at of what the tribe can use more of.
     pub(super) fn teach_the_young(&self, world: &World, home: BaseId, orders: &mut Vec<Command>) {
+        let tribe = world.bases[home.index()].tribe;
+        let people = world.folk(tribe).count();
+        let known = |p: &Person| p.training.map_or(p.profession, |t| t.to);
+        let useful = [
+            (Profession::Farmer, people / 5),
+            (Profession::Medic, people / 12),
+            (Profession::Mechanic, people / 16),
+        ];
+        let short = useful.into_iter().filter(|(trade, most)| {
+            world.folk(tribe).filter(|p| known(p) == *trade).count() < *most
+        });
+        let short: Vec<Profession> = short.map(|(trade, _)| trade).collect();
         for child in world.residents(home).filter(|p| p.is_helping()) {
             let fights = self.doctrine.soldiers > 0.0 && child.id.0.is_multiple_of(2);
-            let trades = [Profession::Mechanic, Profession::Farmer, Profession::Medic];
             let suit = |trade: &Profession| child.attributes.suit(*trade);
-            let best = trades
-                .into_iter()
-                .max_by(|a, b| suit(a).total_cmp(&suit(b)));
-            let to = if fights {
-                Profession::Soldier
-            } else {
-                best.unwrap_or(Profession::Farmer)
+            let best = short.iter().copied();
+            let best = best.max_by(|a, b| suit(a).total_cmp(&suit(b)));
+            let to = match best {
+                _ if fights => Profession::Soldier,
+                Some(best) => best,
+                None => continue,
             };
             if world.may_learn(child, to).is_ok() {
                 orders.push(Command::Train {
@@ -255,14 +284,18 @@ impl Mind {
             modest.to_vec()
         };
         let clan = world.clan(base.tribe);
-        if let (true, Some(own)) = (main, clan.own_building()) {
-            let after = Bent::of(clan).own_after;
-            let place = goals.iter().position(|(kind, _)| *kind == after);
-            goals.insert(place.map_or(goals.len(), |i| i + 1), (own, 1));
+        let after = Bent::of(clan).own_after;
+        let may = |own: &B| main && world.may_build(base.tribe, *own).is_ok();
+        for own in world.buildings_for(base.tribe).filter(may) {
+            if let Some(whose) = own.owner() {
+                // What they learnt from others comes when all the rest stands.
+                let place = goals.iter().position(|(kind, _)| *kind == after);
+                let place = place.filter(|_| whose == clan);
+                goals.insert(place.map_or(goals.len(), |i| i + 1), (own, 1));
+            }
         }
         // A vehicle only they make comes before what is not needed yet.
         if let (true, Some(own)) = (main && self.doctrine.buggies > 0, clan.own_vehicle()) {
-            let after = Bent::of(clan).own_after;
             let has = world.vehicles_of(base.tribe).any(|v| v.kind == own);
             if !has && own.build().gun.is_some() && count(B::Workshop) > 0 {
                 let place = goals.iter().position(|(kind, _)| *kind == after);
