@@ -13,8 +13,8 @@ use dustline_sim::family;
 use dustline_sim::people::RETRAINING;
 use dustline_sim::vehicle::TANK;
 use dustline_sim::{
-    BaseId, Building, BuildingId, BuildingKind, Known, Person, PersonId, Profession, Resource,
-    TribeId, Unit, VehicleId, VehicleKind, World,
+    BaseId, Building, BuildingId, BuildingKind, Known, Order, Person, PersonId, Profession,
+    Resource, Source, TribeId, Unit, VehicleId, VehicleKind, World,
 };
 use render_engine::glam::{Vec2, Vec4};
 
@@ -119,12 +119,35 @@ pub fn advice(world: &World, us: TribeId, base: BaseId) -> Option<&'static str> 
             "The near site runs dry and there is no truck: make one in a workshop"
         } else if left < 60.0 && !hauls && world.bases_of(us).count() < 2 {
             "The near site runs dry: let the truck haul from another, or found a base there"
+        } else if armed >= 4 && hauls && !is_escorted(world, us) {
+            "Nobody is with the truck: two raiders would take it and its load. Send an escort (T)"
         } else if people / 6 > count(Profession::Farmer) {
             "More mouths than farmers: teach another"
         } else {
             return None;
         },
     )
+}
+
+/// Whether somebody with a weapon goes with a truck that hauls, or guards where it loads.
+fn is_escorted(world: &World, us: TribeId) -> bool {
+    let guards = |order: Option<Order>| match order {
+        Some(Order::Escort {
+            unit: Unit::Vehicle(id),
+        }) => world.vehicles[id.index()].route.is_some(),
+        Some(Order::Guard { at }) => world.vehicles_of(us).any(|v| match v.route {
+            Some((route, _)) => match route.from {
+                Source::Site(site) => world.sites[site as usize].at.distance(at) < 60.0,
+                Source::Base(_) => false,
+            },
+            None => false,
+        }),
+        _ => false,
+    };
+    world.folk(us).any(|p| p.is_soldier() && guards(p.order))
+        || world
+            .vehicles_of(us)
+            .any(|v| v.is_manned() && guards(v.order))
 }
 
 /// Which camp is held just now, and whether that is good: ours by them, or one of theirs by us.
@@ -662,7 +685,14 @@ impl Hud {
             "Escort (T)",
             Button::Escort,
             true,
-            ["Then click whom it stays with.", ""],
+            if vehicle.kind.hauls() {
+                [
+                    "Then click whom it stays with.",
+                    "With people it takes food and water along, and they live on that far from home.",
+                ]
+            } else {
+                ["Then click whom it stays with.", ""]
+            },
         ));
         let aboard = !vehicle.riders.is_empty();
         keys.push((

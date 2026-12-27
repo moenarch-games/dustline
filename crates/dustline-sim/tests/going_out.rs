@@ -1,4 +1,5 @@
-//! Who is caught out on the land, and what keeps somebody from it.
+//! What it means to leave the camp: who is caught out on the land, what keeps somebody from it, and what
+//! makes a march easier.
 
 use dustline_sim::land::heading;
 use dustline_sim::{
@@ -13,7 +14,11 @@ const THEIR_TRUCK: VehicleId = VehicleId(2);
 
 /// A match on even ground in which nobody leads anybody and everybody is seen.
 fn quiet() -> World {
-    let setup = Setup::duel(2).under(FogOfWar::Off);
+    quiet_in(2)
+}
+
+fn quiet_in(seed: u64) -> World {
+    let setup = Setup::duel(seed).under(FogOfWar::Off);
     let land = World::new(&setup).land.flattened();
     let mut world = World::on(setup, land);
     for tribe in &mut world.tribes {
@@ -172,4 +177,70 @@ fn nobody_outruns_a_gun_on_wheels() {
     };
     assert!(caught(true));
     assert!(!caught(false));
+}
+
+/// Eight with plates beat eight without, and a camp without a workshop makes none.
+#[test]
+fn plates_win_an_even_fight() {
+    let mut up = [0; 2];
+    for seed in 0..4 {
+        let mut world = quiet_in(seed);
+        let mut all = Vec::new();
+        for i in 0..8 {
+            for (tribe, x) in [(US, -12.0), (THEM, 12.0)] {
+                let at = Vec2::new(x, i as f32 * 2.5 - 9.0);
+                let id = posted(&mut world, tribe, Profession::Soldier, at);
+                world.people[id.index()].plated = tribe == US;
+                all.push((tribe, id));
+            }
+        }
+        play(&mut world, 45.0);
+        for (tribe, id) in all {
+            let person = &world.people[id.index()];
+            up[tribe.index()] += usize::from(person.is_up() && person.tribe == tribe);
+        }
+    }
+    assert!(up[0] > up[1] + 8, "{up:?}");
+}
+
+#[test]
+fn plates_are_made_in_a_workshop() {
+    let mut world = quiet();
+    let camp = world.bases[0].at;
+    let soldier = posted(&mut world, US, Profession::Soldier, camp + Vec2::X * 9.0);
+    world.bases[0].stock[Resource::Scrap] = 20.0;
+    let order = Command::Plate {
+        people: vec![soldier],
+    };
+    let answer = world.apply(US, &order);
+    assert_eq!(answer, Err(dustline_sim::Refusal::NoWorkshop));
+    let post = world.buildings.iter_mut().find(|b| b.base == BaseId(0));
+    post.unwrap().kind = dustline_sim::BuildingKind::Workshop;
+    world.apply(US, &order).unwrap();
+    assert!(world.people[soldier.index()].plated);
+    assert_eq!(
+        world.bases[0].stock[Resource::Scrap],
+        20.0 - dustline_sim::combat::PLATES
+    );
+}
+
+/// A truck that goes along with soldiers feeds them far from home, until it is empty.
+#[test]
+fn a_truck_feeds_who_it_goes_with() {
+    let thirst = |wagon: bool| {
+        let mut world = quiet();
+        let guard = posted(&mut world, US, Profession::Soldier, Vec2::ZERO);
+        world.people[guard.index()].thirst = 0.7;
+        world.people[guard.index()].rations = 0.0;
+        if wagon {
+            let truck = &mut world.vehicles[0];
+            assert_eq!((truck.kind, truck.tribe), (VehicleKind::Truck, US));
+            truck.at = glam::Vec3::new(8.0, 0.05, 0.0);
+            truck.cargo[Resource::Water] = 5.0;
+        }
+        play(&mut world, 1.0);
+        world.people[guard.index()].thirst
+    };
+    assert!(thirst(true) < 0.1);
+    assert!(thirst(false) > 0.7);
 }
