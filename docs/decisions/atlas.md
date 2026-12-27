@@ -111,8 +111,8 @@ this milestone and open to correction.
 - **Q8** How do the other tribes behave, and what makes one difficult? *Interim:* every enemy tribe
   has its own difficulty, and none gets anything for free: the levels are doctrines (`rival.rs`) that
   differ in how quickly they decide, how many they arm, whether they look at the odds, whether they
-  guard their haulers and how early they strike. In scripted matches of all five peoples (small land, 40 each) a careful
-  leader beats *easy* in 80 %, *normal* in 42 % and *hard* in 38 %. *Easy* arms few, knows fewer trades and hardly dares to attack a camp. *Hard* waits until it is twice as strong as a camp, since people at home beat as many who come. They go for whoever holds what they
+  guard their haulers and how early they strike. In scripted matches of all five peoples (small land, 100 each) a careful
+  leader beats *easy* in 80 %, *normal* in 46 % and *hard* in 26 %. *Easy* arms few, knows fewer trades and hardly dares to attack a camp; *normal* decides half as often as *hard*. *Hard* waits until it is twice as strong as a camp, since people at home beat as many who come. They go for whoever holds what they
   need, the player or not. *Recommendation:* keep three levels and tune them once the owner has
   played against each, not before.
 - **Q9** Does the player see the whole map? *Interim:* no. A tribe sees what its people, vehicles and
@@ -278,28 +278,30 @@ this milestone and open to correction.
 - **Q7.m4** How even must the five be? *Interim:* over all lands each people wins between 40 and 60 of a
   hundred matches when an ordinary leader leads both sides, and no pairing is decided in the setup (none beyond
   90 to 10). The land may favour some: many neighbours close by suit the Rustmarch, wide land the Kestrels. Measured on
-  2026-12-27, 160 matches on each land (8 seeds, each pairing from both places), won in %:
+  2026-12-27, 320 matches on each land (16 seeds, each pairing from both places), won in %:
 
   | | Small | Medium | Large | all |
   | --- | ---: | ---: | ---: | ---: |
-  | Lanternfolk | 77 | 59 | 42 | 59 |
-  | Rustmarch | 38 | 41 | 52 | 43 |
-  | Saltwalkers | 52 | 38 | 52 | 47 |
-  | Thornwell | 56 | 62 | 55 | 58 |
-  | Kestrels | 28 | 50 | 50 | 43 |
+  | Lanternfolk | 71 | 48 | 47 | 55 |
+  | Rustmarch | 44 | 46 | 48 | 46 |
+  | Saltwalkers | 57 | 50 | 48 | 52 |
+  | Thornwell | 44 | 45 | 39 | 42 |
+  | Kestrels | 34 | 61 | 68 | 54 |
 
   | won in % against | Lanternfolk | Rustmarch | Saltwalkers | Thornwell | Kestrels |
   | --- | ---: | ---: | ---: | ---: | ---: |
-  | Lanternfolk |  | 62 | 69 | 50 | 56 |
-  | Rustmarch | 38 |  | 50 | 40 | 46 |
-  | Saltwalkers | 31 | 50 |  | 56 | 50 |
-  | Thornwell | 50 | 60 | 44 |  | 77 |
-  | Kestrels | 44 | 54 | 50 | 23 |  |
+  | Lanternfolk |  | 51 | 55 | 59 | 56 |
+  | Rustmarch | 49 |  | 45 | 53 | 38 |
+  | Saltwalkers | 45 | 55 |  | 60 | 46 |
+  | Thornwell | 41 | 47 | 40 |  | 43 |
+  | Kestrels | 44 | 62 | 54 | 57 |  |
 
-  All lands together are within the band. On single lands five of fifteen are not: the Lanternfolk win too much on small land
-  and the Kestrels too little, and by a little the Rustmarch there, the Thornwell and the Saltwalkers on medium land. Since a
-  camp can be taken the Thornwell won 71 of a hundred at first; they shoot worse
-  abroad for it (0.85 instead of 0.95 of usual). Each figure is of 64 matches and may be off by six either
+  All lands together are within the band. On single lands the Lanternfolk win too much on small land, where the Kestrels win too
+  little, and the Kestrels too much on large land. Since a camp can be taken the Thornwell won up to 70 of a hundred. Their
+  harvest, well, walls, families and aim were each tried and are not why: their leader raided less than half as often as
+  the others and kept more guards, and whoever stays at home wins. It is led like the others now; they still shoot worse
+  abroad than before (0.85 instead of 0.95 of usual), and others reckon their camp 1.1 instead of 1.4 times as hard to take. A person who plays
+  them and never raids may still find them strong. Over all lands a figure is of 384 matches and may be off by five either
   way. *Recommendation:* keep the band over all lands and let the land favour some. Tune against
   people who play once the owner has; scripts do not use what is special as well as a person can.
 - **Q8.m4** What keeps well matched tribes from outliving each other for ever? *Interim:* the drying air also
@@ -386,4 +388,7 @@ this milestone and open to correction.
   twice as far away, between hands and trucks; the marksman outranges a soldier and is worth little on the move or up
   close; the nurse works in a nursery and helps at births, which was the medic's. They wear the garb of the six there are in
   other colours, and mine and nursery use two buildings there are, until the owner has settled which ten there are.
+  What a careful script wins without one of them (100 matches each on small land against *normal*, 46 % with all; a figure may be off by
+  ten): without a medic 46, a nurse 49, a marksman 55, a scavenger 58; with mostly marksmen 51, and 20 with four of its
+  own in the mine, which pays only with people who were taken. So no new trade is needed to win, and none is shown to pay for a script.
   *Recommendation:* play with these, then drop or change whichever nobody misses; each has to do something no other does.
