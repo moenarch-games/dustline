@@ -3,6 +3,7 @@
 use dustline_sim::command::Order;
 use dustline_sim::people::Cause;
 use dustline_sim::vehicle::Leg;
+use dustline_sim::{Attribute, Gift};
 use dustline_sim::{
     Person, PersonId, Profession, Resource, Sex, Source, Target, Task, TribeId, Unit, Vehicle,
     World,
@@ -220,6 +221,8 @@ pub fn family(world: &World, person: &Person) -> Option<String> {
     let mut parts = Vec::new();
     if let Some(partner) = person.partner.and_then(first) {
         parts.push(format!("with {partner}"));
+    } else if person.is_single() {
+        parts.push("single".into());
     }
     if let (Some(parents), false) = (person.parents, person.is_grown()) {
         let alive: Vec<String> = parents.into_iter().filter_map(first).collect();
@@ -267,6 +270,51 @@ pub fn flight(person: &Person) -> Option<String> {
             format!("may run, {risk:.0}% a day outside, none in {over}")
         }
     })
+}
+
+/// Whom somebody has an attribute from.
+pub fn heir(world: &World, person: &Person, attribute: Attribute) -> Option<String> {
+    let (gifts, [mother, father]) = (person.gifts?, person.parents?);
+    let from = |what: &str, id: PersonId| {
+        let parent = &world.people[id.index()];
+        let had = parent.attributes[attribute] * 100.0;
+        format!("From {}, the {what}, who has {had:.0}.", parent.name)
+    };
+    Some(match gifts[attribute as usize] {
+        Gift::Mother => from("mother", mother),
+        Gift::Father => from("father", father),
+        Gift::Own => "From neither parent.".into(),
+    })
+}
+
+/// Who somebody's parents are and what they have from whom, in a few lines.
+pub fn descent(world: &World, person: &Person) -> Vec<String> {
+    let (Some(gifts), Some(parents)) = (person.gifts, person.parents) else {
+        return vec!["Came as a grown person.".into()];
+    };
+    let of = |gift: Gift| {
+        let all = Attribute::ALL.into_iter();
+        let all = all.filter(|a| gifts[*a as usize] == gift);
+        let names: Vec<_> = all.map(Attribute::name).collect();
+        (!names.is_empty()).then(|| names.join(", ").to_lowercase())
+    };
+    let handed = [Gift::Mother, Gift::Father].into_iter().zip(parents);
+    let mut lines: Vec<String> = handed
+        .map(|(gift, id)| {
+            let parent = &world.people[id.index()];
+            let what = of(gift).unwrap_or_else(|| "nothing".into());
+            format!("From {} {}: {what}", words_for(gift), parent.name)
+        })
+        .collect();
+    lines.extend(of(Gift::Own).map(|what| format!("From neither: {what}")));
+    lines
+}
+
+fn words_for(gift: Gift) -> &'static str {
+    match gift {
+        Gift::Mother => "mother",
+        _ => "father",
+    }
 }
 
 /// Everything that troubles somebody, the worst first.

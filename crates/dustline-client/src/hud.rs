@@ -3,6 +3,7 @@
 //! match; a click on it is a [`Button`] for [`crate::game`].
 
 mod choosing;
+mod matching;
 mod parts;
 mod setup;
 mod standing;
@@ -37,7 +38,8 @@ pub enum Button {
     Panel,
     Base(BaseId),
     /// Open or close the list of who could learn it.
-    Choose(Profession),
+    Choose(Choice),
+    Introduce(PersonId, PersonId),
     Teach(PersonId, Profession),
     /// Whether children should come now.
     Children(bool),
@@ -159,7 +161,7 @@ pub struct Shown<'a> {
     pub news: &'a [News],
     pub people_open: bool,
     /// The profession somebody is being chosen for.
-    pub choosing: Option<Profession>,
+    pub choosing: Option<Choice>,
     pub help_open: bool,
     pub sort: Sort,
     pub scroll: usize,
@@ -229,6 +231,14 @@ pub fn sex_mark(person: &Person) -> (&'static str, Vec4) {
         (Sex::Woman, false) => ("g", WOMEN),
         (Sex::Man, false) => ("b", MEN),
     }
+}
+
+/// What the player is choosing somebody for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Choice {
+    Trade(Profession),
+    /// A partner for them.
+    Partner(PersonId),
 }
 
 /// How well somebody's needs are met, each from 0 to 1.
@@ -313,8 +323,10 @@ impl Hud {
         let below = self.standings(shown, size);
         self.news(shown, size, below);
         self.advice(shown, size);
-        if let Some(trade) = shown.choosing {
-            self.choosing(shown, trade);
+        match shown.choosing {
+            Some(Choice::Trade(trade)) => self.choosing(shown, trade),
+            Some(Choice::Partner(who)) => self.matching(shown, who),
+            None => {}
         }
         if shown.people_open {
             self.everybody(shown, size);
@@ -657,8 +669,15 @@ impl Hud {
         if trade != Profession::Hand {
             let key = Vec2::splat(23.0 * s);
             let place = Vec2::new(at.x + size.x - key.x - 10.0 * s, at.y + 1.0 * s);
-            let on = shown.choosing == Some(trade);
-            self.push("+", place, key, on, true, Button::Choose(trade));
+            let on = shown.choosing == Some(Choice::Trade(trade));
+            self.push(
+                "+",
+                place,
+                key,
+                on,
+                true,
+                Button::Choose(Choice::Trade(trade)),
+            );
             let clan = shown.world.clan(shown.us);
             let terms = dustline_sim::people::terms(Profession::Hand, 0.0, trade);
             let cost = format!(
@@ -1090,7 +1109,7 @@ mod tests {
             let mut hud = Hud::default();
             hud.lay_out(&shown(&world, &selection, &settings), size, density);
             let haul = tables::nearest_site(&world, TribeId(0), world.bases[0].at).unwrap();
-            let trades = Profession::TRADES.map(Button::Choose);
+            let trades = Profession::TRADES.map(|trade| Button::Choose(Choice::Trade(trade)));
             let buildings = world.buildings_for(TribeId(0));
             let buildings: Vec<Button> = buildings.map(Button::Build).collect();
             assert_eq!(buildings.len(), 9);
@@ -1184,7 +1203,7 @@ mod tests {
         let selection = Selection::default();
         for trade in Profession::TRADES {
             let list = Shown {
-                choosing: Some(trade),
+                choosing: Some(Choice::Trade(trade)),
                 ..shown(&world, &selection, &settings)
             };
             let all = choosing::candidates(&list, trade);

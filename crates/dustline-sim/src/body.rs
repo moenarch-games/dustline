@@ -29,36 +29,54 @@ impl Sex {
 /// Something a body is good or bad at; 1 is what is usual, and most are within a quarter of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Attribute {
-    /// How much somebody carries and loads, how fast they build, what they take and deal in a
-    /// fight. The strong eat more.
+    /// How fast somebody gathers and how much they carry and load, how fast they build, and what
+    /// their blows do. The strong eat more.
     Strength,
-    /// How long somebody lasts before they need sleep, how fast they walk and how soon they heal.
-    Stamina,
-    /// How well somebody shoots, and how fast they make a vehicle.
+    /// How much somebody takes before they fall, how soon they heal, how long they last before they
+    /// need sleep, and how safely a mother gives birth.
+    Toughness,
+    /// How fast somebody walks and runs.
+    Swiftness,
+    /// How well somebody shoots, and how fast they make and mend a vehicle.
     Steadiness,
     /// How fast and how well somebody treats others and how much grows in their greenhouse.
     Care,
-    /// How far somebody sees.
-    Eyes,
+    /// How far somebody sees, and how fast they learn.
+    Wits,
 }
 
 impl Attribute {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Strength,
-        Self::Stamina,
+        Self::Toughness,
+        Self::Swiftness,
         Self::Steadiness,
         Self::Care,
-        Self::Eyes,
+        Self::Wits,
     ];
 
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Strength => "Strength",
-            Self::Stamina => "Stamina",
+            Self::Toughness => "Toughness",
+            Self::Swiftness => "Swiftness",
             Self::Steadiness => "Steadiness",
             Self::Care => "Care",
-            Self::Eyes => "Eyes",
+            Self::Wits => "Wits",
+        }
+    }
+
+    /// The name where there is little room.
+    #[must_use]
+    pub const fn short(self) -> &'static str {
+        match self {
+            Self::Strength => "Str",
+            Self::Toughness => "Tou",
+            Self::Swiftness => "Swi",
+            Self::Steadiness => "Ste",
+            Self::Care => "Care",
+            Self::Wits => "Wits",
         }
     }
 
@@ -66,25 +84,25 @@ impl Attribute {
     #[must_use]
     pub const fn purpose(self) -> &'static str {
         match self {
-            Self::Strength => {
-                "carries and loads more, builds faster, holds out in a fight; eats more"
-            }
-            Self::Stamina => "tires later, walks faster, heals sooner",
+            Self::Strength => "gathers faster, carries and loads more, builds faster; eats more",
+            Self::Toughness => "takes more wounds, heals sooner, tires later, safer births",
+            Self::Swiftness => "walks and runs faster",
             Self::Steadiness => "shoots better, makes vehicles faster",
             Self::Care => "treats the hurt faster, grows more food",
-            Self::Eyes => "sees farther, on foot, on a guard post and as a scout",
+            Self::Wits => "sees farther, learns a trade and gets better at it faster",
         }
     }
 
-    /// The average of a sex.
+    /// The average of a sex. Over all six the sexes come out even.
     #[must_use]
     pub const fn mean(self, sex: Sex) -> f32 {
         let (women, men) = match self {
-            Self::Strength => (0.88, 1.14),
-            Self::Stamina => (1.06, 0.97),
-            Self::Steadiness => (1.03, 0.98),
-            Self::Care => (1.07, 0.95),
-            Self::Eyes => (1.0, 1.0),
+            Self::Strength => (0.90, 1.12),
+            Self::Toughness => (1.05, 0.97),
+            Self::Swiftness => (0.97, 1.03),
+            Self::Steadiness => (1.02, 0.98),
+            Self::Care => (1.07, 0.94),
+            Self::Wits => (1.02, 0.99),
         };
         match sex {
             Sex::Woman => women,
@@ -96,14 +114,28 @@ impl Attribute {
     #[must_use]
     pub const fn spread(self) -> f32 {
         match self {
-            Self::Strength | Self::Steadiness | Self::Care => 0.12,
-            Self::Stamina | Self::Eyes => 0.10,
+            Self::Swiftness => 0.12,
+            _ => 0.16,
         }
     }
 }
 
+/// Whom a child has an attribute from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Gift {
+    Mother,
+    Father,
+    /// From neither.
+    Own,
+}
+
+/// How often a child has an attribute from neither of its parents.
+pub const OWN: f32 = 0.2;
+/// How far a child is from the parent it takes after, as a share of the usual spread.
+const LIKENESS: f32 = 0.2;
+
 /// The least and the most of an attribute anybody has.
-pub const LIMITS: (f32, f32) = (0.55, 1.55);
+pub const LIMITS: (f32, f32) = (0.5, 1.6);
 
 /// A draw around 0 with a standard deviation of 1, never beyond 3.
 fn scatter(chance: &mut Chance) -> f32 {
@@ -136,13 +168,40 @@ impl Attributes {
         }))
     }
 
-    /// A child of these two: half of what sets its parents apart from their sex, and its own.
-    pub fn inherit(sex: Sex, parents: [(Sex, Self); 2], chance: &mut Chance) -> Self {
+    /// A child of a mother and a father: each attribute comes from one of the two or, one time in
+    /// five, from neither. What is handed down is what sets the parent apart from its sex: a father
+    /// who is strong for a man has a daughter who is strong for a woman.
+    pub fn inherit(
+        sex: Sex,
+        mother: &Self,
+        father: &Self,
+        chance: &mut Chance,
+    ) -> (Self, [Gift; Attribute::ALL.len()]) {
+        let gifts = Attribute::ALL.map(|_| match chance.unit() {
+            draw if draw < OWN => Gift::Own,
+            draw if draw < OWN + (1.0 - OWN) / 2.0 => Gift::Mother,
+            _ => Gift::Father,
+        });
+        let mut own = |attribute: Attribute| attribute.spread() * scatter(chance);
+        let all = Attribute::ALL.map(|attribute| {
+            let off = match gifts[attribute as usize] {
+                Gift::Mother => mother[attribute] - attribute.mean(Sex::Woman),
+                Gift::Father => father[attribute] - attribute.mean(Sex::Man),
+                Gift::Own => own(attribute),
+            };
+            let close = LIKENESS * own(attribute);
+            (attribute.mean(sex) + off + close).clamp(LIMITS.0, LIMITS.1)
+        });
+        (Self(all), gifts)
+    }
+
+    /// What children of this mother and this father have on average, as `sex`.
+    #[must_use]
+    pub fn expected(sex: Sex, mother: &Self, father: &Self) -> Self {
         Self(Attribute::ALL.map(|attribute| {
-            let off = |(sex, gifts): (Sex, Self)| gifts[attribute] - attribute.mean(sex);
-            let handed = 0.35 * (off(parents[0]) + off(parents[1]));
-            let own = 0.85 * attribute.spread() * scatter(chance);
-            (attribute.mean(sex) + handed + own).clamp(LIMITS.0, LIMITS.1)
+            let off = mother[attribute] - attribute.mean(Sex::Woman) + father[attribute]
+                - attribute.mean(Sex::Man);
+            attribute.mean(sex) + off * (1.0 - OWN) / 2.0
         }))
     }
 
@@ -174,13 +233,13 @@ impl Attributes {
 pub const fn counts_for(trade: Profession) -> [(Attribute, f32); 2] {
     use Attribute as A;
     match trade {
-        Profession::Hand => [(A::Strength, 0.7), (A::Stamina, 0.3)],
-        Profession::Soldier => [(A::Steadiness, 0.6), (A::Strength, 0.4)],
-        Profession::Farmer => [(A::Care, 0.6), (A::Stamina, 0.4)],
-        Profession::Driver => [(A::Strength, 0.6), (A::Stamina, 0.4)],
+        Profession::Hand => [(A::Strength, 0.6), (A::Swiftness, 0.4)],
+        Profession::Soldier => [(A::Steadiness, 0.5), (A::Toughness, 0.5)],
+        Profession::Farmer => [(A::Care, 0.7), (A::Toughness, 0.3)],
+        Profession::Driver => [(A::Strength, 0.6), (A::Wits, 0.4)],
         Profession::Mechanic => [(A::Steadiness, 0.5), (A::Strength, 0.5)],
-        Profession::Medic => [(A::Care, 0.8), (A::Stamina, 0.2)],
-        Profession::Scout => [(A::Eyes, 0.7), (A::Stamina, 0.3)],
+        Profession::Medic => [(A::Care, 0.7), (A::Swiftness, 0.3)],
+        Profession::Scout => [(A::Wits, 0.6), (A::Swiftness, 0.4)],
     }
 }
 
@@ -219,22 +278,70 @@ mod tests {
         }
     }
 
-    /// Strong parents have stronger children, though not as strong as themselves on average.
+    /// Neither sex is better on the whole, and none is nearly as good as the other at everything.
+    #[test]
+    fn the_sexes_come_out_even() {
+        let whole = |sex| Attribute::ALL.iter().map(|a| a.mean(sex)).sum::<f32>();
+        assert!((whole(Sex::Woman) - whole(Sex::Man)).abs() < 1e-4);
+        for sex in Sex::ALL {
+            let other = Sex::ALL.into_iter().find(|s| *s != sex).unwrap();
+            let suits = |trade: &Profession| {
+                Attributes::usual(sex).suit(*trade) > Attributes::usual(other).suit(*trade)
+            };
+            assert!(Profession::ALL.iter().filter(|t| suits(t)).count() >= 3);
+        }
+    }
+
+    /// A child takes after one of its parents in each attribute, and one can say after whom.
     #[test]
     fn children_take_after_their_parents() {
         let mut chance = Chance::new(4, 10);
-        let strong = |sex: Sex| {
-            let more = Attribute::Strength.mean(sex) + 0.2;
-            (sex, Attributes::usual(sex).with(Attribute::Strength, more))
-        };
-        let parents = [strong(Sex::Woman), strong(Sex::Man)];
+        let more = Attribute::Strength.mean(Sex::Man) + 0.3;
+        let mother = Attributes::usual(Sex::Woman);
+        let father = Attributes::usual(Sex::Man).with(Attribute::Strength, more);
         for sex in Sex::ALL {
-            let mut above = 0.0;
+            let usual = Attribute::Strength.mean(sex);
+            let (mut above, mut handed) = (0.0, [0_usize; 3]);
             for _ in 0..4000 {
-                let child = Attributes::inherit(sex, parents, &mut chance);
-                above += child[Attribute::Strength] - Attribute::Strength.mean(sex);
+                let (child, gifts) = Attributes::inherit(sex, &mother, &father, &mut chance);
+                let off = child[Attribute::Strength] - usual;
+                let gift = gifts[Attribute::Strength as usize];
+                handed[gift as usize] += 1;
+                match gift {
+                    Gift::Father => assert!((off - 0.3).abs() < 0.1, "{off}"),
+                    Gift::Mother => assert!(off.abs() < 0.1, "{off}"),
+                    Gift::Own => {}
+                }
+                above += off / 4000.0;
             }
-            assert!((above / 4000.0 - 0.14).abs() < 0.01, "{}", above / 4000.0);
+            let expected = Attributes::expected(sex, &mother, &father)[Attribute::Strength];
+            assert!((above - (expected - usual)).abs() < 0.02, "{above}");
+            assert!(handed[0].abs_diff(handed[1]) < 200, "{handed:?}");
+            assert!(handed[2].abs_diff(800) < 120, "{handed:?}");
+        }
+    }
+
+    /// Over generations people neither become all the same nor drift apart.
+    #[test]
+    fn differences_last() {
+        let mut chance = Chance::new(4, 11);
+        let mut all: Vec<_> = (0..600)
+            .map(|i| Attributes::draw(Sex::ALL[i % 2], &mut chance))
+            .collect();
+        for _ in 0..12 {
+            all = (0..600)
+                .map(|i| {
+                    let mother = all[2 * chance.below(300)];
+                    let father = all[2 * chance.below(300) + 1];
+                    Attributes::inherit(Sex::ALL[i % 2], &mother, &father, &mut chance).0
+                })
+                .collect();
+        }
+        for attribute in Attribute::ALL {
+            let off = |i: usize| all[i][attribute] - attribute.mean(Sex::ALL[i % 2]);
+            let spread = ((0..600).map(|i| off(i) * off(i)).sum::<f32>() / 600.0).sqrt();
+            let usual = attribute.spread();
+            assert!(spread > 0.6 * usual && spread < 1.5 * usual, "{spread}");
         }
     }
 

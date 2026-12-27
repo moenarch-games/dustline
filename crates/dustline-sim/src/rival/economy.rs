@@ -185,6 +185,36 @@ impl Mind {
         }
     }
 
+    /// Brings a single woman together with the man their children would gain the most from.
+    fn introduce_one(world: &World, tribe: TribeId, home: BaseId) -> Option<Command> {
+        let single = |sex| {
+            let all = world.residents(home);
+            all.filter(move |p| p.sex == sex && p.is_single())
+                .map(|p| p.id)
+        };
+        for a in single(Sex::Woman) {
+            let men = single(Sex::Man).filter(|b| world.may_unite(tribe, a, *b).is_ok());
+            let gain = |b: &PersonId| world.promise(a, *b).1;
+            let best = men.max_by(|x, y| gain(x).total_cmp(&gain(y)).then(y.cmp(x)));
+            if let Some(b) = best {
+                return Some(Command::Introduce { a, b });
+            }
+        }
+        None
+    }
+
+    pub(super) fn introduce(
+        &self,
+        world: &World,
+        tribe: TribeId,
+        home: BaseId,
+        orders: &mut Vec<Command>,
+    ) {
+        if self.doctrine.matches {
+            orders.extend(Self::introduce_one(world, tribe, home));
+        }
+    }
+
     /// Has children who already lend a hand learn a trade where somebody teaches them: half of them
     /// to fight, the others what they are best at of what the tribe can use more of.
     pub(super) fn teach_the_young(&self, world: &World, home: BaseId, orders: &mut Vec<Command>) {

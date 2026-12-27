@@ -7,8 +7,8 @@ use dustline_sim::people::Fate;
 use dustline_sim::rival::{Doctrine, Mind};
 use dustline_sim::world::Defeat;
 use dustline_sim::{
-    BaseId, BuildingId, BuildingKind, Command, Event, FogOfWar, Order, PersonId, Profession,
-    Refusal, Resource, Setup, Sex, Target, Task, TribeId, Unit, World,
+    Attribute, Attributes, BaseId, BuildingId, BuildingKind, Command, Event, FogOfWar, Gift, Order,
+    PersonId, Profession, Refusal, Resource, Setup, Sex, Target, Task, TribeId, Unit, World,
 };
 
 const US: TribeId = TribeId(0);
@@ -331,4 +331,68 @@ fn an_expecting_soldier_is_spared() {
     world.tribes[0].mind = Some(Mind::new(Doctrine::STEADY));
     play(&mut world, 60.0, true);
     assert_eq!(world.people[mother.index()].order, None);
+}
+
+/// The player brings two together, and what their children are like can be told from both.
+#[test]
+fn couples_can_be_introduced_and_children_take_after_them() {
+    let mut world = quiet(4);
+    shelters(&mut world, 5);
+    for person in &mut world.people {
+        person.partner = None;
+        person.carrying = None;
+    }
+    let first = |sex| world.folk(US).find(|p| p.sex == sex).unwrap().id;
+    let (woman, man) = (first(Sex::Woman), first(Sex::Man));
+    let other = world
+        .folk(US)
+        .find(|p| p.sex == Sex::Man && p.id != man)
+        .unwrap()
+        .id;
+    let strong = |world: &mut World, id: PersonId| {
+        let person = &mut world.people[id.index()];
+        let more = Attribute::Strength.mean(person.sex) + 0.35;
+        person.attributes = Attributes::usual(person.sex).with(Attribute::Strength, more);
+    };
+    strong(&mut world, woman);
+    strong(&mut world, man);
+    assert_eq!(world.promise(woman, man), world.promise(man, woman));
+    assert_eq!(world.promise(woman, man).0, Profession::Driver);
+    let introduce = |a, b| Command::Introduce { a, b };
+    // Whoever still misses their own people wants nobody, nor do two of one sex.
+    world.people[man.index()].uprooted = 0.3;
+    assert_eq!(
+        world.apply(US, &introduce(woman, man)),
+        Err(Refusal::NoMatch)
+    );
+    world.people[man.index()].uprooted = 0.0;
+    assert_eq!(
+        world.apply(US, &introduce(man, other)),
+        Err(Refusal::NoMatch)
+    );
+    assert_eq!(
+        world.apply(THEM, &introduce(woman, man)),
+        Err(Refusal::NotYours)
+    );
+    world.apply(US, &introduce(man, woman)).unwrap();
+    assert_eq!(world.people[woman.index()].partner, Some(man));
+    assert_eq!(
+        world.apply(US, &introduce(woman, other)),
+        Err(Refusal::NoMatch)
+    );
+    world.people[woman.index()].carrying = Some(Carrying {
+        done: 0.99,
+        father: man,
+    });
+    let events = play(&mut world, 10.0, true);
+    let born = events.iter().find_map(|e| match e {
+        Event::Born(id) if world.people[id.index()].tribe == US => Some(*id),
+        _ => None,
+    });
+    let child = &world.people[born.expect("a child").index()];
+    assert_eq!(child.parents, Some([woman, man]));
+    let gift = child.gifts.unwrap()[Attribute::Strength as usize];
+    let above = child.attributes[Attribute::Strength] - Attribute::Strength.mean(child.sex);
+    assert!(gift == Gift::Own || (above - 0.35).abs() < 0.12, "{above}");
+    assert!(world.people[woman.index()].is_kin(child));
 }

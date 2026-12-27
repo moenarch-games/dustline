@@ -489,6 +489,7 @@ impl World {
             uprooted: 0.0,
             kept: false,
             parents: None,
+            gifts: None,
             partner: None,
             carrying: None,
             recovery: 0.0,
@@ -858,7 +859,8 @@ impl World {
         let person = &self.people[person.index()];
         let terms = people::terms(person.profession, person.skill, to);
         Terms {
-            seconds: terms.seconds * self.ways(person.tribe).schooling,
+            seconds: terms.seconds * self.ways(person.tribe).schooling
+                / person.attributes[Attribute::Wits],
             ..terms
         }
     }
@@ -1141,6 +1143,11 @@ impl World {
             }
             Command::Children { welcome } => {
                 self.tribes[tribe.index()].welcomes_children = *welcome;
+                Ok(())
+            }
+            Command::Introduce { a, b } => {
+                self.may_unite(tribe, *a, *b)?;
+                self.unite(*a, *b);
                 Ok(())
             }
             Command::Quarter { give } => {
@@ -1454,7 +1461,10 @@ impl World {
             .iter()
             .filter_map(|(bad, risk)| bad.then_some(risk))
             .sum::<f32>();
-            risk > 0.0 && !person.sick && self.chance.unit() < risk * 10.0 * TICK / DAY
+            risk > 0.0 && !person.sick && {
+                let risk = risk / person.toughness();
+                self.chance.unit() < risk * 10.0 * TICK / DAY
+            }
         };
         let person = &mut self.people[i];
         person.sick |= falls_ill;
@@ -1479,7 +1489,7 @@ impl World {
         }
         let aboard = matches!(person.place, Place::Aboard(_));
         if !resting {
-            let effort = if aboard { 0.6 } else { 1.0 } / person.attributes[Attribute::Stamina];
+            let effort = if aboard { 0.6 } else { 1.0 } / person.attributes[Attribute::Toughness];
             person.fatigue = (person.fatigue + FATIGUE * TICK * effort).min(1.3);
         }
         person.regret = (person.regret - 0.18 * TICK / (4.0 * DAY)).max(0.0);
@@ -1501,7 +1511,7 @@ impl World {
                 (false, true, _) => 60.0,
                 (false, false, false) => 25.0,
                 (false, false, true) => 0.0,
-            } * person.attributes[Attribute::Stamina];
+            } * person.attributes[Attribute::Toughness];
         }
         if treated && person.sick && person.health > 60.0 {
             person.sick = false;
@@ -1822,7 +1832,8 @@ pub(crate) const PRACTICE: f32 = 0.5 / (6.0 * DAY);
 
 impl Person {
     pub(crate) fn practise(&mut self, share: f32) {
-        self.skill = (self.skill + PRACTICE * share * TICK).min(1.0);
+        let pace = PRACTICE * self.attributes[Attribute::Wits];
+        self.skill = (self.skill + pace * share * TICK).min(1.0);
     }
 
     /// Ends the training with `skill`.

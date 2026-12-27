@@ -5,8 +5,8 @@ use dustline_sim::replay::{Match, Record};
 use dustline_sim::rival::{Doctrine, Mind};
 use dustline_sim::world::Defeat;
 use dustline_sim::{
-    BaseId, BuildingKind, Clan, Command, Event, Order, PersonId, Profession, Refusal, Resource,
-    Route, Setup, Source, TICKS_PER_SECOND, TribeId, Unit, VehicleId, VehicleKind, World,
+    Attribute, BaseId, BuildingKind, Clan, Command, Event, Order, PersonId, Profession, Refusal,
+    Resource, Route, Setup, Source, TICKS_PER_SECOND, TribeId, Unit, VehicleId, VehicleKind, World,
 };
 
 const US: TribeId = TribeId(0);
@@ -291,16 +291,21 @@ fn a_second_profession_costs_what_the_rules_say() {
         assert_eq!(world.people[id.index()].profession, to);
         terms
     };
+    let wits = world.people[id.index()].attributes[Attribute::Wits];
+    let slower = |terms: people::Terms| people::Terms {
+        seconds: terms.seconds / wits,
+        ..terms
+    };
     let first = learn(&mut world, Profession::Farmer);
     assert_eq!(
         first,
-        people::terms(Profession::Hand, 0.0, Profession::Farmer)
+        slower(people::terms(Profession::Hand, 0.0, Profession::Farmer))
     );
     assert_eq!(first.lost_skill, 0.0);
     let farmed = world.people[id.index()].skill;
     let second = learn(&mut world, Profession::Mechanic);
-    let fresh = people::terms(Profession::Hand, 0.0, Profession::Mechanic);
-    assert_eq!(second.seconds, fresh.seconds * RETRAINING);
+    let fresh = slower(people::terms(Profession::Hand, 0.0, Profession::Mechanic));
+    assert!((second.seconds - fresh.seconds * RETRAINING).abs() < 0.01);
     assert_eq!(second.scrap, fresh.scrap + RETRAINING_SCRAP);
     assert!(second.lost_skill >= farmed);
     let person = &world.people[id.index()];

@@ -29,7 +29,7 @@ pub mod vehicle;
 mod work;
 pub mod world;
 
-pub use body::{Attribute, Attributes, Sex};
+pub use body::{Attribute, Attributes, Gift, Sex};
 pub use building::{Base, Building, BuildingKind};
 pub use clan::{Clan, Lore, Ways};
 pub use command::{Command, Order, Refusal, Route, Source};

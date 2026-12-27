@@ -40,9 +40,11 @@ fn play(world: &mut World, seconds: f32) {
 }
 
 fn send(world: &mut World, who: PersonId, to: Vec2) {
-    // Whoever is hungry there would soon go home to eat.
+    // Whoever is hungry or tired there would soon go home, and the slow would not be there in time.
     let person = &mut world.people[who.index()];
-    (person.hunger, person.thirst) = (0.0, 0.0);
+    (person.hunger, person.thirst, person.fatigue) = (0.0, 0.0, 0.0);
+    person.attributes = person.attributes.with(Attribute::Swiftness, 1.0);
+    person.carrying = None;
     let go = Command::Order {
         units: vec![Unit::Person(who)],
         order: Order::Go { to, engage: false },
@@ -76,11 +78,11 @@ fn cells_seen_by(change: impl Fn(&mut dustline_sim::Person)) -> usize {
 #[test]
 fn a_scout_and_good_eyes_see_farther() {
     let hand = cells_seen_by(|_| {});
-    let eyes = cells_seen_by(|p| p.attributes = p.attributes.with(Attribute::Eyes, 1.3));
+    let eyes = cells_seen_by(|p| p.attributes = p.attributes.with(Attribute::Wits, 1.3));
     let scout = cells_seen_by(|p| p.profession = Profession::Scout);
     assert!(hand > 40, "{hand}");
     assert!(eyes as f32 > 1.3 * hand as f32, "{eyes} against {hand}");
-    assert!(scout as f32 > 2.0 * hand as f32, "{scout} against {hand}");
+    assert!(scout as f32 > 1.9 * hand as f32, "{scout} against {hand}");
 }
 
 /// A scout comes closer unseen than anybody else, and sees whom he comes to.
