@@ -192,21 +192,17 @@ const PLANS: &[Plan] = &[
     plan("raids", |d| {
         d.raids = Some((280.0, 150.0));
     }),
-    // The ordinary enemy's own way, and one that calls everybody back to a camp in danger.
+    // The ordinary enemy's own way.
     plan("ordinary", |d| {
         *d = Doctrine::RAIDERS;
-    }),
-    plan("covers", |d| {
-        d.covers = true;
     }),
     plan("escorts", |d| {
         d.escorts = true;
     }),
-    // Raids where nobody guards, guards where it hauls, and keeps enough for the camp.
+    // Raids where nobody guards, guards where it hauls, and strikes when it is a third stronger: how a
+    // hard enemy plays.
     plan("weighs", |d| {
-        d.raids = Some((280.0, 150.0));
-        d.strike_size = 17;
-        d.advantage = 1.35;
+        *d = Doctrine::WARLORDS;
     }),
     // Hauls and looks around, but its soldiers never leave the camp.
     plan("guards only", |d| {

@@ -64,9 +64,6 @@ pub struct Doctrine {
     /// Whether it looks before it leaps: it goes for the enemy it can beat instead of the nearest,
     /// raids where few defend, breaks a losing fight off and keeps trucks out of one.
     pub weighs: bool,
-    /// Whether it meets an attack with everybody together, calls its raiders back for that, and keeps
-    /// raiders from places that are guarded.
-    pub covers: bool,
     /// Whether it posts guards where it hauls as soon as others were seen there.
     pub escorts: bool,
     /// How likely to run within a day whoever it took may be to work outside the camp.
@@ -101,7 +98,6 @@ impl Doctrine {
         scouts: 1,
         expands: None,
         weighs: true,
-        covers: false,
         escorts: false,
         trusts: 0.15,
         matches: false,
@@ -129,26 +125,17 @@ impl Doctrine {
         ..Self::RAIDERS
     };
 
-    /// Arms early and spends nothing on guns on wheels but what its people are made for. It meets an
-    /// attack with everybody together, holds the sites it hauls from, raids late, and waits
-    /// until it is twice as strong as a camp, for people at home beat as many who come. Then it sees
-    /// that through: who turns back is shot on the way.
+    /// Quick, arms half of its people and does everything there is to do outside: it raids early and often,
+    /// posts guards where it hauls, sends guns on wheels along, and goes for a camp as soon as it
+    /// is a third stronger.
     pub const WARLORDS: Self = Self {
         tempo: 1,
-        soldiers: 0.5,
-        armed_women: 0.3,
-        raids: Some((700.0, 400.0)),
-        raid_size: 4,
-        strike_size: 26,
-        advantage: 2.0,
-        guard: 0.25,
-        posts: 2,
-        trucks: 2,
-        buggies: 0,
-        scouts: 1,
-        expands: Some(1500.0),
-        weighs: false,
-        covers: false,
+        soldiers: 0.46,
+        armed_women: 0.25,
+        strike_size: 17,
+        advantage: 1.35,
+        buggies: 2,
+        scouts: 2,
         escorts: true,
         matches: true,
         ..Self::RAIDERS

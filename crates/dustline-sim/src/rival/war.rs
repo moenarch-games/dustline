@@ -19,11 +19,6 @@ use crate::world::{BASE_REACH, World};
 const LURKING: f32 = 95.0;
 /// Metres a party covers in a second, with a margin.
 const MARCH: f32 = 3.0;
-/// How near to a camp enemies are met, how strong they have to be for that, and how far before the
-/// camp the defenders gather.
-const APPROACH: f32 = 125.0;
-const ALARMING: f32 = 3.0;
-const AHEAD: f32 = 12.0;
 /// Soldiers who guard where the tribe hauls: enough that a truck there has to be fought for.
 const KEEPERS: usize = 3;
 /// How far around raiders those they fight are counted.
@@ -49,8 +44,6 @@ enum Aim {
     Strike(TribeId),
     /// Back to the camp, to defend it or to get away.
     Home(BaseId),
-    /// Together before the camp, while enemies come near.
-    Stand(BaseId),
 }
 
 /// Soldiers sent out together.
@@ -88,22 +81,6 @@ fn armed(world: &World, tribe: TribeId, foe: TribeId) -> impl Iterator<Item = (V
         .map(|s| (s.at, s.power))
 }
 
-/// Where to meet those who come near `camp`, if they are enough to be met.
-fn post_before(world: &World, tribe: TribeId, camp: Vec2) -> Option<Vec2> {
-    let foes = world.view(tribe).foes();
-    let near: Vec<(Vec2, f32)> = foes
-        .filter(|s| s.power > 0.0 && s.at.distance(camp) < APPROACH)
-        .map(|s| (s.at, s.power))
-        .collect();
-    let power: f32 = near.iter().map(|(_, power)| power).sum();
-    if power < ALARMING {
-        return None;
-    }
-    let middle = near.iter().map(|(at, power)| *at * *power).sum::<Vec2>() / power;
-    let ahead = middle - camp;
-    Some(camp + ahead.clamp_length_max(AHEAD))
-}
-
 fn go(units: Vec<Unit>, to: Vec2) -> Command {
     Command::Order {
         units,
@@ -132,11 +109,6 @@ impl Mind {
             }
         }
         self.listen(world, tribe);
-        if self.doctrine.covers {
-            for base in world.bases_of(tribe) {
-                self.stand(world, tribe, base.id, orders);
-            }
-        }
         self.show_mercy(world, tribe, orders);
         let strikes = |party: &Party| matches!(party.aim, Aim::Strike(_));
         if had_sortie && !self.parties.iter().any(sorties) {
@@ -253,35 +225,6 @@ impl Mind {
         true
     }
 
-    /// Wakes and gathers whoever can fight where enemies come from: one by one they would fall.
-    fn stand(&mut self, world: &World, tribe: TribeId, home: BaseId, orders: &mut Vec<Command>) {
-        let camp = world.bases[home.index()].at;
-        let Some(at) = post_before(world, tribe, camp) else {
-            return;
-        };
-        let near = |p: &&Person| p.is_soldier() && p.is_up() && p.spot().distance(camp) < HOME;
-        let ready = world.folk(tribe).filter(near);
-        let people: Vec<PersonId> = ready
-            .filter(|p| p.order.is_none() && p.carrying.is_none() && p.health > 40.0)
-            .map(|p| p.id)
-            .collect();
-        if people.is_empty() {
-            return;
-        }
-        orders.push(go(units(&people), at));
-        let standing = |party: &&mut Party| party.aim == Aim::Stand(home);
-        if let Some(party) = self.parties.iter_mut().find(standing) {
-            party.people.extend(people);
-            party.sent = party.people.len();
-        } else {
-            self.parties.push(Party {
-                sent: people.len(),
-                people,
-                aim: Aim::Stand(home),
-            });
-        }
-    }
-
     /// Looks after a party that is out; `None` when it is over.
     fn keep_up(
         &mut self,
@@ -299,24 +242,6 @@ impl Mind {
         if alive == 0 {
             self.rest(world);
             return None;
-        }
-        if let Aim::Stand(home) = party.aim {
-            let home = &world.bases[home.index()];
-            let Some(at) = post_before(world, tribe, home.at).filter(|_| !home.lost) else {
-                orders.push(Command::Release {
-                    units: units(&party.people),
-                });
-                return None;
-            };
-            let astray = |id: &&PersonId| {
-                let to = goal(world.people[id.index()].order);
-                to.is_some_and(|to| to.distance(at) > 18.0)
-            };
-            let astray: Vec<PersonId> = party.people.iter().filter(astray).copied().collect();
-            if !astray.is_empty() {
-                orders.push(go(units(&astray), at));
-            }
-            return Some(party);
         }
         let person = |id: &PersonId| &world.people[id.index()];
         // Whoever goes home to eat or heal does not count for where the others are.
@@ -379,7 +304,6 @@ impl Mind {
                 over |= base.lost || base.at.distance(middle) < 30.0;
             }
             Aim::Strike(foe) => over |= world.tribes[foe.index()].defeat.is_some(),
-            Aim::Stand(_) => {}
         }
         if over {
             self.garrison(world, home, middle, &party, orders);
@@ -407,18 +331,10 @@ impl Mind {
         }
         if let (Some(home), false) = (home, matches!(party.aim, Aim::Home(_))) {
             let at = world.bases[home.index()].at;
-            // Nobody storms a camp while their own falls, unless they are about to win or almost there.
-            let to = goal(person(&party.people[0]).order);
-            let nearer = to.is_none_or(|to| middle.distance(at) < middle.distance(to));
-            let attacked = self.doctrine.covers
-                && nearer
-                && middle.distance(at) > HOME
-                && view.threat(at, 70.0) > 1.0 + view.strength(at, HOME)
-                && !matches!(party.aim, Aim::Strike(foe) if view.is_helpless(foe, 4));
             let losing = self.doctrine.weighs
                 && middle.distance(at) > HOME
                 && view.threat(middle, SKIRMISH) > 1.7 * view.strength(middle, SKIRMISH).max(ours);
-            if attacked || losing {
+            if losing {
                 orders.push(Command::Order {
                     units: units(&party.people),
                     order: Order::Home,
@@ -686,9 +602,7 @@ impl Mind {
         orders: &mut Vec<Command>,
     ) {
         let size = self.doctrine.raid_size;
-        // Whoever thinks of its camp keeps as many there as it sends.
-        let stay = if self.doctrine.covers { size } else { 1 };
-        if self.doctrine.raids.is_none() || fresh.len() < size + stay {
+        if self.doctrine.raids.is_none() || fresh.len() <= size {
             return;
         }
         let raiders = &fresh[..size];
@@ -724,8 +638,8 @@ impl Mind {
             let mut score = worth / (1.0 + site.at.distance(home.at) / 200.0);
             if self.doctrine.weighs {
                 let theirs = view.threat(site.at, 65.0);
-                // Who covers its own does not throw them away on a guarded place.
-                if theirs > if self.doctrine.covers { 0.35 } else { 0.6 } * ours {
+                // Nobody throws them away on a guarded place.
+                if theirs > 0.6 * ours {
                     continue;
                 }
                 score /= 1.0 + theirs / ours;
