@@ -65,7 +65,7 @@ pub fn people(world: &World, us: TribeId, tribe: TribeId) -> &'static str {
 /// What is special about `clan` when somebody learns `trade`.
 pub fn lesson(clan: dustline_sim::Clan, trade: Profession) -> Option<&'static str> {
     let ways = clan.ways();
-    if trade == Profession::Soldier && ways.bear_arms.len() < Sex::ALL.len() {
+    if trade.is_armed() && ways.bear_arms.len() < Sex::ALL.len() {
         Some("Only the men of our people bear arms.")
     } else if trade == Profession::Scout && ways.armed_scouts {
         Some("Our scouts carry rifles, and train twice as long to be masters.")
@@ -156,7 +156,8 @@ pub fn doing(world: &World, person: &Person) -> String {
         Task::Board { .. } => "Going to a vehicle".into(),
         Task::Ride => "In a vehicle".into(),
         Task::Treat { patient, .. } => {
-            format!("Treating {}", world.people[patient.index()].name)
+            let patient = &world.people[patient.index()];
+            format!("Treating {}", patient.name)
         }
         Task::Guard => "On watch".into(),
         Task::March => match person.order {

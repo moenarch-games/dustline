@@ -1,0 +1,180 @@
+//! What each of the ten professions does that no other does.
+
+use dustline_sim::building::SEAM;
+use dustline_sim::combat::{LONG_RIFLE, RIFLE};
+use dustline_sim::{
+    Attributes, BuildingKind, Command, FogOfWar, Order, PersonId, Profession, Resource, Setup, Sex,
+    Task, TribeId, Unit, World,
+};
+use glam::Vec2;
+
+const US: TribeId = TribeId(0);
+const THEM: TribeId = TribeId(1);
+
+fn quiet(seed: u64) -> World {
+    let mut world = World::new(&Setup::duel(seed).under(FogOfWar::Off));
+    for tribe in &mut world.tribes {
+        tribe.mind = None;
+    }
+    for person in &mut world.people {
+        person.profession = Profession::Hand;
+    }
+    world
+}
+
+fn play(world: &mut World, seconds: f32) {
+    let until = world.seconds() + seconds;
+    while world.seconds() < until {
+        world.tick();
+        world.take_events();
+    }
+}
+
+/// Somebody usual of a trade, rested and fed.
+fn somebody(world: &mut World, tribe: TribeId, trade: Profession, at: Vec2) -> PersonId {
+    let base = world.bases_of(tribe).next().unwrap().id;
+    let id = world.recruit(tribe, base, at);
+    let person = &mut world.people[id.index()];
+    person.profession = trade;
+    person.skill = 0.5;
+    person.attributes = Attributes::usual(Sex::Man);
+    (person.hunger, person.thirst, person.fatigue) = (0.0, 0.0, 0.0);
+    id
+}
+
+/// Eight of each on open ground, `apart` metres from each other; how many of the first and of the
+/// second are up when one side is beaten or time is up.
+fn duel(first: Profession, second: Profession, apart: f32) -> [usize; 2] {
+    let mut up = [0; 2];
+    for seed in 0..4 {
+        let mut world = quiet(seed);
+        let mut all = [Vec::new(), Vec::new()];
+        for i in 0..8 {
+            for (tribe, trade, side) in [(US, first, -0.5), (THEM, second, 0.5)] {
+                let at = Vec2::new(side * apart, i as f32 * 2.5 - 9.0);
+                let id = somebody(&mut world, tribe, trade, at);
+                let person = &mut world.people[id.index()];
+                person.task = Task::March;
+                person.order = Some(Order::Guard { at });
+                all[tribe.index()].push(id);
+            }
+        }
+        play(&mut world, 45.0);
+        for (side, ids) in all.iter().enumerate() {
+            up[side] += ids
+                .iter()
+                .filter(|id| {
+                    let person = &world.people[id.index()];
+                    person.is_up() && person.tribe.index() == side
+                })
+                .count();
+        }
+    }
+    up
+}
+
+/// Marksmen beat soldiers from afar, soldiers beat them up close.
+#[test]
+fn everybody_who_bears_arms_has_a_distance() {
+    const { assert!(LONG_RIFLE.range > RIFLE.range) };
+    let [marksmen, soldiers] = duel(Profession::Marksman, Profession::Soldier, 36.0);
+    assert!(marksmen > soldiers + 8, "{marksmen} against {soldiers}");
+    let [marksmen, soldiers] = duel(Profession::Marksman, Profession::Soldier, 10.0);
+    assert!(soldiers > marksmen, "{marksmen} against {soldiers}");
+}
+
+/// `kind`, ready, at our camp.
+fn stands(world: &mut World, kind: BuildingKind) {
+    let base = &world.bases[0];
+    let (id, about) = (base.id, base.at + Vec2::Y * 14.0);
+    let at = world.find_place(id, kind, about).unwrap();
+    world.bases[0].stock[Resource::Scrap] = 100.0;
+    let order = Command::Build {
+        base: id,
+        kind,
+        at,
+        yaw: 0.0,
+    };
+    world.apply(US, &order).unwrap();
+    let building = world.buildings.last_mut().unwrap();
+    assert_eq!(building.kind, kind);
+    (building.built, building.health) = (1.0, kind.spec().toughness);
+}
+
+/// Scavengers bring home more scrap than hands.
+#[test]
+fn scavengers_bring_more() {
+    let brought = |trade: Profession| {
+        let mut world = quiet(1);
+        world.bases[0].focus = Some(Resource::Scrap);
+        world.bases[0].stock = dustline_sim::Stock::new(100.0, 100.0, 100.0, 0.0);
+        // Six of them gather; the others would lend a hand, and are kept from it.
+        let grown = world.folk(US).filter(|p| p.is_grown());
+        let ids: Vec<PersonId> = grown.map(|p| p.id).collect();
+        for id in &ids[..6] {
+            world.people[id.index()].profession = trade;
+        }
+        let order = Command::Order {
+            units: ids[6..].iter().copied().map(Unit::Person).collect(),
+            order: Order::Guard {
+                at: world.bases[0].at,
+            },
+        };
+        world.apply(US, &order).unwrap();
+        play(&mut world, 60.0);
+        world.bases[0].stock[Resource::Scrap]
+    };
+    let (hands, scavengers) = (brought(Profession::Hand), brought(Profession::Scavenger));
+    assert!(
+        scavengers > 1.4 * hands && hands > 0.0,
+        "{scavengers} against {hands}"
+    );
+}
+
+/// Miners bring in scrap without leaving the camp, until nothing is left under it.
+#[test]
+fn miners_dig_at_home() {
+    let dug = |left: f32| {
+        let mut world = quiet(1);
+        stands(&mut world, BuildingKind::Mine);
+        world.bases[0].stock = dustline_sim::Stock::new(100.0, 100.0, 100.0, 0.0);
+        world.bases[0].seam = left;
+        for person in world.people.iter_mut().filter(|p| p.tribe == US) {
+            person.profession = Profession::Miner;
+            person.kept = person.is_grown();
+        }
+        play(&mut world, 60.0);
+        let base = &world.bases[0];
+        assert!((left - base.seam - base.stock[Resource::Scrap]).abs() < 0.1);
+        base.stock[Resource::Scrap]
+    };
+    let usual = dug(SEAM);
+    assert!((8.0..40.0).contains(&usual), "{usual}");
+    assert!((dug(3.0) - 3.0).abs() < 0.1);
+}
+
+/// With a nurse in a nursery children grow up sooner; with a nurse near, births are safer.
+#[test]
+fn nurses_are_for_mothers_and_children() {
+    let grown_by = |trade: Profession, nursery: bool| {
+        let mut world = quiet(2);
+        let at = world.bases[0].at + Vec2::X * 10.0;
+        if nursery {
+            stands(&mut world, BuildingKind::Nursery);
+        }
+        somebody(&mut world, US, trade, at);
+        let child = somebody(&mut world, US, Profession::Hand, at);
+        world.people[child.index()].years = 5.0;
+        let mother = world.folk(US).find(|p| p.sex == Sex::Woman).unwrap().id;
+        let risk = world.birth_risk(&world.people[mother.index()]);
+        play(&mut world, 40.0);
+        (world.people[child.index()].years - 5.0, risk)
+    };
+    let alone = grown_by(Profession::Hand, true);
+    let outside = grown_by(Profession::Nurse, false);
+    let nurse = grown_by(Profession::Nurse, true);
+    assert_eq!(alone, grown_by(Profession::Medic, true));
+    assert!((outside.0 - alone.0).abs() < 1e-3);
+    assert!(nurse.0 > 1.1 * alone.0, "{nurse:?} against {alone:?}");
+    assert!(nurse.1 < 0.7 * alone.1);
+}

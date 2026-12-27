@@ -4,8 +4,8 @@ A real-time strategy game for desktop and browser, seen from above. You lead a t
 survivors in a post-apocalyptic wasteland. Water, fuel, food and scrap are scarce and other
 tribes want them too, so you fight over them. You win by conquering the enemy tribes, or by wiping them out.
 
-- **Your people are the resource that matters.** You decide who becomes a soldier, a farmer,
-  a driver, a mechanic, a medic or a scout, and you keep them fed, rested, healthy and willing to
+- **Your people are the resource that matters.** You decide who learns which of ten
+  professions, from miner to marksman and nurse, and you keep them fed, rested, healthy and willing to
   follow. A profession is close to permanent: changing it is possible but costs a great deal.
 - **It is a tribe of men and women.** They differ in what they are good at, and only their children
   let the tribe grow. Lose the one or the other and it ends.
@@ -61,9 +61,23 @@ its people have had enough and leave, or when no other generation can follow. Th
   somebody is made for: strength (gathers, carries, builds), toughness (takes wounds, tires late), swiftness (walks), steadiness
   (shoots, makes vehicles), care (heals, farms) and wits (sees far, learns). Men and women differ in them, evenly, and
   individuals more than that. Farmers first, then a mechanic, a driver, a
-  medic and soldiers. A second profession costs about four times the time, and scrap.
+  scavenger, soldiers, a nurse and a medic. A second profession costs about four times the time, and scrap.
+
+  | | What only they do | What counts | Where |
+  | --- | --- | --- | --- |
+  | Farmer | grows food in a greenhouse, for about six | care, toughness | in the camp |
+  | Miner | digs scrap or fuel in a mine, whatever is shorter, until nothing is left under the camp | strength, toughness | in the camp |
+  | Scavenger | gathers scrap and fuel twice as fast, brings half as much again, goes twice as far for it | strength, swiftness | out on the land |
+  | Driver | drives | strength, wits | out on the land |
+  | Mechanic | builds fast, makes and mends vehicles | steadiness, strength | in the camp |
+  | Scout | explores, sees far, is hard to see, counts exactly | wits, swiftness | out on the land |
+  | Soldier | fights on the move and at every distance | steadiness, toughness | where they are sent |
+  | Marksman | shoots farthest and hardest, but slowly, and badly on the move or up close | steadiness, wits | where they are sent |
+  | Medic | saves who is badly wounded, heals in the infirmary | care, swiftness | in the camp |
+  | Nurse | looks after eight children in a nursery, who grow up a third faster; helps at births | care, wits | in the camp |
+
 - **Think of the next generation**: the tribe grows by its own children. Couples have them while there
-  is food, water, a free bed, peace and good morale. An expecting woman is spared heavy work in the end, a medic and an
+  is food, water, a free bed, peace and good morale. An expecting woman is spared heavy work in the end, a nurse and an
   infirmary make the birth safer, and a child eats for six minutes before it can learn anything.
   Children take after their mother or their father in each value: *Find a partner*, for whoever is single, shows what
   the children of two would be made for. Every
@@ -83,7 +97,8 @@ its people have had enough and leave, or when no other generation can follow. Th
 - **Conquer or destroy**: three of your soldiers who stand in a camp for 15 seconds while nobody there can fight
   take it, with its people, buildings and stores. At first they would run away, the likelier the more of theirs fell, but only from *open*
   work, out on the land: gathering, driving, scouting, fighting away from home. Nobody runs from *closed* work in the camp and its
-  buildings. Whoever is taken is kept in until you let them out, so have greenhouses and a workshop for them, or risk it. The risk
+  buildings. Whoever is taken is kept in until you let them out, so have greenhouses, a mine, an infirmary or a nursery for them,
+  or risk it. The risk
   fades with time, and the panel shows it: after two to five days they stay of their own accord. As long as one of them is
   with you, you can build what only their people can. A camp yields only while you give quarter, the switch under the list of tribes: your people then spare
   who does not fight, and are not shot at by them. Without quarter everybody fights you to the last, camps burn, and only children come to you.

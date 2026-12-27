@@ -215,7 +215,7 @@ const THORNWELL: Ways = Ways {
     wait: 0.7,
     aim_at_home: 1.3,
     aim_abroad: 0.85,
-    stands_firm: 1.4,
+    stands_firm: 1.1,
     ..USUAL
 };
 

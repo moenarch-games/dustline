@@ -162,6 +162,13 @@ pub const LARGER: f32 = 1.28;
 
 /// Somebody of `trade`.
 pub fn person(trade: Profession, pose: Pose) -> Model {
+    // Who has no garb of their own is told by its colour.
+    let trade = match trade {
+        Profession::Marksman => Profession::Soldier,
+        Profession::Nurse => Profession::Medic,
+        Profession::Miner | Profession::Scavenger => Profession::Hand,
+        trade => trade,
+    };
     let mut m = Maker::new(trade as u32 * 31);
     let (coat, legs) = match trade {
         Profession::Hand => (CLOTH, Vec3::new(0.16, 0.12, 0.085)),
@@ -170,7 +177,7 @@ pub fn person(trade: Profession, pose: Pose) -> Model {
         Profession::Driver => (Vec3::new(0.26, 0.10, 0.035), Vec3::new(0.07, 0.065, 0.06)),
         Profession::Mechanic => (Vec3::new(0.80, 0.50, 0.04), Vec3::new(0.10, 0.11, 0.14)),
         Profession::Scout => (Vec3::new(0.46, 0.36, 0.22), Vec3::new(0.30, 0.24, 0.16)),
-        Profession::Medic => (Vec3::new(0.85, 0.85, 0.82), Vec3::new(0.55, 0.55, 0.53)),
+        _ => (Vec3::new(0.85, 0.85, 0.82), Vec3::new(0.55, 0.55, 0.53)),
     };
     let skin = Vec3::new(0.42, 0.25, 0.15);
     let swing = match pose {
@@ -299,7 +306,7 @@ pub fn person(trade: Profession, pose: Pose) -> Model {
             m.rod(legs, roll[0], roll[1], 0.11);
             m.slab(STEEL, up(at(0.24, 1.26, 0.0)), at(0.10, 0.09, 0.22), bend);
         }
-        Profession::Medic => {
+        _ => {
             m.slab(Vec3::splat(0.85), crown(1.80), at(0.29, 0.11, 0.28), bend);
             m.slab(
                 Vec3::splat(0.85),
@@ -529,7 +536,7 @@ pub fn building(kind: BuildingKind) -> Model {
                 (0.25, 1.05),
             );
         }
-        BuildingKind::Shelter => {
+        BuildingKind::Shelter | BuildingKind::Nursery => {
             // Three container bunks under patched canvas.
             for i in [-1.0, 0.0, 1.0] {
                 let tone = [RUST * 1.3, PALE * 0.6, STEEL * 1.1][(i + 1.0) as usize];
@@ -647,7 +654,7 @@ pub fn building(kind: BuildingKind) -> Model {
             m.wheel(at(-w * 0.38, 0.55, d * 0.42), 0.55, 0.4);
             m.cube(TRIBE, at(0.0, h * 0.80, d * 0.27), at(w * 0.9, 0.35, 0.10));
         }
-        BuildingKind::Storehouse => {
+        BuildingKind::Storehouse | BuildingKind::Mine => {
             for (i, x) in [-0.34, 0.0, 0.34].into_iter().enumerate() {
                 let tone = [PALE * 0.7, STEEL * 1.3, PALE * 0.55][i];
                 m.drum(

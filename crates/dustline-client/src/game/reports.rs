@@ -491,7 +491,8 @@ impl Reports {
             out.find_map(|p| {
                 let what = match (p.order, p.profession) {
                     (Some(Order::Guard { .. }), _) => "our guards",
-                    (Some(_), _) | (_, Profession::Scout | Profession::Soldier) => return None,
+                    (Some(_), _) | (_, Profession::Scout) => return None,
+                    (_, trade) if trade.is_armed() => return None,
                     _ => "our people",
                 };
                 Some((armed(p.spot(), 34.0)?, "are at", what, p.spot()))

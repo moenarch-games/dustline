@@ -95,14 +95,14 @@ this milestone and open to correction.
   a day of needs lasts 170 seconds. Want lowers morale, dead companions and a change of profession do
   too; low morale slows people down and in the end they leave. Whoever goes hungry or thirsty for long
   dies. *Recommendation:* keep these; add warmth or storms only once this is fun to look after.
-- **Q4** Which professions are there? *Interim:* soldier, farmer, driver, mechanic (who also builds),
-  medic and scout; people without one gather, carry and help to build. *Recommendation:* keep the six.
+- **Q4** Which professions are there? *Answered by D8.m5:* about ten; which ones is Q13.m5. People without one
+  gather, carry and help to build.
 - **Q5** What does a change of profession cost? *Interim:* a first training takes 24 to 44 seconds and
   no scrap. A second one takes four times as long, costs 10 scrap, the whole skill is lost and the
   person's morale suffers for days. *Recommendation:* keep it. It hurts but can save a tribe that lost
   its last farmer.
 - **Q6** Which buildings are there, and at what price? *Interim:* camp, shelter, greenhouse,
-  condenser, workshop, storehouse, barracks, infirmary and guard post; the numbers are in
+  condenser, workshop, storehouse, barracks, infirmary, guard post, mine and nursery; the numbers are in
   `building.rs` and are tuned by scripted matches, not by people playing. *Recommendation:* let the
   owner play a few matches and tune what feels slow or pointless.
 - **Q7** How is a second base founded? *Interim:* a truck loads 60 scrap, 30 water and 30 food at the
@@ -111,8 +111,8 @@ this milestone and open to correction.
 - **Q8** How do the other tribes behave, and what makes one difficult? *Interim:* every enemy tribe
   has its own difficulty, and none gets anything for free: the levels are doctrines (`rival.rs`) that
   differ in how quickly they decide, how many they arm, whether they look at the odds, whether they
-  guard their haulers and how early they strike. In scripted matches of all five peoples (small land, 40 each) a careful
-  leader beats *easy* in 72 %, *normal* in 48 % and *hard* in 38 %. *Hard* waits until it is twice as strong as a camp, since people at home beat as many who come. They go for whoever holds what they
+  guard their haulers and how early they strike. In scripted matches of all five peoples (small land, 100 each) a careful
+  leader beats *easy* in 80 %, *normal* in 46 % and *hard* in 26 %. *Easy* arms few, knows fewer trades and hardly dares to attack a camp; *normal* decides half as often as *hard*. *Hard* waits until it is twice as strong as a camp, since people at home beat as many who come. They go for whoever holds what they
   need, the player or not. *Recommendation:* keep three levels and tune them once the owner has
   played against each, not before.
 - **Q9** Does the player see the whole map? *Interim:* no. A tribe sees what its people, vehicles and
@@ -152,12 +152,12 @@ this milestone and open to correction.
 
   | Attribute | What it changes | Counts for | Women | Men | Spread |
   | --- | --- | --- | --- | --- | --- |
-  | Strength | how fast somebody gathers and how much they carry, loading trucks, building, blows at arm's length; the strong eat more | hands, drivers, mechanics | 90 | 112 | 16 |
+  | Strength | how fast somebody gathers and how much they carry, loading trucks, building, blows at arm's length; the strong eat more | hands, miners, scavengers, drivers, mechanics | 90 | 112 | 16 |
   | Toughness | how much they take before they fall, healing, falling ill, how soon they tire, how safely a mother gives birth | soldiers, farmers | 105 | 97 | 16 |
-  | Swiftness | how fast they walk and run | hands, medics, scouts | 97 | 103 | 12 |
-  | Steadiness | shooting, making vehicles | soldiers, mechanics | 102 | 98 | 16 |
-  | Care | treating the hurt, growing food | farmers, medics | 107 | 94 | 16 |
-  | Wits | how far they see, also at the wheel, and how fast they learn a trade and get better at it | scouts, drivers | 102 | 99 | 16 |
+  | Swiftness | how fast they walk and run | hands, scavengers, medics, scouts | 97 | 103 | 12 |
+  | Steadiness | shooting, making vehicles | soldiers, marksmen, mechanics | 102 | 98 | 16 |
+  | Care | treating the hurt, growing food | nurses, farmers, medics | 107 | 94 | 16 |
+  | Wits | how far they see, also at the wheel, and how fast they learn a trade and get better at it | scouts, drivers, marksmen, nurses | 102 | 99 | 16 |
 
   The spread was 10 to 12 and is wider so that it matters who is taught what: a leader who taught the worst
   suited won as often as one who taught the best.
@@ -174,7 +174,7 @@ this milestone and open to correction.
     After a shelter or a camp has fallen nobody dares for 170 s. The leader can ask everybody to wait.
   - *Pregnancy:* 150 s. In the second half she does no heavy work, does not fight and walks slower;
     a wound can cost the child (10%, later 25%), and so can a long march late on.
-  - *Birth:* goes wrong in 10% of cases alone, about 5% with a medic near and 1.5% with an infirmary
+  - *Birth:* goes wrong in 10% of cases alone, about 5% with a nurse near and 1.5% with an infirmary
     too; hunger, wounds and being far from home raise it. The mother then bleeds and a medic can still
     save her; a third of such children do not live. She is spared for 60 s afterwards.
   - *Childhood:* a year lasts 22 s. Infants are kept indoors for three years; children eat and drink
@@ -278,28 +278,30 @@ this milestone and open to correction.
 - **Q7.m4** How even must the five be? *Interim:* over all lands each people wins between 40 and 60 of a
   hundred matches when an ordinary leader leads both sides, and no pairing is decided in the setup (none beyond
   90 to 10). The land may favour some: many neighbours close by suit the Rustmarch, wide land the Kestrels. Measured on
-  2026-12-27, 160 matches on each land (8 seeds, each pairing from both places), won in %:
+  2026-12-27, 320 matches on each land (16 seeds, each pairing from both places), won in %:
 
   | | Small | Medium | Large | all |
   | --- | ---: | ---: | ---: | ---: |
-  | Lanternfolk | 77 | 59 | 42 | 59 |
-  | Rustmarch | 38 | 41 | 52 | 43 |
-  | Saltwalkers | 52 | 38 | 52 | 47 |
-  | Thornwell | 56 | 62 | 55 | 58 |
-  | Kestrels | 28 | 50 | 50 | 43 |
+  | Lanternfolk | 71 | 48 | 47 | 55 |
+  | Rustmarch | 44 | 46 | 48 | 46 |
+  | Saltwalkers | 57 | 50 | 48 | 52 |
+  | Thornwell | 44 | 45 | 39 | 42 |
+  | Kestrels | 34 | 61 | 68 | 54 |
 
   | won in % against | Lanternfolk | Rustmarch | Saltwalkers | Thornwell | Kestrels |
   | --- | ---: | ---: | ---: | ---: | ---: |
-  | Lanternfolk |  | 62 | 69 | 50 | 56 |
-  | Rustmarch | 38 |  | 50 | 40 | 46 |
-  | Saltwalkers | 31 | 50 |  | 56 | 50 |
-  | Thornwell | 50 | 60 | 44 |  | 77 |
-  | Kestrels | 44 | 54 | 50 | 23 |  |
+  | Lanternfolk |  | 51 | 55 | 59 | 56 |
+  | Rustmarch | 49 |  | 45 | 53 | 38 |
+  | Saltwalkers | 45 | 55 |  | 60 | 46 |
+  | Thornwell | 41 | 47 | 40 |  | 43 |
+  | Kestrels | 44 | 62 | 54 | 57 |  |
 
-  All lands together are within the band. On single lands five of fifteen are not: the Lanternfolk win too much on small land
-  and the Kestrels too little, and by a little the Rustmarch there, the Thornwell and the Saltwalkers on medium land. Since a
-  camp can be taken the Thornwell won 71 of a hundred at first; they shoot worse
-  abroad for it (0.85 instead of 0.95 of usual). Each figure is of 64 matches and may be off by six either
+  All lands together are within the band. On single lands the Lanternfolk win too much on small land, where the Kestrels win too
+  little, and the Kestrels too much on large land. Since a camp can be taken the Thornwell won up to 70 of a hundred. Their
+  harvest, well, walls, families and aim were each tried and are not why: their leader raided less than half as often as
+  the others and kept more guards, and whoever stays at home wins. It is led like the others now; they still shoot worse
+  abroad than before (0.85 instead of 0.95 of usual), and others reckon their camp 1.1 instead of 1.4 times as hard to take. A person who plays
+  them and never raids may still find them strong. Over all lands a figure is of 384 matches and may be off by five either
   way. *Recommendation:* keep the band over all lands and let the land favour some. Tune against
   people who play once the owner has; scripts do not use what is special as well as a person can.
 - **Q8.m4** What keeps well matched tribes from outliving each other for ever? *Interim:* the drying air also
@@ -348,10 +350,11 @@ this milestone and open to correction.
   conquest: if more is wanted, begin with a truce that either side can offer and break, bought with goods a truck
   has to bring. It uses the hauling, the raids and the guards that are there; a market would need rules of its own.
 - **Q8.m5** From which work can the conquered not run (D5.m5)? *Interim:* from *closed* work: whatever is done in the camp and its
-  buildings, in greenhouse, workshop and infirmary, building and mending. *Open* is what is done out on the land: gathering,
+  buildings, in greenhouse, mine, workshop, infirmary and nursery, building and mending. *Open* is what is done out on the land: gathering,
   hauling, scouting, fighting away from home. Whoever is taken is kept in at first, and the player lets them out one by one or all
-  together; the panels say which work is which and how likely each would run. *Recommendation:* keep that rule, and add the
-  mine and the nursery of D5.m5 together with the ten professions of D8.m5, so that there is closed work for many.
+  together; the panels say which work is which and how likely each would run. *Recommendation:* keep that rule.
+  The *mine* is new: up to four miners dig scrap or fuel, whatever the camp is shorter of, out of what lies under it, 500
+  in all. So is the *nursery*: two nurses in it look after eight children each, who grow up a third faster.
 - **Q9.m5** What becomes of somebody who runs? *Interim:* they are back with their own people if those still have a camp, and gone into
   the wasteland if not. They take nothing along. *Recommendation:* keep it; it gives a beaten neighbour
   a reason to hold out, and the victor one to finish what was begun.
@@ -371,3 +374,21 @@ this milestone and open to correction.
   *Recommendation:* keep the rule as it is told here; it can be said in a sentence, and two people good at the same thing have children
   who are better at it than most. If descent is to decide more, let the player choose who has children first while beds
   are short; making children differ more from each other would only add chance.
+- **Q13.m5** Which are the ten professions (D8.m5)? *Interim:* four bring something in, two make things go, two bear arms, two
+  look after others; half of them do closed work, from which nobody runs (Q8.m5):
+
+  | | Closed work | Open work |
+  | --- | --- | --- |
+  | Bring something in | farmer, *miner* | *scavenger*, driver |
+  | Make things go | mechanic | scout |
+  | Bear arms | | soldier, *marksman* |
+  | Look after others | medic, *nurse* | |
+
+  New are the four in italics. The miner digs in a mine; the scavenger gathers scrap and fuel twice as fast as a hand and
+  twice as far away, between hands and trucks; the marksman outranges a soldier and is worth little on the move or up
+  close; the nurse works in a nursery and helps at births, which was the medic's. They wear the garb of the six there are in
+  other colours, and mine and nursery use two buildings there are, until the owner has settled which ten there are.
+  What a careful script wins without one of them (100 matches each on small land against *normal*, 46 % with all; a figure may be off by
+  ten): without a medic 46, a nurse 49, a marksman 55, a scavenger 58; with mostly marksmen 51, and 20 with four of its
+  own in the mine, which pays only with people who were taken. So no new trade is needed to win, and none is shown to pay for a script.
+  *Recommendation:* play with these, then drop or change whichever nobody misses; each has to do something no other does.
