@@ -2,7 +2,7 @@
 //! ordinary and hard tribes.
 //!
 //! `cargo run --release -p dustline-sim --example plans -- [LAND] [LEVEL] [x3] [PLAN…] FIRST LAST` plays
-//! the seeds FIRST to LAST with every PLAN (all of them by default) and prints a line of JSON for each
+//! the seeds FIRST to LAST with every PLAN (all of them by default; `weighs+no-scouts` is two in one) and prints a line of JSON for each
 //! match. Twenty seeds in a row meet every pairing of two peoples once. `x3` stands for three enemy
 //! tribes instead of one; `JOBS` is how many matches run at once.
 //! `… --example plans -- table FILE…` sums such lines up as Markdown.
@@ -22,9 +22,10 @@ const LONGEST: f32 = 7200.0;
 const STEADY: Doctrine = Doctrine::STEADY;
 
 /// A way of playing: the careful leader but for one thing.
+#[derive(Clone, Copy)]
 struct Plan {
     name: &'static str,
-    doctrine: Doctrine,
+    change: fn(&mut Doctrine),
     children: bool,
     /// Whether it teaches those who are the worst at it instead of the best.
     misfits: bool,
@@ -33,10 +34,10 @@ struct Plan {
     loses: Option<Sex>,
 }
 
-const fn plan(name: &'static str, doctrine: Doctrine) -> Plan {
+const fn plan(name: &'static str, change: fn(&mut Doctrine)) -> Plan {
     Plan {
         name,
-        doctrine,
+        change,
         children: true,
         misfits: false,
         quarter: true,
@@ -44,254 +45,167 @@ const fn plan(name: &'static str, doctrine: Doctrine) -> Plan {
     }
 }
 
+/// One plan, or several joined with `+`: `weighs+no-scouts`.
+struct Way {
+    name: String,
+    plans: Vec<Plan>,
+}
+
+impl Way {
+    fn of(plan: &Plan) -> Self {
+        Self {
+            name: plan.name.into(),
+            plans: vec![*plan],
+        }
+    }
+
+    fn named(arg: &str) -> Self {
+        let name = arg.replace('-', " ").to_lowercase();
+        let find = |part: &str| {
+            let plan = PLANS.iter().find(|plan| plan.name == part);
+            *plan.unwrap_or_else(|| panic!("what is {part}?"))
+        };
+        let plans = name.split('+').map(find).collect();
+        Self { name, plans }
+    }
+
+    fn doctrine(&self) -> Doctrine {
+        let mut doctrine = STEADY;
+        for plan in &self.plans {
+            (plan.change)(&mut doctrine);
+        }
+        doctrine
+    }
+}
+
 const PLANS: &[Plan] = &[
-    plan("steady", STEADY),
-    plan(
-        "few soldiers",
-        Doctrine {
-            soldiers: 0.25,
-            strike_size: 9,
-            ..STEADY
-        },
-    ),
-    plan(
-        "many soldiers",
-        Doctrine {
-            soldiers: 0.6,
-            ..STEADY
-        },
-    ),
-    plan(
-        "arms first",
-        Doctrine {
-            arms_first: 8,
-            ..STEADY
-        },
-    ),
-    plan(
-        "early strike",
-        Doctrine {
-            arms_first: 8,
-            strike_size: 9,
-            advantage: 1.0,
-            ..STEADY
-        },
-    ),
-    plan(
-        "late strike",
-        Doctrine {
-            strike_size: 28,
-            ..STEADY
-        },
-    ),
-    plan(
-        "no medic",
-        Doctrine {
-            medics: 0,
-            ..STEADY
-        },
-    ),
-    plan(
-        "no scouts",
-        Doctrine {
-            scouts: 0,
-            ..STEADY
-        },
-    ),
-    plan(
-        "four scouts",
-        Doctrine {
-            scouts: 4,
-            ..STEADY
-        },
-    ),
+    plan("steady", |_| {}),
+    plan("few soldiers", |d| {
+        d.soldiers = 0.25;
+        d.strike_size = 9;
+    }),
+    plan("many soldiers", |d| {
+        d.soldiers = 0.6;
+    }),
+    plan("arms first", |d| {
+        d.arms_first = 8;
+    }),
+    plan("early strike", |d| {
+        d.arms_first = 8;
+        d.strike_size = 9;
+        d.advantage = 1.0;
+    }),
+    plan("late strike", |d| {
+        d.strike_size = 28;
+    }),
+    plan("no medic", |d| {
+        d.medics = 0;
+    }),
+    plan("no scouts", |d| {
+        d.scouts = 0;
+    }),
+    plan("four scouts", |d| {
+        d.scouts = 4;
+    }),
     Plan {
         children: false,
-        ..plan("no children", STEADY)
+        ..plan("no children", |_| {})
     },
     Plan {
         misfits: true,
-        ..plan("misfits", STEADY)
+        ..plan("misfits", |_| {})
     },
     Plan {
         quarter: false,
-        ..plan("no quarter", STEADY)
+        ..plan("no quarter", |_| {})
     },
-    plan(
-        "lets captives out",
-        Doctrine {
-            trusts: 1.0,
-            ..STEADY
-        },
-    ),
-    plan(
-        "keeps captives in",
-        Doctrine {
-            trusts: 0.0,
-            ..STEADY
-        },
-    ),
-    plan(
-        "no nurse",
-        Doctrine {
-            nurses: 0,
-            ..STEADY
-        },
-    ),
-    plan(
-        "no scavengers",
-        Doctrine {
-            scavengers: 0,
-            ..STEADY
-        },
-    ),
-    plan(
-        "three scavengers",
-        Doctrine {
-            scavengers: 3,
-            ..STEADY
-        },
-    ),
-    plan(
-        "two miners",
-        Doctrine {
-            miners: 2,
-            ..STEADY
-        },
-    ),
-    plan(
-        "a full mine",
-        Doctrine {
-            miners: 4,
-            ..STEADY
-        },
-    ),
-    plan(
-        "no marksmen",
-        Doctrine {
-            marksmen: 0.0,
-            ..STEADY
-        },
-    ),
-    plan(
-        "mostly marksmen",
-        Doctrine {
-            marksmen: 0.7,
-            ..STEADY
-        },
-    ),
-    plan(
-        "no plates",
-        Doctrine {
-            plates: false,
-            ..STEADY
-        },
-    ),
-    plan(
-        "no introducing",
-        Doctrine {
-            matches: false,
-            ..STEADY
-        },
-    ),
+    plan("lets captives out", |d| {
+        d.trusts = 1.0;
+    }),
+    plan("keeps captives in", |d| {
+        d.trusts = 0.0;
+    }),
+    plan("no nurse", |d| {
+        d.nurses = 0;
+    }),
+    plan("no scavengers", |d| {
+        d.scavengers = 0;
+    }),
+    plan("three scavengers", |d| {
+        d.scavengers = 3;
+    }),
+    plan("two miners", |d| {
+        d.miners = 2;
+    }),
+    plan("a full mine", |d| {
+        d.miners = 4;
+    }),
+    plan("no marksmen", |d| {
+        d.marksmen = 0.0;
+    }),
+    plan("mostly marksmen", |d| {
+        d.marksmen = 0.7;
+    }),
+    plan("no plates", |d| {
+        d.plates = false;
+    }),
+    plan("no introducing", |d| {
+        d.matches = false;
+    }),
     Plan {
         loses: Some(Sex::Woman),
-        ..plan("three women lost", STEADY)
+        ..plan("three women lost", |_| {})
     },
     Plan {
         loses: Some(Sex::Man),
-        ..plan("three men lost", STEADY)
+        ..plan("three men lost", |_| {})
     },
-    plan(
-        "no guns on wheels",
-        Doctrine {
-            buggies: 0,
-            ..STEADY
-        },
-    ),
-    plan(
-        "four guns on wheels",
-        Doctrine {
-            buggies: 4,
-            ..STEADY
-        },
-    ),
-    plan(
-        "no hauling",
-        Doctrine {
-            trucks: 0,
-            ..STEADY
-        },
-    ),
-    plan(
-        "one truck",
-        Doctrine {
-            trucks: 1,
-            ..STEADY
-        },
-    ),
-    plan(
-        "three trucks",
-        Doctrine {
-            trucks: 3,
-            ..STEADY
-        },
-    ),
-    plan(
-        "second base",
-        Doctrine {
-            trucks: 1,
-            expands: Some(300.0),
-            ..STEADY
-        },
-    ),
-    plan(
-        "base and trucks",
-        Doctrine {
-            trucks: 2,
-            expands: Some(300.0),
-            ..STEADY
-        },
-    ),
-    plan(
-        "raids",
-        Doctrine {
-            raids: Some((280.0, 150.0)),
-            ..STEADY
-        },
-    ),
+    plan("no guns on wheels", |d| {
+        d.buggies = 0;
+    }),
+    plan("four guns on wheels", |d| {
+        d.buggies = 4;
+    }),
+    plan("no hauling", |d| {
+        d.trucks = 0;
+    }),
+    plan("one truck", |d| {
+        d.trucks = 1;
+    }),
+    plan("three trucks", |d| {
+        d.trucks = 3;
+    }),
+    plan("second base", |d| {
+        d.trucks = 1;
+        d.expands = Some(300.0);
+    }),
+    plan("base and trucks", |d| {
+        d.trucks = 2;
+        d.expands = Some(300.0);
+    }),
+    plan("raids", |d| {
+        d.raids = Some((280.0, 150.0));
+    }),
     // Raids where nobody guards, guards where it hauls, and keeps enough for the camp.
-    plan(
-        "weighs",
-        Doctrine {
-            raids: Some((420.0, 240.0)),
-            covers: true,
-            ..STEADY
-        },
-    ),
+    plan("weighs", |d| {
+        d.raids = Some((420.0, 240.0));
+        d.covers = true;
+    }),
     // Hauls and looks around, but its soldiers never leave the camp.
-    plan(
-        "guards only",
-        Doctrine {
-            strike_size: usize::MAX,
-            buggies: 0,
-            posts: 4,
-            ..STEADY
-        },
-    ),
+    plan("guards only", |d| {
+        d.strike_size = usize::MAX;
+        d.buggies = 0;
+        d.posts = 4;
+    }),
     // Nobody goes farther than they carry on foot.
-    plan(
-        "stays home",
-        Doctrine {
-            strike_size: usize::MAX,
-            buggies: 0,
-            trucks: 0,
-            scouts: 0,
-            scavengers: 0,
-            posts: 4,
-            ..STEADY
-        },
-    ),
+    plan("stays home", |d| {
+        d.strike_size = usize::MAX;
+        d.buggies = 0;
+        d.trucks = 0;
+        d.scouts = 0;
+        d.scavengers = 0;
+        d.posts = 4;
+    }),
 ];
 
 /// Who fell, and where.
@@ -445,7 +359,7 @@ fn note(sent: &mut Vec<(String, u32)>, what: &str) {
     }
 }
 
-fn play(plan: &Plan, land: LandSize, level: Difficulty, enemies: usize, seed: u64) -> Played {
+fn play(way: &Way, land: LandSize, level: Difficulty, enemies: usize, seed: u64) -> Played {
     let pair = seed as usize;
     let clan = Clan::ALL[pair % 5];
     let first = 1 + (pair / 5) % 4;
@@ -463,14 +377,21 @@ fn play(plan: &Plan, land: LandSize, level: Difficulty, enemies: usize, seed: u6
     };
     let mut world = World::new(&setup.fitted());
     let us = TribeId(0);
-    let mut mind = Mind::new(plan.doctrine);
+    let misfits = way.plans.iter().any(|p| p.misfits);
+    let loses = way.plans.iter().find_map(|p| p.loses);
+    let mut mind = Mind::new(way.doctrine());
     let _ = world.apply(
         us,
         &Command::Children {
-            welcome: plan.children,
+            welcome: way.plans.iter().all(|p| p.children),
         },
     );
-    let _ = world.apply(us, &Command::Quarter { give: plan.quarter });
+    let _ = world.apply(
+        us,
+        &Command::Quarter {
+            give: way.plans.iter().all(|p| p.quarter),
+        },
+    );
     let mut sides: Vec<Side> = world
         .tribes
         .iter()
@@ -490,7 +411,7 @@ fn play(plan: &Plan, land: LandSize, level: Difficulty, enemies: usize, seed: u6
     while !world.is_over() && world.seconds() < LONGEST {
         if world.tick.is_multiple_of(THINKS_EVERY) && world.tribes[0].defeat.is_none() {
             for mut command in mind.think(&world, us) {
-                if let (true, Command::Train { people, to }) = (plan.misfits, &mut command) {
+                if let (true, Command::Train { people, to }) = (misfits, &mut command) {
                     *people = vec![misfit(&world, people[0], *to)];
                 }
                 if !matches!(command, Command::Quarter { .. }) {
@@ -498,7 +419,7 @@ fn play(plan: &Plan, land: LandSize, level: Difficulty, enemies: usize, seed: u6
                 }
             }
         }
-        if let (Some(sex), 6000) = (plan.loses, world.tick) {
+        if let (Some(sex), 6000) = (loses, world.tick) {
             let lost = world
                 .folk(us)
                 .filter(|p| p.sex == sex && p.is_grown() && p.is_up());
@@ -649,7 +570,7 @@ fn play(plan: &Plan, land: LandSize, level: Difficulty, enemies: usize, seed: u6
         side.afield /= soldiers[i].max(1.0);
     }
     Played {
-        plan: plan.name.into(),
+        plan: way.name.clone(),
         land: land.name().into(),
         level: level.name().into(),
         seed,
@@ -785,11 +706,17 @@ fn tables(files: &[String]) {
             "| plan | won % | minutes (80 % between) | minutes with shots | soldiers fallen | others fallen | haulers lost | guns lost | parties | minutes of a person on raids (fell), on strikes (fell) | hauled | camps (lost, taken) | people taken in (ran away) | born | soldiers born here | left | % of time low morale/in want/idle | scrap in store at 10/20/30 min | scrap built, made into vehicles | % of soldiers' time afield | camp found | best at their best trade: founders, heirs (attribute moved most) | ends |"
         );
         println!("|---|{}", "---|".repeat(22));
-        for plan in PLANS {
-            let games = games.iter().filter(|game| game.plan == plan.name);
+        let mut names: Vec<&str> = PLANS.iter().map(|plan| plan.name).collect();
+        for game in &games {
+            if !names.contains(&&*game.plan) {
+                names.push(&game.plan);
+            }
+        }
+        for name in names {
+            let games = games.iter().filter(|game| game.plan == name);
             let group: Group = games.map(|game| (&game.sides[0], *game)).collect();
             if !group.is_empty() {
-                describe(plan.name, &group);
+                describe(name, &group);
             }
         }
         let foes: Group = games
@@ -806,7 +733,7 @@ fn main() {
         return tables(&args[1..]);
     }
     let (mut land, mut level, mut enemies) = (LandSize::Small, Difficulty::Normal, 1);
-    let (mut range, mut chosen): (Vec<u64>, Vec<&Plan>) = (Vec::new(), Vec::new());
+    let (mut range, mut chosen): (Vec<u64>, Vec<Way>) = (Vec::new(), Vec::new());
     for arg in &args {
         let named = |name: &str| arg.eq_ignore_ascii_case(name);
         let count = arg.strip_prefix('x').and_then(|n| n.parse().ok());
@@ -822,14 +749,11 @@ fn main() {
         {
             level = skill;
         } else {
-            let plan = PLANS
-                .iter()
-                .find(|plan| named(plan.name) || named(&plan.name.replace(' ', "-")));
-            chosen.push(plan.unwrap_or_else(|| panic!("what is {arg}?")));
+            chosen.push(Way::named(arg));
         }
     }
     if chosen.is_empty() {
-        chosen = PLANS.iter().collect();
+        chosen = PLANS.iter().map(Way::of).collect();
     }
     let number = |name: &str| {
         std::env::var(name)
@@ -838,8 +762,8 @@ fn main() {
     };
     let first = range.first().copied().unwrap_or(1);
     let last = range.get(1).copied().unwrap_or(first);
-    let games: Vec<(&Plan, u64)> = (first..=last)
-        .flat_map(|seed| chosen.iter().map(move |plan| (*plan, seed)))
+    let games: Vec<(&Way, u64)> = (first..=last)
+        .flat_map(|seed| chosen.iter().map(move |way| (way, seed)))
         .collect();
     let jobs = number("JOBS")
         .unwrap_or_else(|| std::thread::available_parallelism().map_or(4, Into::into));
@@ -848,8 +772,8 @@ fn main() {
     std::thread::scope(|scope| {
         for _ in 0..jobs {
             scope.spawn(|| {
-                while let Some((plan, seed)) = games.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let played = play(plan, land, level, enemies, *seed);
+                while let Some((way, seed)) = games.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let played = play(way, land, level, enemies, *seed);
                     let line = serde_json::to_string(&played).expect("a line");
                     let _one = print.lock().expect("nobody panicked");
                     println!("{line}");
