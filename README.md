@@ -14,6 +14,8 @@ tribes want them too, so you fight over them. You win by conquering the enemy tr
 - **You build a base.** When the resources around it run out, you either build transport to
   bring distant resources home, or you build a new base where the resources are.
 - **You command the fighting yourself**: squads on foot and armed vehicles.
+- **Going out is a risk worth weighing.** What you need lies beyond your camp. A truck without an escort is
+  taken with its load and its driver, and so are theirs: raiders bring home what they catch.
 - **People are the prize.** A camp whose fighters are beaten yields to whoever holds it: its women, men and
   children, its buildings and its stores. How you attack decides how much of it is left to win.
 
@@ -67,12 +69,12 @@ its people have had enough and leave, or when no other generation can follow. Th
   | --- | --- | --- | --- |
   | Farmer | grows food in a greenhouse, for about six | care, toughness | in the camp |
   | Miner | digs scrap or fuel in a mine, whatever is shorter, until nothing is left under the camp | strength, toughness | in the camp |
-  | Scavenger | gathers scrap and fuel twice as fast, brings half as much again, goes twice as far for it | strength, swiftness | out on the land |
+  | Scavenger | gathers scrap and fuel twice as fast, brings half as much again, goes twice as far for it, and alone takes dead machines apart | strength, swiftness | out on the land |
   | Driver | drives | strength, wits | out on the land |
   | Mechanic | builds fast, makes and mends vehicles | steadiness, strength | in the camp |
   | Scout | explores, sees far, is hard to see, counts exactly | wits, swiftness | out on the land |
   | Soldier | fights on the move and at every distance | steadiness, toughness | where they are sent |
-  | Marksman | shoots farthest and hardest, but slowly, and badly on the move or up close | steadiness, wits | where they are sent |
+  | Marksman | shoots farthest and hardest, through plates too, but slowly, and badly on the move or up close | steadiness, wits | where they are sent |
   | Medic | saves who is badly wounded, heals in the infirmary | care, swiftness | in the camp |
   | Nurse | looks after eight children in a nursery, who grow up a third faster; helps at births | care, wits | in the camp |
 
@@ -90,7 +92,17 @@ its people have had enough and leave, or when no other generation can follow. Th
 - **Build** from the panel at the bottom left; R turns the building. People without a profession
   gather, carry and build by themselves.
 - **Haul or move**: the site beside the camp runs dry after some minutes. Select the truck and let
-  it haul from the far site once you have found it, with an escort, or found a second base there. The truck needs a driver.
+  it haul from the far site once you have found it, or found a second base there. The truck needs a driver. A second
+  base needs soldiers: one of workers alone is a gift to the first who comes.
+- **Escort or lose it**: far from a camp, whoever does not fight gives up to the enemy who reaches them, unless one of
+  their own who can fight is near. A truck goes over with its load and its driver. One soldier or a manned gun beside it
+  (T) means that it has to be fought for; two trucks need two.
+- **Raid**: the same holds for theirs. A few soldiers at a site they haul from take the truck, its load and whoever gathers
+  there, and a buggy catches what runs. Those five are then missing at your own camp. Only a tribe that gives quarter takes
+  anybody.
+- **Plates**: a soldier in the camp of a workshop can put on plates for 14 scrap (*Plates*), which stop two fifths of
+  every hit, but not a marksman's round or a gun on wheels. The same scrap makes trucks and walls.
+- **March**: people carry a day's food and water. A truck told to escort them (T) loads both and feeds them on the way.
 - **Fight**: raiders come after about five minutes, for your truck and whoever is out alone as much as for your
   camp; the news says whom they are at. Medics save the badly wounded. Whoever is sent somewhere guards the place (G), and
   by turns goes home to eat, sleep and heal. When a fight is lost, fall back (B).
