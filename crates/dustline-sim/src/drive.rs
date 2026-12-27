@@ -138,6 +138,15 @@ impl World {
         if let Some((route, leg)) = self.vehicles[i].route {
             return self.haul(i, route, leg);
         }
+        let with_people = matches!(
+            self.vehicles[i].order,
+            Some(Order::Escort {
+                unit: Unit::Person(_)
+            })
+        );
+        if with_people && self.provision(i) {
+            return None;
+        }
         let vehicle = &self.vehicles[i];
         let at = vehicle.spot();
         let armed = vehicle.is_manned();
@@ -197,9 +206,6 @@ impl World {
             }
             Order::Man { .. } => None,
             Order::Escort { unit } => {
-                if matches!(unit, Unit::Person(_)) && self.provision(i) {
-                    return None;
-                }
                 let Some(to) = self.unit_spot(unit) else {
                     self.vehicles[i].order = Some(Order::Guard { at });
                     return None;
