@@ -5,6 +5,7 @@ use glam::Vec2;
 use super::{Bent, DESPERATE, Doctrine, Mind, is_frail, is_fresh};
 use crate::body::Sex;
 use crate::building::{Base, BuildingKind};
+use crate::combat::PLATES;
 use crate::command::{Command, Order, Route, Source};
 use crate::goods::Resource;
 use crate::ids::{BaseId, PersonId, TribeId, Unit, VehicleId};
@@ -15,6 +16,8 @@ use crate::world::{CARRY_REACH, World};
 
 /// A site with less than this is not worth a drive.
 const DREGS: f32 = 20.0;
+/// Scrap a leader keeps for what the camp needs when it buys plates.
+const THRIFT: f32 = 25.0;
 /// People a second base starts with.
 const SETTLERS: usize = 9;
 
@@ -253,7 +256,14 @@ impl Mind {
             (Profession::Mechanic, people / 16),
             (Profession::Medic, people / 20),
         ];
-        let short = useful.into_iter().filter(|(trade, most)| {
+        let wanted = |trade: Profession| match trade {
+            Profession::Scavenger => self.doctrine.scavengers > 0,
+            Profession::Nurse => self.doctrine.nurses > 0,
+            Profession::Medic => self.doctrine.medics > 0,
+            _ => true,
+        };
+        let useful = useful.into_iter().filter(|(trade, _)| wanted(*trade));
+        let short = useful.filter(|(trade, most)| {
             world.folk(tribe).filter(|p| known(p) == *trade).count() < *most
         });
         let short: Vec<Profession> = short.map(|(trade, _)| trade).collect();
@@ -503,6 +513,29 @@ impl Mind {
                         unit: Unit::Vehicle(hauler),
                     },
                 });
+            }
+        }
+    }
+
+    /// Puts plates on those who fight, the best first, with the scrap nothing else needs.
+    fn outfit_one(world: &World, base: &Base) -> Option<PersonId> {
+        let bare = world
+            .residents(base.id)
+            .filter(|p| world.may_wear_plates(p));
+        let best = bare.max_by(|a, b| a.skill.total_cmp(&b.skill).then(b.id.cmp(&a.id)));
+        best.map(|p| p.id)
+    }
+
+    pub(super) fn outfit(&self, world: &World, tribe: TribeId, orders: &mut Vec<Command>) {
+        if !self.doctrine.plates || self.is_stranded(world, tribe) {
+            return;
+        }
+        for base in world.bases_of(tribe) {
+            if base.stock[Resource::Scrap] < PLATES + THRIFT {
+                continue;
+            }
+            if let Some(best) = Self::outfit_one(world, base) {
+                orders.push(Command::Plate { people: vec![best] });
             }
         }
     }

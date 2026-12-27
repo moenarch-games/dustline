@@ -8,6 +8,7 @@ use super::{
 use crate::stage::banner;
 use crate::words;
 use dustline_sim::body::{Attribute, counts_for};
+use dustline_sim::combat::PLATES;
 use dustline_sim::family;
 use dustline_sim::people::RETRAINING;
 use dustline_sim::vehicle::TANK;
@@ -197,7 +198,12 @@ impl Hud {
             ([], Some(Thing::Building(id))) => self.one_building(shown, *id, at, wide),
             ([], Some(Thing::Deposit(id))) => {
                 let deposit = &world.deposits[id.index()];
-                self.heading(at, deposit.good.name(), "A deposit", INK);
+                let what = if deposit.is_wreck() {
+                    "A dead machine: only scavengers can take it apart"
+                } else {
+                    "A deposit"
+                };
+                self.heading(at, deposit.good.name(), what, INK);
                 let amount = world.view(shown.us).left_of(*id);
                 let stake = world.knowledge(shown.us).stake(*id);
                 let seen = world.known(shown.us, deposit.at) == Known::Now;
@@ -288,7 +294,14 @@ impl Hud {
         let s = self.scale;
         let trade = match person.profession {
             Profession::Hand => "no profession".to_owned(),
-            trade => format!("{}, skill {:.0}%", trade.name(), person.skill * 100.0),
+            trade => {
+                let plates = if person.plated { ", in plates" } else { "" };
+                format!(
+                    "{}{plates}, skill {:.0}%",
+                    trade.name(),
+                    person.skill * 100.0
+                )
+            }
         };
         let trade = if person.is_grown() {
             format!("{}, {trade}", words::who(person))
@@ -461,6 +474,20 @@ impl Hud {
                 "Ends their orders. Without orders soldiers guard the camp.",
             ),
         ];
+        let bare = |id: &&PersonId| world.may_wear_plates(&world.people[id.index()]);
+        let bare = people.iter().filter(bare).count();
+        let plates = format!("Plates: {:.0} scrap", bare.max(1) as f32 * PLATES);
+        if people
+            .iter()
+            .any(|id| world.people[id.index()].is_soldier() && !world.people[id.index()].plated)
+        {
+            keys.push((
+                &plates,
+                Button::Plate,
+                bare > 0,
+                "Made in a workshop. They stop much of a rifle shot; long rifles and guns on wheels go through.",
+            ));
+        }
         if let [one] = people.as_slice()
             && world.people[one.index()].is_single()
         {

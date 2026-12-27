@@ -23,6 +23,8 @@ pub struct Weapon {
     pub pause: f32,
     /// The chance to hit somebody standing in the open at no distance, without skill.
     pub aim: f32,
+    /// Whether it goes through plates.
+    pub pierces: bool,
 }
 
 /// A soldier's rifle.
@@ -32,6 +34,7 @@ pub const RIFLE: Weapon = Weapon {
     damage: 13.0,
     pause: 1.1,
     aim: 0.38,
+    pierces: false,
 };
 /// What a marksman shoots with.
 pub const LONG_RIFLE: Weapon = Weapon {
@@ -40,6 +43,7 @@ pub const LONG_RIFLE: Weapon = Weapon {
     damage: 24.0,
     pause: 3.0,
     aim: 0.46,
+    pierces: true,
 };
 /// What everybody else has at hand.
 pub const SCRAP_PISTOL: Weapon = Weapon {
@@ -48,6 +52,7 @@ pub const SCRAP_PISTOL: Weapon = Weapon {
     damage: 6.0,
     pause: 1.6,
     aim: 0.25,
+    pierces: false,
 };
 /// The gun of a buggy.
 pub const MOUNTED_GUN: Weapon = Weapon {
@@ -56,6 +61,7 @@ pub const MOUNTED_GUN: Weapon = Weapon {
     damage: 10.0,
     pause: 0.32,
     aim: 0.3,
+    pierces: true,
 };
 /// The gun of a ram.
 pub const RAM_GUN: Weapon = Weapon {
@@ -64,6 +70,7 @@ pub const RAM_GUN: Weapon = Weapon {
     damage: 15.0,
     pause: 0.45,
     aim: 0.28,
+    pierces: true,
 };
 /// What a ram's gun does to a building beyond what another would.
 const BREACH: f32 = 2.2;
@@ -74,11 +81,15 @@ pub const BLOW: Weapon = Weapon {
     damage: 15.0,
     pause: 1.1,
     aim: 0.7,
+    pierces: false,
 };
 /// A guard post adds to the range and takes from the chance to be hit.
 const POST_RANGE: f32 = 12.0;
 const EYRIE_RANGE: f32 = 16.0;
 const POST_COVER: f32 = 0.35;
+/// What plates let through of a shot that does not pierce them, and the scrap a set costs.
+const PLATED: f32 = 0.6;
+pub const PLATES: f32 = 14.0;
 /// How far somebody on foot, and a gun on wheels, goes after who can be caught.
 const PURSUIT: f32 = 32.0;
 const CHASE: f32 = 60.0;
@@ -550,7 +561,11 @@ impl World {
             self.tribes[against.index()].struck_by = Some(tribe);
             let damage = weapon.damage * self.chance.between(0.7, 1.3);
             match aim {
-                Target::Person(id) => self.hurt(Unit::Person(id), damage, tribe),
+                Target::Person(id) => {
+                    let plated = self.people[id.index()].plated && !weapon.pierces;
+                    let through = if plated { PLATED } else { 1.0 };
+                    self.hurt(Unit::Person(id), damage * through, tribe);
+                }
                 Target::Vehicle(id) => self.hurt(Unit::Vehicle(id), damage * 0.7, tribe),
                 Target::Building(id) => {
                     let walls = self.ways(against).walls;

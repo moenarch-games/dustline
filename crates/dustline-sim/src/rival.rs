@@ -55,6 +55,8 @@ pub struct Doctrine {
     pub posts: usize,
     pub trucks: usize,
     pub buggies: usize,
+    /// Whether it buys plates for those who fight.
+    pub plates: bool,
     /// Whom it sends to look around, when it does not see everything.
     pub scouts: usize,
     /// Seconds after which it starts a second base at a contested site.
@@ -93,6 +95,7 @@ impl Doctrine {
         posts: 2,
         trucks: 2,
         buggies: 1,
+        plates: true,
         scouts: 1,
         expands: None,
         weighs: true,
@@ -117,6 +120,7 @@ impl Doctrine {
         guard: 0.4,
         trucks: 1,
         buggies: 0,
+        plates: false,
         weighs: false,
         trusts: 1.0,
         ..Self::RAIDERS
@@ -274,6 +278,7 @@ impl Mind {
             }
             self.introduce(world, tribe, home, &mut orders);
             self.motor_pool(world, tribe, home, &mut orders);
+            self.outfit(world, tribe, &mut orders);
             self.expand(world, tribe, home, &mut orders);
         }
         self.war(world, tribe, home, &mut orders);

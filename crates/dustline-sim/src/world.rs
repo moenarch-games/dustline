@@ -11,12 +11,13 @@ use serde::{Deserialize, Serialize};
 use crate::body::{Attribute, Attributes, Sex};
 use crate::building::{Base, Building, BuildingKind, SEAM};
 use crate::clan::{Clan, Ways};
+use crate::combat::{HOMELAND, PLATES};
 use crate::command::{Command, Order, Refusal, Source};
 use crate::family::{Carrying, GROWN};
 use crate::goods::{Resource, Stock};
 use crate::hash::{Chance, Hasher};
 use crate::ids::{BaseId, BuildingId, DepositId, PersonId, Target, TribeId, Unit, VehicleId};
-use crate::land::{Land, SiteKind, bearing, heading};
+use crate::land::{Land, Scenery, SiteKind, bearing, heading, turned};
 use crate::nav::{Mover, Nav};
 use crate::people::{
     self, CONTENT, Cause, DAY, DESPAIR, Fate, Person, Place, Profession, TAUGHT_YOUNG, Task, Terms,
@@ -40,6 +41,8 @@ pub const CROWD: usize = 150;
 pub const BASE_REACH: f32 = 55.0;
 /// How far people carry goods to a camp on foot.
 pub const CARRY_REACH: f32 = 80.0;
+/// Scrap in a dead machine.
+pub const HULL: f32 = 45.0;
 /// Food grown for each unit of water.
 pub const FOOD_PER_WATER: f32 = 2.5;
 /// Food a farmer without skill grows in a second.
@@ -69,8 +72,16 @@ pub struct Deposit {
     pub at: Vec2,
     pub amount: f32,
     pub full: f32,
-    /// The number of its site in [`World::sites`]; `None` for what a wreck left.
+    /// The number of its site in [`World::sites`]; `None` for a dead machine and what a wreck left.
     pub site: Option<u32>,
+}
+
+impl Deposit {
+    /// Whether it is a machine, which only scavengers know how to take apart.
+    #[must_use]
+    pub fn is_wreck(&self) -> bool {
+        self.site.is_none() && self.good == Resource::Scrap
+    }
 }
 
 /// A place with deposits.
@@ -301,6 +312,7 @@ impl World {
         for (at, kind) in &places.contested {
             world.add_site(*at, *kind);
         }
+        world.add_hulls();
         for (i, rival) in world.setup.rivals.clone().into_iter().enumerate() {
             world.tribes[i + 1].mind = Some(Mind::rival(rival.skill));
         }
@@ -413,6 +425,18 @@ impl World {
         }
     }
 
+    /// The dead machines on the land are scrap for whoever can take them apart.
+    fn add_hulls(&mut self) {
+        let hulls = self.land.obstacles.iter();
+        let hulls = hulls.filter(|o| o.kind == Scenery::Hulk);
+        let beside: Vec<Vec2> = hulls
+            .map(|o| o.at + turned(Vec2::Y * (o.half.z + 1.5), o.yaw))
+            .collect();
+        for at in beside {
+            self.add_deposit(Resource::Scrap, at, HULL, None);
+        }
+    }
+
     pub(crate) fn add_deposit(&mut self, good: Resource, at: Vec2, amount: f32, site: Option<u32>) {
         self.deposits.push(Deposit {
             id: DepositId(self.deposits.len() as u32),
@@ -504,6 +528,7 @@ impl World {
             loss: 0.0,
             profession: Profession::Hand,
             skill: 0.0,
+            plated: false,
             training: None,
             hunger: self.chance.between(0.0, 0.35),
             thirst: self.chance.between(0.0, 0.35),
@@ -617,6 +642,20 @@ impl World {
             return Err(Refusal::NotOurWay);
         }
         Ok(())
+    }
+
+    /// Whether `person` could put plates on now: armed, without any, and at their camp, where a workshop
+    /// stands.
+    #[must_use]
+    pub fn may_wear_plates(&self, person: &Person) -> bool {
+        let base = &self.bases[person.base.index()];
+        let workshop = |b: &Building| b.kind == BuildingKind::Workshop && b.is_ready();
+        person.is_up()
+            && person.is_soldier()
+            && !person.plated
+            && !base.lost
+            && person.spot().distance(base.at) < HOMELAND
+            && self.buildings_of(base.id).any(workshop)
     }
 
     /// What `tribe` pays for a vehicle.
@@ -1174,6 +1213,30 @@ impl World {
                     }
                 }
                 Ok(())
+            }
+            Command::Plate { people } => {
+                let ready = |p: &Person| self.may_wear_plates(p);
+                let ours = people.iter().filter_map(|id| self.people.get(id.index()));
+                let mut wearers: Vec<PersonId> = ours
+                    .filter(|p| p.tribe == tribe && ready(p))
+                    .map(|p| p.id)
+                    .collect();
+                wearers.sort_unstable();
+                wearers.dedup();
+                if wearers.is_empty() {
+                    return Err(Refusal::NoWorkshop);
+                }
+                let mut served = false;
+                for id in wearers {
+                    let person = &mut self.people[id.index()];
+                    let stock = &mut self.bases[person.base.index()].stock;
+                    if stock[Resource::Scrap] >= PLATES {
+                        stock[Resource::Scrap] -= PLATES;
+                        person.plated = true;
+                        served = true;
+                    }
+                }
+                served.then_some(()).ok_or(Refusal::TooExpensive)
             }
             Command::Squad { people, squad } => {
                 let units: Vec<Unit> = people.iter().map(|id| Unit::Person(*id)).collect();
@@ -1786,7 +1849,7 @@ impl World {
             h.real(p.years);
             h.real(p.carrying.map_or(-1.0, |c| c.done));
             h.real(p.recovery + p.loss + p.uprooted);
-            h.word(u64::from(p.kept));
+            h.word(u64::from(p.kept) | u64::from(p.plated) << 1);
             Attribute::ALL.iter().for_each(|a| h.real(p.attributes[*a]));
             for value in [
                 p.skill, p.hunger, p.thirst, p.fatigue, p.health, p.morale, p.at.x, p.at.y, p.at.z,

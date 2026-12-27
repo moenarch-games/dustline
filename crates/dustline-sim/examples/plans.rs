@@ -181,6 +181,13 @@ const PLANS: &[Plan] = &[
         },
     ),
     plan(
+        "no plates",
+        Doctrine {
+            plates: false,
+            ..STEADY
+        },
+    ),
+    plan(
         "no introducing",
         Doctrine {
             matches: false,

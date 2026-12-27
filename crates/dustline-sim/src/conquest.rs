@@ -204,6 +204,7 @@ impl World {
         person.tribe = by;
         person.base = base;
         person.order = None;
+        person.plated = false;
         person.training = None;
         person.squad = None;
         person.aim = None;

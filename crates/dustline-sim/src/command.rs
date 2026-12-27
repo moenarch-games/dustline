@@ -131,6 +131,11 @@ pub enum Command {
         people: Vec<PersonId>,
         kept: bool,
     },
+    /// Put plates on those of `people` who bear arms and are at a camp with a workshop. They stop much of what a
+    /// rifle does, and nothing of a long rifle or a gun on wheels.
+    Plate {
+        people: Vec<PersonId>,
+    },
     Squad {
         people: Vec<PersonId>,
         squad: Option<u8>,
@@ -160,6 +165,8 @@ pub enum Refusal {
     OnlyOne,
     /// The two are no couple: kin, not single, in mourning, unwilling or of different camps.
     NoMatch,
+    /// Plates are made in a workshop, for people who bear arms and are there.
+    NoWorkshop,
     /// There is nowhere to fall back to.
     NoCamp,
     Nonsense,
@@ -185,6 +192,7 @@ impl fmt::Display for Refusal {
             Self::NotOurWay => "That is not the way of our people",
             Self::OnlyOne => "The tribe has one already",
             Self::NoMatch => "Those two will not have each other",
+            Self::NoWorkshop => "Plates are made in a workshop, for soldiers who are there",
             Self::NoCamp => "We have no camp to go back to",
             Self::Nonsense => "That cannot be done",
         })

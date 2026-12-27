@@ -738,6 +738,7 @@ impl World {
                     .site
                     .is_none_or(|site| self.sites[site as usize].is_contested());
                 d.good == good
+                    && (scavenger || !d.is_wreck())
                     && view.left_of(d.id) > 0.0
                     && (d.at.distance(base.at) < reach
                         || stranded && far && good == Resource::Scrap)
