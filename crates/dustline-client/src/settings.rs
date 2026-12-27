@@ -13,14 +13,16 @@ pub enum Setting {
     Volume,
     CameraSpeed,
     HudSize,
+    Recoil,
 }
 
 impl Setting {
-    pub const ALL: [Self; 3] = [Self::Volume, Self::CameraSpeed, Self::HudSize];
+    pub const ALL: [Self; 4] = [Self::Volume, Self::CameraSpeed, Self::HudSize, Self::Recoil];
 
     pub const fn title(self) -> &'static str {
         match self {
             Self::Volume => "Sound",
+            Self::Recoil => "Recoil motion",
             Self::CameraSpeed => "Camera speed",
             Self::HudSize => "Size of the panels",
         }
@@ -29,6 +31,7 @@ impl Setting {
     const fn key(self) -> &'static str {
         match self {
             Self::Volume => "audio.master_volume",
+            Self::Recoil => "motion.recoil",
             Self::CameraSpeed => "camera.speed",
             Self::HudSize => "hud.size",
         }
@@ -38,6 +41,7 @@ impl Setting {
     const fn range(self) -> (i64, i64, i64, i64) {
         match self {
             Self::Volume => (0, 100, 70, 10),
+            Self::Recoil => (0, 100, 100, 50),
             Self::CameraSpeed => (40, 200, 100, 20),
             Self::HudSize => (80, 130, 100, 10),
         }

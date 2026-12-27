@@ -6,10 +6,11 @@ mod haze;
 mod kit;
 mod library;
 mod models;
+mod recoil;
 
 use crate::shape::Dice;
 use crate::texture::{self, Surface};
-use dustline_sim::combat::{BLEEDING, RIFLE};
+use dustline_sim::combat::BLEEDING;
 use dustline_sim::land::Scenery;
 use dustline_sim::people::{Fate, Place};
 use dustline_sim::{
@@ -274,6 +275,7 @@ pub struct Stage {
     frame: u64,
     fell: HashMap<u32, f32>,
     traces: Vec<Trace>,
+    pub recoil: recoil::Recoil,
 }
 
 impl Stage {
@@ -304,6 +306,7 @@ impl Stage {
             frame: 0,
             fell: HashMap::new(),
             traces: Vec::new(),
+            recoil: recoil::Recoil::default(),
         };
         this.furnish(world, sim);
         this
@@ -321,6 +324,7 @@ impl Stage {
         self.strike(world);
         self.fell.clear();
         self.traces.clear();
+        self.recoil = recoil::Recoil::default();
         world.set_mesh(self.land, &ground::mesh(&sim.land));
         self.haze.restart(world, &sim.land);
         self.furnish(world, sim);
@@ -765,6 +769,22 @@ impl Stage {
             }
             _ => pose(sim, person, moved.gone / self.library.stride(person, size)),
         };
+        let kick = self.recoil.displacement(Unit::Person(person.id));
+        let (place, pose) = if kick > 0. && pose == Pose::Aim {
+            // The kit has a combined rifle and upper body. Keep the feet fixed.
+            let mut lean = Mat4::IDENTITY;
+            lean.y_axis.x = -kick;
+            (
+                place * lean,
+                if kick > 0.01 && person.is_soldier() {
+                    Pose::Fire
+                } else {
+                    pose
+                },
+            )
+        } else {
+            (place, pose)
+        };
         let figure = Figure::of(person);
         let look = Look { size, ..look };
         let shape = Shape::Person(figure, pose);
@@ -841,6 +861,8 @@ impl Stage {
                     Quat::from_rotation_y(turned - to),
                     self.library.pivot(vehicle.kind),
                 );
+            let kick = self.recoil.displacement(Unit::Vehicle(vehicle.id));
+            let gun = gun * Mat4::from_translation(-Vec3::X * kick);
             self.put_model(world, Part::Gun(id), Shape::Gun(vehicle.kind), gun, look);
         }
         if let Some(good) = vehicle.main_cargo()
@@ -1092,11 +1114,7 @@ fn pose(sim: &Sim, person: &Person, strides: f32) -> Pose {
         };
     }
     if person.aim.is_some() {
-        if soldier && person.reload > RIFLE.pause - 0.15 {
-            Pose::Fire
-        } else {
-            Pose::Aim
-        }
+        Pose::Aim
     } else if works {
         Pose::Work((beat(4) % u64::from(BLOWS)) as u8)
     } else if soldier {
