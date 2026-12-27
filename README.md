@@ -102,7 +102,7 @@ its people have had enough and leave, or when no other generation can follow. Th
   anybody.
 - **Bring a medic**: whoever falls bleeds for 80 seconds. Where the enemy has nobody left who can fight, your medic saves
   their wounded too, and those are yours.
-- **Plates**: a soldier in the camp of a workshop can put on plates for 10 scrap (*Plates*), which stop two fifths of
+- **Plates**: once you have a workshop, soldiers in a camp can put on plates for 10 scrap each (*Plates*), which stop two fifths of
   every hit, but not a marksman's round or a gun on wheels. The same scrap makes trucks and walls.
 - **March**: people carry a day's food and water. A truck told to escort them (T) loads both and feeds them on the way.
 - **Fight**: raiders come after about five minutes, for your truck and whoever is out alone as much as for your

@@ -111,8 +111,10 @@ this milestone and open to correction.
 - **Q8** How do the other tribes behave, and what makes one difficult? *Interim:* every enemy tribe
   has its own difficulty, and none gets anything for free: the levels are doctrines (`rival.rs`) that
   differ in how quickly they decide, how many they arm, whether they look at the odds, whether they
-  guard their haulers and how early they strike. In scripted matches of all five peoples (small land, 100 each) a careful
-  leader beats *easy* in 80 %, *normal* in 46 % and *hard* in 26 %. *Easy* arms few, knows fewer trades and hardly dares to attack a camp; *normal* decides half as often as *hard*. *Hard* waits until it is twice as strong as a camp, since people at home beat as many who come. They go for whoever holds what they
+  guard their haulers and how early they strike. In scripted matches of all five peoples (small land, 500 each) a careful
+  leader who never raids beats *easy* in 87 %, *normal* in 48 % and *hard* in 42 %; one who plays as *hard* does beats
+  *normal* in 67 % (100 matches). *Easy* arms few, knows fewer trades and hardly dares to attack a camp; *normal* decides half as
+  often as *hard* and arms half as many. They go for whoever holds what they
   need, the player or not. *Recommendation:* keep three levels and tune them once the owner has
   played against each, not before.
 - **Q9** Does the player see the whole map? *Interim:* no. A tribe sees what its people, vehicles and
@@ -230,7 +232,7 @@ this milestone and open to correction.
 - **Q1.m4** What is each of the five? *Interim:* a way of surviving from which both its strength and its
   price follow, never a bonus by itself:
   - *Lanternfolk* keep a lamp burning: nobody is left out. The young learn early, wanderers come
-    twice as often and they share water, but every death weighs 1.4 times as much.
+    1.6 times as often and they share water, but every death weighs 1.4 times as much.
   - *Rustmarch* trust in engines: cheap, quick, armoured vehicles, but a third more fuel, which nobody can make, poor
     harvests and few children, born at a higher risk.
   - *Saltwalkers* own what they can carry: camps for next to nothing, quick feet, quick building, but walls of
@@ -354,7 +356,7 @@ this milestone and open to correction.
   hauling, scouting, fighting away from home. Whoever is taken is kept in at first, and the player lets them out one by one or all
   together; the panels say which work is which and how likely each would run. *Recommendation:* keep that rule.
   The *mine* is new: up to four miners dig scrap or fuel, whatever the camp is shorter of, out of what lies under it, 500
-  in all. So is the *nursery*: two nurses in it look after eight children each, who grow up a third faster.
+  in all. So is the *nursery*: two nurses in it look after eight children each, who grow up 70 % faster.
 - **Q9.m5** What becomes of somebody who runs? *Interim:* they are back with their own people if those still have a camp, and gone into
   the wasteland if not. They take nothing along. *Recommendation:* keep it; it gives a beaten neighbour
   a reason to hold out, and the victor one to finish what was begun.
@@ -388,10 +390,12 @@ this milestone and open to correction.
   twice as far away, between hands and trucks; the marksman outranges a soldier and is worth little on the move or up
   close; the nurse works in a nursery and helps at births, which was the medic's. They wear the garb of the six there are in
   other colours, and mine and nursery use two buildings there are, until the owner has settled which ten there are.
-  What a careful script wins without one of them (100 matches each on small land against *normal*, 46 % with all; a figure may be off by
-  ten): without a medic 46, a nurse 49, a marksman 55, a scavenger 58; with mostly marksmen 51, and 20 with four of its
-  own in the mine, which pays only with people who were taken. So no new trade is needed to win, and none is shown to pay for a script.
-  *Recommendation:* play with these, then drop or change whichever nobody misses; each has to do something no other does.
+  What a leader wins without one of them who weighs what is worth going out for (100 matches each on small land against
+  *normal*, 67 % with all; a figure may be off by ten): without scouts 28, marksmen 55, a scavenger 55, a medic 55, a nurse 54; without
+  hauling 18, without plates 53. Since Q1.m6 to Q3.m6 each is missed. For that the scavenger carries three times as much as a hand and alone takes
+  dead machines apart, the nurse's children grow up 70 instead of 30 % faster, and the medic saves enemies too. The mine
+  still pays only with people who were taken.
+  *Recommendation:* keep these ten and play with them; each has to do something no other does.
 - **Q1.m6** What does a raid bring home? *Interim:* people, vehicles and what they carry, not only shots. Whoever does not
   fight and is reached far from their camp (90 m) by an armed enemy who gives quarter gives up, unless one of their own who can
   fight is within 48 m. On foot one has to come within 6 m, 10 m to a slow vehicle, with a manned gun 15 m. The driver
