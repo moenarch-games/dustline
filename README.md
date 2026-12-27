@@ -34,7 +34,7 @@ Play a skirmish against one to four enemy tribes in the browser:
 
 | | How they survive | Strong in | The price | Only they have |
 | --- | --- | --- | --- | --- |
-| **Lanternfolk** | They keep a lamp burning, and nobody is left out in the dark | The young learn a trade from ten on; wanderers join twice as often, and each drinks less | Every death weighs far more on everybody | *Lantern house*: a school under a lamp |
+| **Lanternfolk** | They keep a lamp burning, and nobody is left out in the dark | The young learn a trade from ten on; wanderers join more often, and each drinks less | Every death weighs far more on everybody | *Lantern house*: a school under a lamp |
 | **Rustmarch** | What can be mended will outlive what is born | Cheap vehicles, soon made, and a workshop from the start | A third more fuel, poor harvests, few and risky births | *Ram*: an armoured gun that breaks walls |
 | **Saltwalkers** | What they cannot carry they do not own | Camps for next to nothing, quick feet and hands; children born on the road | Walls of sailcloth, small stores | *Salt wain*: a hauler that draws water from the air |
 | **Thornwell** | One well, dug deep and never left | Water, harvests, large families, thick walls | Never a second camp; women hold the well and do not bear arms; they shoot worse far from home | *Deep well*: water from the ground |

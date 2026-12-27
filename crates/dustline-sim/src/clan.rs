@@ -164,7 +164,7 @@ const USUAL: Ways = Ways {
 const LANTERNFOLK: Ways = Ways {
     skilled: &[Profession::Medic],
     thirst: 0.85,
-    wanderers: 120.0,
+    wanderers: 150.0,
     grief: 1.4,
     raid_hurts: 1.3,
     ..USUAL
@@ -290,7 +290,7 @@ impl Clan {
                 idea: "They keep a lamp burning, and nobody is left out in the dark.",
                 strength: [
                     "Children learn a trade from ten on and grow up skilled.",
-                    "Wanderers join them twice as often, and they share water: each needs less.",
+                    "Wanderers join them more often, and they share water: each needs less.",
                 ],
                 price: [
                     "Every death weighs far more on all of them, and grief drives them away.",
