@@ -112,7 +112,7 @@ this milestone and open to correction.
   has its own difficulty, and none gets anything for free: the levels are doctrines (`rival.rs`) that
   differ in how quickly they decide, how many they arm, whether they look at the odds, whether they
   guard their haulers and how early they strike. In scripted matches of all five peoples (small land, 40 each) a careful
-  leader beats *easy* in 72 %, *normal* in 48 % and *hard* in 38 %. *Hard* waits until it is twice as strong as a camp, since people at home beat as many who come. They go for whoever holds what they
+  leader beats *easy* in 80 %, *normal* in 42 % and *hard* in 38 %. *Easy* arms few, knows fewer trades and hardly dares to attack a camp. *Hard* waits until it is twice as strong as a camp, since people at home beat as many who come. They go for whoever holds what they
   need, the player or not. *Recommendation:* keep three levels and tune them once the owner has
   played against each, not before.
 - **Q9** Does the player see the whole map? *Interim:* no. A tribe sees what its people, vehicles and
@@ -257,7 +257,7 @@ this milestone and open to correction.
   - *Saltwalkers:* children are born on the road as safely as at home, and a march never costs a child.
   - *Thornwell:* the well passes from mother to daughter; women hold it, men stand guard. Women cannot
     become soldiers. This is the one place where a trade is closed to a sex, against Q1.m3, and it is told as
-    the tribe's price: half of its people cannot fight. Couples wait 0.7 times as long.
+    the tribe's price: half of its people cannot fight. Couples wait 0.9 times as long.
   - *Kestrels:* daughters and sons are raised long, by both parents: childhood lasts a quarter longer and
     couples wait 1.5 times as long, but whoever learns a trade starts it better than others.
 

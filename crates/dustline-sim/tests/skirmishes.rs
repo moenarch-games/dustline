@@ -78,8 +78,8 @@ fn the_others_go_on_when_the_player_is_defeated() {
 }
 
 /// The levels differ in how well they play: the careful player, at the head of each people in turn,
-/// beats easy tribes more often than hard ones. Fewer matches turn on chance: of 40 on 2026-12-27 it won 72 %
-/// against easy, 48 against normal and 38 against hard.
+/// beats easy tribes more often than hard ones. Fewer matches turn on chance: of 40 on 2026-12-27 it won 80 %
+/// against easy, 42 against normal and 38 against hard.
 #[test]
 fn difficulty_decides_who_wins() {
     let won = |skill| {
