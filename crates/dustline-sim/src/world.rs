@@ -568,6 +568,16 @@ impl World {
         self.add_person(tribe, base, at, sex)
     }
 
+    /// Puts a unit somewhere else, for measurements and tests.
+    pub fn place(&mut self, unit: Unit, at: Vec2) {
+        let feet = self.land.above(at, 0.05);
+        match unit {
+            Unit::Person(id) => self.people[id.index()].at = feet,
+            Unit::Vehicle(id) => self.vehicles[id.index()].at = feet,
+        }
+        self.physics.add(unit, feet);
+    }
+
     pub(crate) fn add_vehicle(
         &mut self,
         tribe: TribeId,

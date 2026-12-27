@@ -61,9 +61,9 @@ fn ambush(world: &mut World) -> PersonId {
         );
     }
     let driver = posted(world, THEM, Profession::Driver, Vec2::X * 8.0);
+    world.place(Unit::Vehicle(THEIR_TRUCK), Vec2::X * 8.0);
     let truck = &mut world.vehicles[THEIR_TRUCK.index()];
     assert_eq!((truck.kind, truck.tribe), (VehicleKind::Truck, THEM));
-    truck.at = glam::Vec3::new(8.0, 0.05, 0.0);
     truck.cargo[Resource::Scrap] = 50.0;
     truck.driver = Some(driver);
     truck.order = Some(Order::Guard { at: Vec2::X * 8.0 });
@@ -152,8 +152,8 @@ fn nobody_outruns_a_gun_on_wheels() {
             let driver = posted(&mut world, US, Profession::Driver, from);
             let buggy = VehicleId(1);
             assert_eq!(world.vehicles[1].kind, VehicleKind::Buggy);
+            world.place(Unit::Vehicle(buggy), from);
             let vehicle = &mut world.vehicles[1];
-            vehicle.at = glam::Vec3::new(from.x, 0.05, from.y);
             vehicle.heading = dustline_sim::land::bearing(away);
             (vehicle.driver, vehicle.riders) = (Some(driver), vec![gunner]);
             for (id, order) in [
@@ -233,9 +233,9 @@ fn a_truck_feeds_who_it_goes_with() {
         world.people[guard.index()].thirst = 0.7;
         world.people[guard.index()].rations = 0.0;
         if wagon {
+            world.place(Unit::Vehicle(VehicleId(0)), Vec2::X * 8.0);
             let truck = &mut world.vehicles[0];
             assert_eq!((truck.kind, truck.tribe), (VehicleKind::Truck, US));
-            truck.at = glam::Vec3::new(8.0, 0.05, 0.0);
             truck.cargo[Resource::Water] = 5.0;
         }
         play(&mut world, 1.0);

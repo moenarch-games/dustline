@@ -665,12 +665,8 @@ impl Mind {
         orders: &mut Vec<Command>,
     ) {
         let size = self.doctrine.raid_size;
-        // Whoever thinks of its camp raids with those it does not need for the great attack.
-        let stay = if self.doctrine.covers {
-            self.doctrine.strike_size
-        } else {
-            1
-        };
+        // Whoever thinks of its camp keeps as many there as it sends.
+        let stay = if self.doctrine.covers { size } else { 1 };
         if self.doctrine.raids.is_none() || fresh.len() < size + stay {
             return;
         }

@@ -188,8 +188,10 @@ const PLANS: &[Plan] = &[
     }),
     // Raids where nobody guards, guards where it hauls, and keeps enough for the camp.
     plan("weighs", |d| {
-        d.raids = Some((420.0, 240.0));
+        d.raids = Some((280.0, 150.0));
         d.covers = true;
+        d.strike_size = 20;
+        d.advantage = 1.6;
     }),
     // Hauls and looks around, but its soldiers never leave the camp.
     plan("guards only", |d| {
