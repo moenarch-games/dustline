@@ -263,6 +263,9 @@ struct Side {
     /// Parties it sent out, by what for, and how many of them turned back.
     sent: Vec<(String, u32)>,
     delivered: f32,
+    /// Vehicles and people it took from others out on the land.
+    seized: u32,
+    caught: u32,
     camps: u32,
     lost_camps: u32,
     born: u32,
@@ -410,6 +413,7 @@ fn play(way: &Way, land: LandSize, level: Difficulty, enemies: usize, seed: u64)
     let mut minutes = Vec::new();
     let mut first_blood = 0.0;
     let mut armed: Vec<bool> = Vec::new();
+    let mut hauled: Vec<f32> = Vec::new();
     while !world.is_over() && world.seconds() < LONGEST {
         if world.tick.is_multiple_of(THINKS_EVERY) && world.tribes[0].defeat.is_none() {
             for mut command in mind.think(&world, us) {
@@ -432,6 +436,12 @@ fn play(way: &Way, land: LandSize, level: Difficulty, enemies: usize, seed: u64)
             }
         }
         world.tick();
+        // A vehicle may change hands: what it brings counts for whom it brings it to.
+        hauled.resize(world.vehicles.len(), 0.0);
+        for (vehicle, before) in world.vehicles.iter().zip(&mut hauled) {
+            sides[vehicle.tribe.index()].delivered += vehicle.delivered - *before;
+            *before = vehicle.delivered;
+        }
         for event in world.take_events() {
             match event {
                 Event::Shot { .. } => {
@@ -476,6 +486,10 @@ fn play(way: &Way, land: LandSize, level: Difficulty, enemies: usize, seed: u64)
                     };
                     lost.add(&world, vehicle.tribe, vehicle.spot());
                 }
+                Event::Caught { target, by, .. } => match target {
+                    Target::Vehicle(_) => sides[by.index()].seized += 1,
+                    _ => sides[by.index()].caught += 1,
+                },
                 Event::Yielded { base, .. } => {
                     sides[world.bases[base.index()].tribe.index()].taken_camps += 1;
                 }
@@ -561,8 +575,6 @@ fn play(way: &Way, land: LandSize, level: Difficulty, enemies: usize, seed: u64)
         let own = || world.bases.iter().filter(|b| b.tribe == tribe.id);
         side.camps = own().count() as u32;
         side.lost_camps = own().filter(|b| b.lost).count() as u32;
-        let vehicles = world.vehicles.iter().filter(|v| v.tribe == tribe.id);
-        side.delivered = vehicles.map(|v| v.delivered).sum();
         (side.born, side.left) = (tribe.born, tribe.left);
         side.taken_in = tribe.taken_in;
         side.ran = tribe.ran;
@@ -638,7 +650,7 @@ fn describe(name: &str, group: &Group) {
         .collect();
     let rounds = group.iter().map(|(_, g)| g.embattled as f32).sum::<f32>() / n;
     println!(
-        "| {name} | **{:.0}** ({}) | {:.0} ({:.0}–{:.0}) | {:.0} | {} | {} | {} | {} | {} | {:.0} ({:.1}), {:.0} ({:.1}) | {:.0} | {:.1} (−{:.1}, +{:.1}) | {:.1} ({:.1}) | {:.1} | {:.1} of {:.1} | {:.1} | {:.0}/{:.0}/{:.0} | {} | {:.0}, {:.0} | {:.0} | {:.0} s | {:.0}, {:.0} ({:.0}) | {} |",
+        "| {name} | **{:.0}** ({}) | {:.0} ({:.0}–{:.0}) | {:.0} | {} | {} | {} | {} | {} | {:.0} ({:.1}), {:.0} ({:.1}) | {:.0} | {:.1}, {:.1} | {:.1} (−{:.1}, +{:.1}) | {:.1} ({:.1}) | {:.1} | {:.1} of {:.1} | {:.1} | {:.0}/{:.0}/{:.0} | {} | {:.0}, {:.0} | {:.0} | {:.0} s | {:.0}, {:.0} ({:.0}) | {} |",
         100.0 * mean(&|s| f32::from(u8::from(s.won))),
         group.len(),
         lengths[lengths.len() / 2],
@@ -655,6 +667,8 @@ fn describe(name: &str, group: &Group) {
         mean(&|s| s.striking.0),
         mean(&|s| s.striking.1 as f32),
         mean(&|s| s.delivered),
+        mean(&|s| s.seized as f32),
+        mean(&|s| s.caught as f32),
         mean(&|s| s.camps as f32),
         mean(&|s| s.lost_camps as f32),
         mean(&|s| s.taken_camps as f32),
@@ -705,9 +719,9 @@ fn tables(files: &[String]) {
         );
         println!("Fallen and lost: in all: at home/at an enemy's camp/at a site/on the way.\n");
         println!(
-            "| plan | won % | minutes (80 % between) | minutes with shots | soldiers fallen | others fallen | haulers lost | guns lost | parties | minutes of a person on raids (fell), on strikes (fell) | hauled | camps (lost, taken) | people taken in (ran away) | born | soldiers born here | left | % of time low morale/in want/idle | scrap in store at 10/20/30 min | scrap built, made into vehicles | % of soldiers' time afield | camp found | best at their best trade: founders, heirs (attribute moved most) | ends |"
+            "| plan | won % | minutes (80 % between) | minutes with shots | soldiers fallen | others fallen | haulers lost | guns lost | parties | minutes of a person on raids (fell), on strikes (fell) | hauled | vehicles, people caught out on the land | camps (lost, taken) | people taken in (ran away) | born | soldiers born here | left | % of time low morale/in want/idle | scrap in store at 10/20/30 min | scrap built, made into vehicles | % of soldiers' time afield | camp found | best at their best trade: founders, heirs (attribute moved most) | ends |"
         );
-        println!("|---|{}", "---|".repeat(22));
+        println!("|---|{}", "---|".repeat(23));
         let mut names: Vec<&str> = PLANS.iter().map(|plan| plan.name).collect();
         for game in &games {
             if !names.contains(&&*game.plan) {
