@@ -8,12 +8,13 @@ use super::{
 use crate::stage::banner;
 use crate::words;
 use dustline_sim::body::{Attribute, counts_for};
+use dustline_sim::combat::PLATES;
 use dustline_sim::family;
 use dustline_sim::people::RETRAINING;
 use dustline_sim::vehicle::TANK;
 use dustline_sim::{
-    BaseId, Building, BuildingId, BuildingKind, Known, Person, PersonId, Profession, Resource,
-    TribeId, Unit, VehicleId, VehicleKind, World,
+    BaseId, Building, BuildingId, BuildingKind, Known, Order, Person, PersonId, Profession,
+    Resource, Source, TribeId, Unit, VehicleId, VehicleKind, World,
 };
 use render_engine::glam::{Vec2, Vec4};
 
@@ -118,12 +119,35 @@ pub fn advice(world: &World, us: TribeId, base: BaseId) -> Option<&'static str> 
             "The near site runs dry and there is no truck: make one in a workshop"
         } else if left < 60.0 && !hauls && world.bases_of(us).count() < 2 {
             "The near site runs dry: let the truck haul from another, or found a base there"
+        } else if armed >= 4 && hauls && !is_escorted(world, us) {
+            "Nobody is with the truck: two raiders would take it and its load. Send an escort (T)"
         } else if people / 6 > count(Profession::Farmer) {
             "More mouths than farmers: teach another"
         } else {
             return None;
         },
     )
+}
+
+/// Whether somebody with a weapon goes with a truck that hauls, or guards where it loads.
+fn is_escorted(world: &World, us: TribeId) -> bool {
+    let guards = |order: Option<Order>| match order {
+        Some(Order::Escort {
+            unit: Unit::Vehicle(id),
+        }) => world.vehicles[id.index()].route.is_some(),
+        Some(Order::Guard { at }) => world.vehicles_of(us).any(|v| match v.route {
+            Some((route, _)) => match route.from {
+                Source::Site(site) => world.sites[site as usize].at.distance(at) < 60.0,
+                Source::Base(_) => false,
+            },
+            None => false,
+        }),
+        _ => false,
+    };
+    world.folk(us).any(|p| p.is_soldier() && guards(p.order))
+        || world
+            .vehicles_of(us)
+            .any(|v| v.is_manned() && guards(v.order))
 }
 
 /// Which camp is held just now, and whether that is good: ours by them, or one of theirs by us.
@@ -197,7 +221,12 @@ impl Hud {
             ([], Some(Thing::Building(id))) => self.one_building(shown, *id, at, wide),
             ([], Some(Thing::Deposit(id))) => {
                 let deposit = &world.deposits[id.index()];
-                self.heading(at, deposit.good.name(), "A deposit", INK);
+                let what = if deposit.is_wreck() {
+                    "A dead machine: only scavengers can take it apart"
+                } else {
+                    "A deposit"
+                };
+                self.heading(at, deposit.good.name(), what, INK);
                 let amount = world.view(shown.us).left_of(*id);
                 let stake = world.knowledge(shown.us).stake(*id);
                 let seen = world.known(shown.us, deposit.at) == Known::Now;
@@ -288,7 +317,14 @@ impl Hud {
         let s = self.scale;
         let trade = match person.profession {
             Profession::Hand => "no profession".to_owned(),
-            trade => format!("{}, skill {:.0}%", trade.name(), person.skill * 100.0),
+            trade => {
+                let plates = if person.plated { ", in plates" } else { "" };
+                format!(
+                    "{}{plates}, skill {:.0}%",
+                    trade.name(),
+                    person.skill * 100.0
+                )
+            }
         };
         let trade = if person.is_grown() {
             format!("{}, {trade}", words::who(person))
@@ -461,6 +497,20 @@ impl Hud {
                 "Ends their orders. Without orders soldiers guard the camp.",
             ),
         ];
+        let bare = |id: &&PersonId| world.may_wear_plates(&world.people[id.index()]);
+        let bare = people.iter().filter(bare).count();
+        let plates = format!("Plates: {:.0} scrap", bare.max(1) as f32 * PLATES);
+        if people
+            .iter()
+            .any(|id| world.people[id.index()].is_soldier() && !world.people[id.index()].plated)
+        {
+            keys.push((
+                &plates,
+                Button::Plate,
+                bare > 0,
+                "Made in a workshop. They stop much of a rifle shot; long rifles and guns on wheels go through.",
+            ));
+        }
         if let [one] = people.as_slice()
             && world.people[one.index()].is_single()
         {
@@ -635,7 +685,14 @@ impl Hud {
             "Escort (T)",
             Button::Escort,
             true,
-            ["Then click whom it stays with.", ""],
+            if vehicle.kind.hauls() {
+                [
+                    "Then click whom it stays with.",
+                    "With people it takes food and water along, and they live on that far from home.",
+                ]
+            } else {
+                ["Then click whom it stays with.", ""]
+            },
         ));
         let aboard = !vehicle.riders.is_empty();
         keys.push((

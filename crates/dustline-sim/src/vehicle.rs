@@ -78,10 +78,10 @@ impl VehicleKind {
             },
             Self::Buggy => Build {
                 name: "Buggy",
-                scrap: 55.0,
+                scrap: 45.0,
                 fuel: 8.0,
                 labour: 55.0,
-                toughness: 170.0,
+                toughness: 230.0,
                 speed: 13.0,
                 seats: 1,
                 cargo: 10.0,

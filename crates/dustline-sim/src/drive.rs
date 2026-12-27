@@ -14,6 +14,8 @@ use crate::sight::Known;
 use crate::vehicle::{Halt, Leg, TANK, TURNING_RADIUS, Vehicle, VehicleKind};
 use crate::world::{DEW, Event, TICK, World};
 
+/// How far from its place a gun on guard goes for somebody.
+const ROAMING: f32 = 70.0;
 /// Units loaded and unloaded in a second, and fuel filled up.
 const LOADING: f32 = 5.0;
 const UNLOADING: f32 = 12.0;
@@ -24,6 +26,8 @@ const DOCK: f32 = 7.5;
 pub const UNPACKING: f32 = 10.0;
 /// A camp keeps this much of a good when it is hauled to another.
 const RESERVE: f32 = 25.0;
+/// The food and the water each that a truck takes along when it goes with people.
+pub const PROVISIONS: f32 = 20.0;
 
 impl World {
     pub(crate) fn run_vehicle(&mut self, i: usize) {
@@ -134,14 +138,25 @@ impl World {
         if let Some((route, leg)) = self.vehicles[i].route {
             return self.haul(i, route, leg);
         }
+        let with_people = matches!(
+            self.vehicles[i].order,
+            Some(Order::Escort {
+                unit: Unit::Person(_)
+            })
+        );
+        if with_people && self.provision(i) {
+            return None;
+        }
         let vehicle = &self.vehicles[i];
         let at = vehicle.spot();
         let armed = vehicle.is_manned();
         match vehicle.order? {
             Order::Go { to, engage } => {
-                let aim = vehicle.aim.and_then(|aim| self.target_spot(aim));
-                if engage && armed && aim.is_some_and(|aim| aim.distance(at) < 45.0) {
-                    return self.circle(i, aim?);
+                if engage
+                    && armed
+                    && let Some(to) = self.chase(i)
+                {
+                    return to;
                 }
                 let reach = if vehicle.speed == 0.0 { 6.0 } else { 2.5 };
                 if at.distance(to) <= reach {
@@ -154,9 +169,13 @@ impl World {
                 if let Some(home) = self.supplies(i, place) {
                     return (at.distance(home) > 20.0).then_some(home);
                 }
-                let aim = vehicle.aim.and_then(|aim| self.target_spot(aim));
-                if let Some(aim) = aim.filter(|aim| armed && aim.distance(place) < 45.0) {
-                    return self.circle(i, aim);
+                let near = vehicle.aim.and_then(|aim| self.target_spot(aim));
+                let near = near.is_some_and(|aim| aim.distance(place) < ROAMING);
+                if near
+                    && armed
+                    && let Some(to) = self.chase(i)
+                {
+                    return to;
                 }
                 let reach = if vehicle.speed == 0.0 { 8.0 } else { 3.0 };
                 (at.distance(place) > reach).then_some(place)
@@ -166,6 +185,7 @@ impl World {
                 match camp.filter(|camp| camp.distance(at) > 22.0) {
                     Some(camp) => Some(camp),
                     None => {
+                        self.unload_home(i);
                         self.release(Unit::Vehicle(self.vehicles[i].id));
                         None
                     }
@@ -224,6 +244,62 @@ impl World {
                 || p.thirst > need && has(Resource::Water)
         });
         (dry || hungry.next().is_some()).then_some(base.at)
+    }
+
+    /// What a manned gun does about whom it aims at, if they are near: around who fights, and after
+    /// who can be caught.
+    fn chase(&self, i: usize) -> Option<Option<Vec2>> {
+        let vehicle = &self.vehicles[i];
+        let aim = vehicle.aim?;
+        let to = self.target_spot(aim)?;
+        if self.is_spared(vehicle.tribe, aim) {
+            return Some(Some(to));
+        }
+        (to.distance(vehicle.spot()) < 45.0).then(|| self.circle(i, to))
+    }
+
+    /// Loads food and water beside a camp for the people it goes with; whether there is more to wait
+    /// for. It takes nothing the camp cannot spare.
+    fn provision(&mut self, i: usize) -> bool {
+        let vehicle = &self.vehicles[i];
+        if !vehicle.kind.hauls() || vehicle.speed.abs() > 0.5 {
+            return false;
+        }
+        let at = vehicle.spot();
+        let near =
+            |base: &&crate::Base| self.buildings[base.camp.index()].footprint().gap(at) < 24.0;
+        let Some(home) = self.bases_of(vehicle.tribe).find(near).map(|base| base.id) else {
+            return false;
+        };
+        let mut waits = false;
+        for good in [Resource::Food, Resource::Water] {
+            let stock = &mut self.bases[home.index()].stock;
+            let vehicle = &mut self.vehicles[i];
+            let wanted = (PROVISIONS - vehicle.cargo[good]).min(vehicle.room());
+            let spare = (stock[good] - RESERVE).max(0.0);
+            let moved = stock.take(good, wanted.min(spare).clamp(0.0, LOADING * TICK));
+            vehicle.cargo[good] += moved;
+            waits |= moved > 0.0;
+        }
+        waits
+    }
+
+    /// Whoever comes home with a load leaves it there.
+    fn unload_home(&mut self, i: usize) {
+        let vehicle = &self.vehicles[i];
+        let at = vehicle.spot();
+        let far = |base: &crate::Base| base.at.distance(at);
+        let camp = self
+            .bases_of(vehicle.tribe)
+            .min_by(|a, b| far(a).total_cmp(&far(b)));
+        let Some(camp) = camp.map(|base| base.id) else {
+            return;
+        };
+        let cargo = std::mem::take(&mut self.vehicles[i].cargo);
+        for good in Resource::ALL {
+            self.store(camp, good, cargo[good]);
+        }
+        self.vehicles[i].delivered += cargo.total();
     }
 
     /// Where to drive to keep `aim` in the gun's reach without stopping in front of it.

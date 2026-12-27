@@ -507,6 +507,10 @@ impl Game {
                 let people = self.selection.people().collect();
                 self.command(Command::Keep { people, kept });
             }
+            Button::Plate => {
+                let people = self.selection.people().collect();
+                self.command(Command::Plate { people });
+            }
             Button::Quarter(give) => {
                 self.command(Command::Quarter { give });
             }

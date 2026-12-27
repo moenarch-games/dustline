@@ -23,6 +23,8 @@ pub struct Weapon {
     pub pause: f32,
     /// The chance to hit somebody standing in the open at no distance, without skill.
     pub aim: f32,
+    /// Whether it goes through plates.
+    pub pierces: bool,
 }
 
 /// A soldier's rifle.
@@ -32,6 +34,7 @@ pub const RIFLE: Weapon = Weapon {
     damage: 13.0,
     pause: 1.1,
     aim: 0.38,
+    pierces: false,
 };
 /// What a marksman shoots with.
 pub const LONG_RIFLE: Weapon = Weapon {
@@ -40,6 +43,7 @@ pub const LONG_RIFLE: Weapon = Weapon {
     damage: 24.0,
     pause: 3.0,
     aim: 0.46,
+    pierces: true,
 };
 /// What everybody else has at hand.
 pub const SCRAP_PISTOL: Weapon = Weapon {
@@ -48,14 +52,16 @@ pub const SCRAP_PISTOL: Weapon = Weapon {
     damage: 6.0,
     pause: 1.6,
     aim: 0.25,
+    pierces: false,
 };
 /// The gun of a buggy.
 pub const MOUNTED_GUN: Weapon = Weapon {
     range: 36.0,
     height: 2.1,
-    damage: 10.0,
+    damage: 14.0,
     pause: 0.32,
     aim: 0.3,
+    pierces: true,
 };
 /// The gun of a ram.
 pub const RAM_GUN: Weapon = Weapon {
@@ -64,9 +70,10 @@ pub const RAM_GUN: Weapon = Weapon {
     damage: 15.0,
     pause: 0.45,
     aim: 0.28,
+    pierces: true,
 };
 /// What a ram's gun does to a building beyond what another would.
-const BREACH: f32 = 2.2;
+const BREACH: f32 = 2.8;
 /// What a rifle's butt or a tool does to somebody within arm's reach; strength decides.
 pub const BLOW: Weapon = Weapon {
     range: 2.4,
@@ -74,15 +81,22 @@ pub const BLOW: Weapon = Weapon {
     damage: 15.0,
     pause: 1.1,
     aim: 0.7,
+    pierces: false,
 };
 /// A guard post adds to the range and takes from the chance to be hit.
 const POST_RANGE: f32 = 12.0;
 const EYRIE_RANGE: f32 = 16.0;
 const POST_COVER: f32 = 0.35;
+/// What plates let through of a shot that does not pierce them, and the scrap a set costs.
+const PLATED: f32 = 0.6;
+pub const PLATES: f32 = 10.0;
+/// How far somebody on foot, and a gun on wheels, goes after who can be caught.
+const PURSUIT: f32 = 32.0;
+const CHASE: f32 = 60.0;
 /// How near to a camp of their own people count as at home.
 pub const HOMELAND: f32 = 90.0;
 /// Seconds a badly wounded person bleeds before they die.
-pub const BLEEDING: f32 = 50.0;
+pub const BLEEDING: f32 = 80.0;
 const EYES: f32 = 1.45;
 
 impl World {
@@ -168,8 +182,8 @@ impl World {
             .vehicles
             .iter()
             .filter(move |v| !v.gone && self.is_hostile(tribe, v.tribe))
-            // What stands about is worth more whole.
-            .filter(move |v| !quarter || v.driver.is_some() || !v.riders.is_empty())
+            // What does not fight is worth more whole.
+            .filter(move |v| !quarter || v.is_manned())
             .filter(move |v| self.sees(tribe, Target::Vehicle(v.id)))
             .map(|v| {
                 let weight = if v.driver.is_none() { 2.5 } else { 1.0 };
@@ -327,6 +341,14 @@ impl World {
             self.people[i].velocity = Vec2::ZERO;
             return;
         };
+        if matches!(aim, Target::Person(_) | Target::Vehicle(_))
+            && self.is_spared(person.tribe, aim)
+        {
+            // Not to be shot at but to be caught.
+            let to = self.target_spot(aim).unwrap_or(at);
+            self.walk(i, to, speed, 2.5);
+            return;
+        }
         // Asked a few times a second: a ray for everybody on every tick would be wasteful.
         let stands = person.velocity == Vec2::ZERO;
         if (self.tick + i as u64).is_multiple_of(4) || !stands {
@@ -357,6 +379,9 @@ impl World {
                 continue;
             }
             let Some(aim) = person.aim else { continue };
+            if self.is_spared(person.tribe, aim) && !matches!(aim, Target::Building(_)) {
+                continue;
+            }
             let strength = person.attributes[Attribute::Strength];
             let close = matches!(aim, Target::Person(_))
                 && self
@@ -415,7 +440,8 @@ impl World {
                 let engages = matches!(vehicle.order, Some(Order::Go { engage: true, .. }));
                 let aim = ordered
                     .filter(|target| self.sighted(tribe, *target).is_some())
-                    .or_else(|| self.pick(tribe, at, gun.range, 45.0, engages));
+                    .or_else(|| self.pick(tribe, at, gun.range, 45.0, engages))
+                    .or_else(|| self.quarry(tribe, at, CHASE));
                 self.vehicles[i].aim = aim;
             }
             let vehicle = &self.vehicles[i];
@@ -423,6 +449,9 @@ impl World {
                 continue;
             }
             let Some(aim) = vehicle.aim else { continue };
+            if self.is_spared(tribe, aim) && !matches!(aim, Target::Building(_)) {
+                continue;
+            }
             let gunner = &self.people[vehicle.riders[0].index()];
             let steady = 1.0 - 0.45 * (vehicle.speed.abs() / 13.0).min(1.0);
             let chance = (gun.aim + 0.3 * gunner.skill)
@@ -450,10 +479,11 @@ impl World {
             (Some(Order::Go { engage, .. }), Task::March) if person.is_soldier() => {
                 let reach = if engage { 42.0 } else { range };
                 self.pick(tribe, at, range, reach, engage)
+                    .or_else(|| self.quarry(tribe, at, PURSUIT).filter(|_| engage))
             }
-            (Some(Order::Guard { .. }), Task::March) if person.is_soldier() => {
-                self.pick(tribe, at, range, 42.0, false)
-            }
+            (Some(Order::Guard { .. }), Task::March) if person.is_soldier() => self
+                .pick(tribe, at, range, 42.0, false)
+                .or_else(|| self.quarry(tribe, at, PURSUIT)),
             (Some(Order::Escort { .. }), _) if person.is_soldier() => {
                 self.pick(tribe, at, range, 38.0, false)
             }
@@ -531,7 +561,11 @@ impl World {
             self.tribes[against.index()].struck_by = Some(tribe);
             let damage = weapon.damage * self.chance.between(0.7, 1.3);
             match aim {
-                Target::Person(id) => self.hurt(Unit::Person(id), damage, tribe),
+                Target::Person(id) => {
+                    let plated = self.people[id.index()].plated && !weapon.pierces;
+                    let through = if plated { PLATED } else { 1.0 };
+                    self.hurt(Unit::Person(id), damage * through, tribe);
+                }
                 Target::Vehicle(id) => self.hurt(Unit::Vehicle(id), damage * 0.7, tribe),
                 Target::Building(id) => {
                     let walls = self.ways(against).walls;

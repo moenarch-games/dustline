@@ -84,6 +84,10 @@ pub fn is_noticed(world: &World, event: &Event) -> bool {
         | Event::Trained(id) => person(id),
         Event::TakenIn { person: id, by } => by == US || person(id),
         Event::Ran { person: id, from } => from == US || person(id),
+        Event::Caught { target, of, by } => {
+            let at = world.target_spot(target);
+            of == US || by == US || at.is_some_and(known)
+        }
         Event::Placed(id) | Event::Finished(id) => building(id),
         Event::Made(id) | Event::Delivered(id) | Event::RouteEnded(id) => vehicle(id),
         Event::Destroyed(Target::Person(id)) => person(id),
@@ -296,6 +300,26 @@ impl Reports {
                     return;
                 };
                 self.say(text, from == US, Some(person.spot()));
+            }
+            Event::Caught { target, of, by } => {
+                let name = |tribe| words::people(world, US, tribe);
+                let what = match target {
+                    Target::Person(id) => world.people[id.index()].name.clone(),
+                    Target::Vehicle(id) => {
+                        let kind = world.vehicles[id.index()].kind.build().name;
+                        format!("the {}", kind.to_lowercase())
+                    }
+                    Target::Building(_) => return,
+                };
+                let text = if by == US {
+                    self.news.retain(|news| !news.text.ends_with("taken in"));
+                    format!("We caught {what} of the {}", name(of))
+                } else if of == US {
+                    format!("The {} caught {what} of ours out on the land", name(by))
+                } else {
+                    return;
+                };
+                self.say(text, of == US, world.target_spot(target));
             }
             Event::Yielded { base, of, people } => {
                 let base = &world.bases[base.index()];

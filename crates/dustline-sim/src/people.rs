@@ -109,7 +109,7 @@ impl Profession {
             Self::Farmer => "Grows food in a greenhouse; one feeds about six people",
             Self::Miner => "Digs scrap or fuel out of the ground in a mine, whatever is shorter",
             Self::Scavenger => {
-                "Gathers scrap and fuel twice as fast, carries half as much again, goes twice as far"
+                "Takes dead machines and wrecks apart for scrap, which nobody else can; carries three times as much, and goes twice as far"
             }
             Self::Driver => "Drives vehicles; without drivers nothing moves",
             Self::Mechanic => "Builds fast, makes vehicles and mends them",
@@ -118,11 +118,13 @@ impl Profession {
                 "Fights on the move and at every distance; without soldiers a base falls"
             }
             Self::Marksman => {
-                "Shoots far and hard, but slowly, badly on the move and badly up close"
+                "Shoots far and through plates, but slowly, badly on the move and badly up close"
             }
-            Self::Medic => "Saves the badly wounded and heals the wounded and sick in an infirmary",
+            Self::Medic => {
+                "Saves the badly wounded, of an enemy who fled too, who are ours then; heals the sick in an infirmary"
+            }
             Self::Nurse => {
-                "Makes births safer; children grow up a third faster with a nurse in a nursery"
+                "Makes births safer; children grow up almost twice as fast with a nurse in a nursery"
             }
         }
     }
@@ -392,6 +394,8 @@ pub struct Person {
     pub profession: Profession,
     /// Skill in the profession, 0 to 1.
     pub skill: f32,
+    /// Whether they wear plates; see [`crate::Command::Plate`].
+    pub plated: bool,
     pub training: Option<Training>,
     /// Needs grow from 0; at 1 they do harm.
     pub hunger: f32,
