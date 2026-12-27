@@ -781,8 +781,8 @@ impl Hud {
             let ink = if enough { INK } else { FADED };
             let middle = place + Vec2::new(key.x / 2.0, 14.0 * s);
             let small = |size: &f32| advance(spec.name, (size * s).round()) < key.x - 6.0 * s;
-            let sizes = [14.0, 13.0, 12.0, 11.0];
-            let size = sizes.into_iter().find(small).unwrap_or(10.0);
+            let sizes = [14.0, 13.0, 12.0, 11.0, 10.0];
+            let size = sizes.into_iter().find(small).unwrap_or(9.0);
             self.text(spec.name, middle, size, ink, Side::Middle);
             let owner = kind.owner();
             if let Some(clan) = owner {
