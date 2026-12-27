@@ -12,6 +12,7 @@ use crate::command::{Command, Order, Source};
 use crate::ids::{BaseId, PersonId, TribeId, Unit};
 use crate::people::{Person, Profession, Task};
 use crate::sight::{HOME, Memory, power};
+use crate::vehicle::TANK;
 use crate::world::{BASE_REACH, World};
 
 /// Seconds raiders wait at the place they were sent to.
@@ -119,7 +120,8 @@ impl Mind {
         orders: &mut Vec<Command>,
     ) {
         let parties = std::mem::take(&mut self.parties);
-        let had_strike = parties.iter().any(|p| matches!(p.aim, Aim::Strike(_)));
+        let sorties = |party: &Party| matches!(party.aim, Aim::Strike(_) | Aim::Raid(..));
+        let had_sortie = parties.iter().any(sorties);
         for party in parties {
             if let Some(party) = self.keep_up(world, tribe, home, party, orders) {
                 self.parties.push(party);
@@ -133,7 +135,7 @@ impl Mind {
         }
         self.show_mercy(world, tribe, orders);
         let strikes = |party: &Party| matches!(party.aim, Aim::Strike(_));
-        if had_strike && !self.parties.iter().any(strikes) {
+        if had_sortie && !self.parties.iter().any(sorties) {
             self.stand_down(world, tribe, orders);
         }
         if world.seconds() < self.rests_until || self.parties.iter().any(strikes) {
@@ -199,21 +201,9 @@ impl Mind {
         }
     }
 
-    /// Spares those it could take: while its soldiers are out to win a camp, and when nobody is far
-    /// stronger. Whom it can only bleed it does not spare, nor does it take in more than it can feed.
+    /// Spares whom it can take in, as long as it can feed more.
     fn show_mercy(&self, world: &World, tribe: TribeId, orders: &mut Vec<Command>) {
-        let strikes = self.parties.iter().any(|p| matches!(p.aim, Aim::Strike(_)));
-        let few = world.folk(tribe).count() < PLENTY;
-        let view = world.view(tribe);
-        let ours: f32 = world.folk(tribe).map(power).sum();
-        let raids = self.parties.iter().any(|p| matches!(p.aim, Aim::Raid(..)));
-        let hopeless = || {
-            let least = view.camps().map(|camp| view.defence(camp));
-            least
-                .min_by(f32::total_cmp)
-                .is_some_and(|least| least > ours)
-        };
-        let give = few && (strikes || !raids || !hopeless());
+        let give = world.folk(tribe).count() < PLENTY;
         if world.tribes[tribe.index()].quarter != give {
             orders.push(Command::Quarter { give });
         }
@@ -489,7 +479,16 @@ impl Mind {
                 && p.is_up()
                 && matches!(p.order, Some(Order::Escort { .. } | Order::Guard { .. }))
         });
-        let guns = world.vehicles_of(tribe).filter(|v| goal(v.order).is_some());
+        let with_party = |v: &&crate::Vehicle| {
+            let beside = matches!(
+                v.order,
+                Some(Order::Escort {
+                    unit: Unit::Person(_)
+                })
+            );
+            v.kind.build().gun.is_some() && (beside || goal(v.order).is_some())
+        };
+        let guns = world.vehicles_of(tribe).filter(with_party);
         let along: Vec<Unit> = medics
             .map(|p| Unit::Person(p.id))
             .chain(guns.map(|v| Unit::Vehicle(v.id)))
@@ -585,8 +584,12 @@ impl Mind {
             .filter(|v| v.is_manned())
             .map(|v| Unit::Vehicle(v.id))
             .collect();
+        // They arrive with the others: ahead of them they would fall alone.
         if !buggies.is_empty() {
-            orders.push(go(buggies, at));
+            orders.push(Command::Order {
+                units: buggies,
+                order: Order::Escort { unit: first },
+            });
         }
         true
     }
@@ -658,6 +661,14 @@ impl Mind {
             let until = world.seconds() + LURKING + at.distance(home.at) / MARCH;
             let people = raiders.iter().map(|p| p.id).collect();
             self.send(people, at, Aim::Raid(site, until), orders);
+            // Nobody outruns a gun on wheels.
+            let guns = world.vehicles_of(tribe).filter(|v| {
+                v.is_manned() && v.fuel > 0.4 * TANK && v.spot().distance(home.at) < HOME
+            });
+            let guns: Vec<Unit> = guns.map(|v| Unit::Vehicle(v.id)).collect();
+            if !guns.is_empty() {
+                orders.push(go(guns, at));
+            }
         }
     }
 

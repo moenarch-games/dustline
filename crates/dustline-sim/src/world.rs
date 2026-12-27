@@ -195,6 +195,12 @@ pub enum Event {
         person: PersonId,
         from: TribeId,
     },
+    /// Somebody or a vehicle was caught out on the land; see [`crate::capture`].
+    Caught {
+        target: Target,
+        of: TribeId,
+        by: TribeId,
+    },
     Trained(PersonId),
     /// A camp gave itself up and is `base` now, with so many people who came with it.
     Yielded {
@@ -1679,6 +1685,9 @@ impl World {
             self.besiege();
             self.keep_custody();
             self.look_after();
+        }
+        if self.tick.is_multiple_of(u64::from(TICKS_PER_SECOND / 2)) {
+            self.round_up();
         }
         for t in 0..self.tribes.len() {
             let lamp = |b: &Building| {

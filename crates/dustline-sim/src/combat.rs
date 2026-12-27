@@ -79,6 +79,9 @@ pub const BLOW: Weapon = Weapon {
 const POST_RANGE: f32 = 12.0;
 const EYRIE_RANGE: f32 = 16.0;
 const POST_COVER: f32 = 0.35;
+/// How far somebody on foot, and a gun on wheels, goes after who can be caught.
+const PURSUIT: f32 = 32.0;
+const CHASE: f32 = 60.0;
 /// How near to a camp of their own people count as at home.
 pub const HOMELAND: f32 = 90.0;
 /// Seconds a badly wounded person bleeds before they die.
@@ -168,8 +171,8 @@ impl World {
             .vehicles
             .iter()
             .filter(move |v| !v.gone && self.is_hostile(tribe, v.tribe))
-            // What stands about is worth more whole.
-            .filter(move |v| !quarter || v.driver.is_some() || !v.riders.is_empty())
+            // What does not fight is worth more whole.
+            .filter(move |v| !quarter || v.is_manned())
             .filter(move |v| self.sees(tribe, Target::Vehicle(v.id)))
             .map(|v| {
                 let weight = if v.driver.is_none() { 2.5 } else { 1.0 };
@@ -327,6 +330,14 @@ impl World {
             self.people[i].velocity = Vec2::ZERO;
             return;
         };
+        if matches!(aim, Target::Person(_) | Target::Vehicle(_))
+            && self.is_spared(person.tribe, aim)
+        {
+            // Not to be shot at but to be caught.
+            let to = self.target_spot(aim).unwrap_or(at);
+            self.walk(i, to, speed, 2.5);
+            return;
+        }
         // Asked a few times a second: a ray for everybody on every tick would be wasteful.
         let stands = person.velocity == Vec2::ZERO;
         if (self.tick + i as u64).is_multiple_of(4) || !stands {
@@ -357,6 +368,9 @@ impl World {
                 continue;
             }
             let Some(aim) = person.aim else { continue };
+            if self.is_spared(person.tribe, aim) && !matches!(aim, Target::Building(_)) {
+                continue;
+            }
             let strength = person.attributes[Attribute::Strength];
             let close = matches!(aim, Target::Person(_))
                 && self
@@ -415,7 +429,8 @@ impl World {
                 let engages = matches!(vehicle.order, Some(Order::Go { engage: true, .. }));
                 let aim = ordered
                     .filter(|target| self.sighted(tribe, *target).is_some())
-                    .or_else(|| self.pick(tribe, at, gun.range, 45.0, engages));
+                    .or_else(|| self.pick(tribe, at, gun.range, 45.0, engages))
+                    .or_else(|| self.quarry(tribe, at, CHASE));
                 self.vehicles[i].aim = aim;
             }
             let vehicle = &self.vehicles[i];
@@ -423,6 +438,9 @@ impl World {
                 continue;
             }
             let Some(aim) = vehicle.aim else { continue };
+            if self.is_spared(tribe, aim) && !matches!(aim, Target::Building(_)) {
+                continue;
+            }
             let gunner = &self.people[vehicle.riders[0].index()];
             let steady = 1.0 - 0.45 * (vehicle.speed.abs() / 13.0).min(1.0);
             let chance = (gun.aim + 0.3 * gunner.skill)
@@ -450,10 +468,11 @@ impl World {
             (Some(Order::Go { engage, .. }), Task::March) if person.is_soldier() => {
                 let reach = if engage { 42.0 } else { range };
                 self.pick(tribe, at, range, reach, engage)
+                    .or_else(|| self.quarry(tribe, at, PURSUIT).filter(|_| engage))
             }
-            (Some(Order::Guard { .. }), Task::March) if person.is_soldier() => {
-                self.pick(tribe, at, range, 42.0, false)
-            }
+            (Some(Order::Guard { .. }), Task::March) if person.is_soldier() => self
+                .pick(tribe, at, range, 42.0, false)
+                .or_else(|| self.quarry(tribe, at, PURSUIT)),
             (Some(Order::Escort { .. }), _) if person.is_soldier() => {
                 self.pick(tribe, at, range, 38.0, false)
             }
