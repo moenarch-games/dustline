@@ -365,5 +365,9 @@ this milestone and open to correction.
   woman. The panel says what somebody has from whom. *Find a partner*, for whoever is single, lists who would have
   them and what their children would be like on average; left alone, singles find each other by chance. Nobody is
   brought together who mourns somebody close, is close kin or might still run away (D5.m5). Better leaders do the same.
-  *Recommendation:* keep it. It can be told in a sentence, and two people good at the same thing have children
-  who are better at it than most, which chance alone rarely brings.
+  Measured on 2026-12-27 (small land, 20 matches for each way of playing): in a match of about 40 minutes descent moves the
+  average of a tribe's values by about 5 in 100, and leaders who introduce people win no more often (45 %) than leaders who
+  leave it to chance (50 %). It shapes single people, not yet who wins.
+  *Recommendation:* keep the rule as it is told here; it can be said in a sentence, and two people good at the same thing have children
+  who are better at it than most. If descent is to decide more, let the player choose who has children first while beds
+  are short; making children differ more from each other would only add chance.
