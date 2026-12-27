@@ -435,14 +435,16 @@ impl Mind {
             .buildings_of(home)
             .find(|b| b.kind == BuildingKind::Workshop && b.is_ready() && b.making.is_none());
         if let Some(workshop) = workshop {
+            // What brings something in comes before guns; the ram is worth the wait.
+            let owns = bent.gun.owner().is_some() && !guns().any(|v| v.kind == bent.gun);
             let next = if haulers().count() < self.doctrine.trucks.min(1) {
                 Some(VehicleKind::Truck)
-            } else if guns().count() < self.doctrine.buggies
-                || self.doctrine.buggies > 0 && !guns().any(|v| v.kind == bent.gun)
-            {
+            } else if self.doctrine.buggies > 0 && owns {
                 Some(bent.gun)
             } else if haulers().count() < self.doctrine.trucks {
                 Some(bent.hauler)
+            } else if guns().count() < self.doctrine.buggies {
+                Some(bent.gun)
             } else {
                 None
             };

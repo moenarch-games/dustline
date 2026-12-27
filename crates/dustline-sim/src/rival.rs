@@ -67,8 +67,7 @@ pub struct Doctrine {
     /// Whether it meets an attack with everybody together, calls its raiders back for that, and keeps
     /// raiders from places that are guarded.
     pub covers: bool,
-    /// Whether it posts guards where it hauls as soon as others were seen there, and leaves the guns
-    /// that go with its trucks there when it raids.
+    /// Whether it posts guards where it hauls as soon as others were seen there.
     pub escorts: bool,
     /// How likely to run within a day whoever it took may be to work outside the camp.
     pub trusts: f32,

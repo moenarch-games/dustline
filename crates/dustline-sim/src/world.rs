@@ -656,8 +656,8 @@ impl World {
         Ok(())
     }
 
-    /// Whether `person` could put plates on now: armed, without any, and at their camp, where a workshop
-    /// stands.
+    /// Whether `person` could put plates on now: armed, without any, and at their camp, while a workshop
+    /// of their tribe stands somewhere.
     #[must_use]
     pub fn may_wear_plates(&self, person: &Person) -> bool {
         let base = &self.bases[person.base.index()];
@@ -667,7 +667,9 @@ impl World {
             && !person.plated
             && !base.lost
             && person.spot().distance(base.at) < HOMELAND
-            && self.buildings_of(base.id).any(workshop)
+            && self
+                .bases_of(person.tribe)
+                .any(|base| self.buildings_of(base.id).any(workshop))
     }
 
     /// What `tribe` pays for a vehicle.

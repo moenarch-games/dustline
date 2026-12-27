@@ -163,6 +163,9 @@ const PLANS: &[Plan] = &[
     plan("no guns on wheels", |d| {
         d.buggies = 0;
     }),
+    plan("one gun on wheels", |d| {
+        d.buggies = 1;
+    }),
     plan("four guns on wheels", |d| {
         d.buggies = 4;
     }),
@@ -178,6 +181,9 @@ const PLANS: &[Plan] = &[
     plan("second base", |d| {
         d.trucks = 1;
         d.expands = Some(300.0);
+    }),
+    plan("late base", |d| {
+        d.expands = Some(900.0);
     }),
     plan("base and trucks", |d| {
         d.trucks = 2;
@@ -199,7 +205,6 @@ const PLANS: &[Plan] = &[
     // Raids where nobody guards, guards where it hauls, and keeps enough for the camp.
     plan("weighs", |d| {
         d.raids = Some((280.0, 150.0));
-        d.escorts = true;
         d.strike_size = 17;
         d.advantage = 1.35;
     }),

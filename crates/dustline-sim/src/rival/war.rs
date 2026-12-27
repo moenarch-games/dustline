@@ -725,7 +725,7 @@ impl Mind {
             if self.doctrine.weighs {
                 let theirs = view.threat(site.at, 65.0);
                 // Who covers its own does not throw them away on a guarded place.
-                if theirs > if self.doctrine.covers { 0.35 } else { 0.9 } * ours {
+                if theirs > if self.doctrine.covers { 0.35 } else { 0.6 } * ours {
                     continue;
                 }
                 score /= 1.0 + theirs / ours;
@@ -741,21 +741,9 @@ impl Mind {
             let first = Unit::Person(people[0]);
             self.send(people, at, Aim::Raid(site, until), orders);
             Self::bring_medic(world, tribe, first, orders);
-            // Nobody outruns a gun on wheels. Whoever covers its own leaves one with each truck.
-            let busy = |v: &crate::Vehicle| {
-                self.doctrine.escorts
-                    && matches!(
-                        v.order,
-                        Some(Order::Escort {
-                            unit: Unit::Vehicle(_)
-                        })
-                    )
-            };
+            // Nobody outruns a gun on wheels.
             let guns = world.vehicles_of(tribe).filter(|v| {
-                v.is_manned()
-                    && !busy(v)
-                    && v.fuel > 0.4 * TANK
-                    && v.spot().distance(home.at) < HOME
+                v.is_manned() && v.fuel > 0.4 * TANK && v.spot().distance(home.at) < HOME
             });
             let guns: Vec<Unit> = guns.map(|v| Unit::Vehicle(v.id)).collect();
             if !guns.is_empty() {
