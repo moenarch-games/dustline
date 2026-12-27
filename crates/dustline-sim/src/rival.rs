@@ -101,9 +101,13 @@ impl Doctrine {
         matches: false,
     };
 
-    /// Slow to decide, few soldiers, raids at random and waits long before it dares.
+    /// Slow to decide, few soldiers, raids at random and waits long before it dares. It makes little of the
+    /// finer trades.
     pub const DRIFTERS: Self = Self {
         tempo: 4,
+        nurses: 0,
+        scavengers: 1,
+        marksmen: 0.0,
         soldiers: 0.18,
         armed_women: 0.5,
         raids: Some((480.0, 280.0)),
@@ -156,8 +160,8 @@ impl Doctrine {
         soldiers: 0.46,
         armed_women: 0.25,
         raids: None,
-        strike_size: 15,
-        advantage: 1.25,
+        strike_size: 18,
+        advantage: 1.6,
         buggies: 2,
         scouts: 2,
         matches: true,
