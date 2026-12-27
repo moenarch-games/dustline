@@ -109,7 +109,7 @@ impl Profession {
             Self::Farmer => "Grows food in a greenhouse; one feeds about six people",
             Self::Miner => "Digs scrap or fuel out of the ground in a mine, whatever is shorter",
             Self::Scavenger => {
-                "Takes dead machines and wrecks apart for scrap, which nobody else can; gathers as much as six, and goes twice as far"
+                "Takes dead machines and wrecks apart for scrap, which nobody else can; carries three times as much, and goes twice as far"
             }
             Self::Driver => "Drives vehicles; without drivers nothing moves",
             Self::Mechanic => "Builds fast, makes vehicles and mends them",

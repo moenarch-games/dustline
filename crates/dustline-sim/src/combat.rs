@@ -73,7 +73,7 @@ pub const RAM_GUN: Weapon = Weapon {
     pierces: true,
 };
 /// What a ram's gun does to a building beyond what another would.
-const BREACH: f32 = 2.2;
+const BREACH: f32 = 2.8;
 /// What a rifle's butt or a tool does to somebody within arm's reach; strength decides.
 pub const BLOW: Weapon = Weapon {
     range: 2.4,

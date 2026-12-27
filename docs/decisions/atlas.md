@@ -392,3 +392,21 @@ this milestone and open to correction.
   ten): without a medic 46, a nurse 49, a marksman 55, a scavenger 58; with mostly marksmen 51, and 20 with four of its
   own in the mine, which pays only with people who were taken. So no new trade is needed to win, and none is shown to pay for a script.
   *Recommendation:* play with these, then drop or change whichever nobody misses; each has to do something no other does.
+- **Q1.m6** What does a raid bring home? *Interim:* people, vehicles and what they carry, not only shots. Whoever does not
+  fight and is reached far from their camp (90 m) by an armed enemy who gives quarter gives up, unless one of their own who can
+  fight is within 48 m. On foot one has to come within 6 m, 10 m to a slow vehicle, with a manned gun 15 m. The driver
+  drives the truck to the captor's camp with its load. Those who are taken count as conquered (D5.m5): they are kept in at first and
+  may run. Who gives no quarter shoots instead and takes nobody. *Recommendation:* keep it; it is one rule for
+  hauling, gathering, scouting and raiding, and the answer to it, an escort, was there already.
+- **Q2.m6** What is scrap for once the camp stands? *Interim:* plates. A soldier or marksman at a camp puts a set on for 10 scrap
+  while the tribe has a workshop somewhere; it stops two fifths of a hit for as long as they live, but nothing of a marksman's round
+  or a gun on wheels. *Recommendation:* keep it. It gives what is hauled a use to the end and marksmen and buggies
+  somebody to be good against.
+- **Q3.m6** Who may take the wounded? *Interim:* a medic saves the wounded of an enemy too where nobody of theirs can fight
+  within 30 m, and those are the medic's tribe's then. Whoever falls bleeds for 80 seconds instead of 50. *Recommendation:* keep
+  it; holding the field after a fight is now worth something.
+- **Q4.m6** How does an army live on a long way? *Interim:* a truck told to escort people loads up to 20 food and 20 water at the
+  camp and feeds who is within 26 m of it. *Recommendation:* keep it, and watch whether anybody uses it; leaders do beyond 220 m.
+- **Q5.m6** How should a leader go out? *Interim:* a second camp gets four soldiers who stay there and guard posts first; trucks are
+  replaced before guns and plates are bought; guns on wheels go with those on foot instead of ahead of them. Leaders no longer call everybody back when their camp is
+  attacked: that cost a plan about 15 of 100 matches, and nobody plays that way any more. *Recommendation:* keep it.
