@@ -80,7 +80,7 @@ impl Doctrine {
         arms_first: 0,
         medics: 1,
         nurses: 1,
-        scavengers: 3,
+        scavengers: 1,
         marksmen: 0.25,
         miners: 0,
         mouths: 6,
@@ -106,7 +106,7 @@ impl Doctrine {
     pub const DRIFTERS: Self = Self {
         tempo: 4,
         nurses: 0,
-        scavengers: 1,
+        scavengers: 0,
         marksmen: 0.0,
         soldiers: 0.14,
         armed_women: 0.5,

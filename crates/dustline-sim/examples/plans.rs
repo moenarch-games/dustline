@@ -146,6 +146,13 @@ const PLANS: &[Plan] = &[
         },
     ),
     plan(
+        "three scavengers",
+        Doctrine {
+            scavengers: 3,
+            ..STEADY
+        },
+    ),
+    plan(
         "two miners",
         Doctrine {
             miners: 2,
