@@ -64,9 +64,12 @@ pub struct Doctrine {
     /// Whether it looks before it leaps: it goes for the enemy it can beat instead of the nearest,
     /// raids where few defend, breaks a losing fight off and keeps trucks out of one.
     pub weighs: bool,
-    /// Whether it meets an attack with everybody together, calls its raiders back for that, guards
-    /// where it hauls, and keeps raiders from places that are guarded.
+    /// Whether it meets an attack with everybody together, calls its raiders back for that, and keeps
+    /// raiders from places that are guarded.
     pub covers: bool,
+    /// Whether it posts guards where it hauls as soon as others were seen there, and leaves the guns
+    /// that go with its trucks there when it raids.
+    pub escorts: bool,
     /// How likely to run within a day whoever it took may be to work outside the camp.
     pub trusts: f32,
     /// Whether it introduces those to each other whose children would be good at something.
@@ -100,6 +103,7 @@ impl Doctrine {
         expands: None,
         weighs: true,
         covers: false,
+        escorts: false,
         trusts: 0.15,
         matches: false,
     };
@@ -146,6 +150,7 @@ impl Doctrine {
         expands: Some(1500.0),
         weighs: false,
         covers: true,
+        escorts: true,
         matches: true,
         ..Self::RAIDERS
     };

@@ -23,7 +23,9 @@ const MARCH: f32 = 3.0;
 /// camp the defenders gather.
 const APPROACH: f32 = 125.0;
 const ALARMING: f32 = 3.0;
-const AHEAD: f32 = 22.0;
+const AHEAD: f32 = 12.0;
+/// Soldiers who guard where the tribe hauls: enough that a truck there has to be fought for.
+const KEEPERS: usize = 3;
 /// How far around raiders those they fight are counted.
 const SKIRMISH: f32 = 48.0;
 /// Seconds a leader reckons with a route or an enemy it saw at a site, and how near to it that was.
@@ -219,10 +221,10 @@ impl Mind {
         fresh: &[&Person],
         orders: &mut Vec<Command>,
     ) -> bool {
-        let size = self.doctrine.raid_size;
+        let size = KEEPERS;
         let kept = self.parties.iter().any(|p| matches!(p.aim, Aim::Keep(_)));
-        let minds = self.doctrine.covers || world.ways(tribe).raid_hurts > 1.0;
-        if kept || !minds || self.doctrine.raids.is_none() || fresh.len() < 2 * size {
+        let minds = self.doctrine.escorts || world.ways(tribe).raid_hurts > 1.0;
+        if kept || !minds || self.doctrine.soldiers <= 0.0 || fresh.len() < 2 * size {
             return false;
         }
         let threatened = |site: u32| self.rumours.iter().any(|r| r.site == site);
@@ -399,8 +401,11 @@ impl Mind {
         }
         if let (Some(home), false) = (home, matches!(party.aim, Aim::Home(_))) {
             let at = world.bases[home.index()].at;
-            // Nobody storms a camp while their own falls, unless they are about to win.
+            // Nobody storms a camp while their own falls, unless they are about to win or almost there.
+            let to = goal(person(&party.people[0]).order);
+            let nearer = to.is_none_or(|to| middle.distance(at) < middle.distance(to));
             let attacked = self.doctrine.covers
+                && nearer
                 && middle.distance(at) > HOME
                 && view.threat(at, 70.0) > 1.0 + view.strength(at, HOME)
                 && !matches!(party.aim, Aim::Strike(foe) if view.is_helpless(foe, 4));
@@ -720,7 +725,7 @@ impl Mind {
             self.send(people, at, Aim::Raid(site, until), orders);
             // Nobody outruns a gun on wheels. Whoever covers its own leaves one with each truck.
             let busy = |v: &crate::Vehicle| {
-                self.doctrine.covers
+                self.doctrine.escorts
                     && matches!(
                         v.order,
                         Some(Order::Escort {

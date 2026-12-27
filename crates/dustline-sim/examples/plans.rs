@@ -193,10 +193,13 @@ const PLANS: &[Plan] = &[
     plan("covers", |d| {
         d.covers = true;
     }),
+    plan("escorts", |d| {
+        d.escorts = true;
+    }),
     // Raids where nobody guards, guards where it hauls, and keeps enough for the camp.
     plan("weighs", |d| {
         d.raids = Some((280.0, 150.0));
-        d.covers = true;
+        d.escorts = true;
         d.strike_size = 20;
         d.advantage = 1.6;
     }),
