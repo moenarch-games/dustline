@@ -158,6 +158,8 @@ impl Mind {
         };
         let mut fresh: Vec<&Person> = world
             .folk(tribe)
+            // Those who guard another camp stay there.
+            .filter(|p| p.base == home.id)
             .filter(|p| is_fresh(p) && !(frail && p.sex == rarer))
             .collect();
         // The best go; who shoots from afar is worth most behind walls and goes last.
@@ -629,15 +631,7 @@ impl Mind {
         let people: Vec<PersonId> = sent.iter().map(|p| p.id).collect();
         let first = Unit::Person(people[0]);
         self.send(people, at, Aim::Strike(foe), orders);
-        let medic = world.folk(tribe).find(|p| {
-            p.profession == Profession::Medic && p.training.is_none() && p.is_up() && p.thirst < 0.6
-        });
-        if let Some(medic) = medic {
-            orders.push(Command::Order {
-                units: vec![Unit::Person(medic.id)],
-                order: Order::Escort { unit: first },
-            });
-        }
+        Self::bring_medic(world, tribe, first, orders);
         // On a long way they would arrive parched.
         let wagon = world.vehicles_of(tribe).filter(|v| {
             at.distance(home.at) > FAR
@@ -662,6 +656,24 @@ impl Mind {
             });
         }
         true
+    }
+
+    /// Has a medic go with those who follow `first`.
+    fn bring_medic(world: &World, tribe: TribeId, first: Unit, orders: &mut Vec<Command>) {
+        let ready = |p: &&Person| {
+            p.profession == Profession::Medic
+                && p.training.is_none()
+                && p.is_up()
+                && !p.kept
+                && p.order.is_none()
+                && p.thirst < 0.6
+        };
+        if let Some(medic) = world.folk(tribe).find(ready) {
+            orders.push(Command::Order {
+                units: vec![Unit::Person(medic.id)],
+                order: Order::Escort { unit: first },
+            });
+        }
     }
 
     /// Sends a few to where others take what they live from.
@@ -725,8 +737,10 @@ impl Mind {
         if let Some((_, site)) = best {
             let at = world.sites[site as usize].at;
             let until = world.seconds() + LURKING + at.distance(home.at) / MARCH;
-            let people = raiders.iter().map(|p| p.id).collect();
+            let people: Vec<PersonId> = raiders.iter().map(|p| p.id).collect();
+            let first = Unit::Person(people[0]);
             self.send(people, at, Aim::Raid(site, until), orders);
+            Self::bring_medic(world, tribe, first, orders);
             // Nobody outruns a gun on wheels. Whoever covers its own leaves one with each truck.
             let busy = |v: &crate::Vehicle| {
                 self.doctrine.escorts

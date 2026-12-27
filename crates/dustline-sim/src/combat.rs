@@ -58,7 +58,7 @@ pub const SCRAP_PISTOL: Weapon = Weapon {
 pub const MOUNTED_GUN: Weapon = Weapon {
     range: 36.0,
     height: 2.1,
-    damage: 10.0,
+    damage: 14.0,
     pause: 0.32,
     aim: 0.3,
     pierces: true,

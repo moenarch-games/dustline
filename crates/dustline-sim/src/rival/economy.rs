@@ -578,8 +578,13 @@ impl Mind {
                 let taken = view
                     .nearest_camp(at)
                     .is_some_and(|camp| camp.at.distance(at) < CARRY_REACH);
-                // What lies at another tribe's door is as good as farther away.
-                (at.distance(home) + if taken { 250.0 } else { 0.0 }, i)
+                let held = world
+                    .bases_of(tribe)
+                    .any(|b| b.at.distance(at) < CARRY_REACH);
+                // What lies at another tribe's door is as good as farther away, and where the own people
+                // stand guard nobody is caught.
+                let risk = if taken { 250.0 } else { 0.0 } - if held { 150.0 } else { 0.0 };
+                (at.distance(home) + risk, i)
             })
             .collect();
         sites.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -600,11 +605,16 @@ impl Mind {
                 && !hauled.contains(&from)
                 && base.stock[Resource::Scrap] + base.stock[Resource::Fuel] > 120.0
         };
-        if let Some(base) = world.bases_of(tribe).find(plenty) {
-            return Some(Source::Base(base.id));
-        }
+        // First what still lies about: the store of another camp is safe where it is.
         let sites = self.sites_for(world, tribe, home);
-        sites.first().map(|site| Source::Site(*site))
+        let base = || {
+            world
+                .bases_of(tribe)
+                .find(plenty)
+                .map(|b| Source::Base(b.id))
+        };
+        let site = sites.first().map(|site| Source::Site(*site));
+        site.or_else(base)
     }
 
     /// Starts a second base at the best site and sends people there.

@@ -200,8 +200,8 @@ const PLANS: &[Plan] = &[
     plan("weighs", |d| {
         d.raids = Some((280.0, 150.0));
         d.escorts = true;
-        d.strike_size = 20;
-        d.advantage = 1.6;
+        d.strike_size = 17;
+        d.advantage = 1.35;
     }),
     // Hauls and looks around, but its soldiers never leave the camp.
     plan("guards only", |d| {
