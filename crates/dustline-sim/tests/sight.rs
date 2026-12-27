@@ -40,9 +40,9 @@ fn play(world: &mut World, seconds: f32) {
 }
 
 fn send(world: &mut World, who: PersonId, to: Vec2) {
-    // Whoever is hungry there would soon go home to eat, and the slow would not be there in time.
+    // Whoever is hungry or tired there would soon go home, and the slow would not be there in time.
     let person = &mut world.people[who.index()];
-    (person.hunger, person.thirst) = (0.0, 0.0);
+    (person.hunger, person.thirst, person.fatigue) = (0.0, 0.0, 0.0);
     person.attributes = person.attributes.with(Attribute::Swiftness, 1.0);
     person.carrying = None;
     let go = Command::Order {
