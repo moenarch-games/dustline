@@ -146,9 +146,9 @@ const PLANS: &[Plan] = &[
         },
     ),
     plan(
-        "no miners",
+        "two miners",
         Doctrine {
-            miners: 0,
+            miners: 2,
             ..STEADY
         },
     ),

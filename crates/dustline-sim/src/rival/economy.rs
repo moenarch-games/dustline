@@ -9,7 +9,7 @@ use crate::command::{Command, Order, Route, Source};
 use crate::goods::Resource;
 use crate::ids::{BaseId, PersonId, TribeId, Unit, VehicleId};
 use crate::land::bearing;
-use crate::people::{Person, Profession};
+use crate::people::{Person, Profession, Task};
 use crate::vehicle::{Leg, VehicleKind};
 use crate::world::{CARRY_REACH, World};
 
@@ -313,7 +313,9 @@ impl Mind {
             1
         };
         // Captives need work from which they cannot run.
-        let mine = usize::from(self.doctrine.miners > 0 && base.seam > 0.0);
+        let idle = |p: &&Person| p.kept && !matches!(p.task, Task::Work { .. });
+        let dig = self.doctrine.miners > 0 || world.residents(home).filter(idle).count() >= 2;
+        let mine = usize::from(dig && base.seam > 0.0);
         let children = world.residents(home).filter(|p| !p.is_grown()).count();
         let nursery = usize::from(self.doctrine.nurses > 0 && children >= 4);
         use BuildingKind as B;
