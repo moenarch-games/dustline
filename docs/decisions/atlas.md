@@ -257,7 +257,7 @@ this milestone and open to correction.
   - *Saltwalkers:* children are born on the road as safely as at home, and a march never costs a child.
   - *Thornwell:* the well passes from mother to daughter; women hold it, men stand guard. Women cannot
     become soldiers. This is the one place where a trade is closed to a sex, against Q1.m3, and it is told as
-    the tribe's price: half of its people cannot fight. Couples wait 0.9 times as long.
+    the tribe's price: half of its people cannot fight. Couples wait 0.7 times as long.
   - *Kestrels:* daughters and sons are raised long, by both parents: childhood lasts a quarter longer and
     couples wait 1.5 times as long, but whoever learns a trade starts it better than others.
 

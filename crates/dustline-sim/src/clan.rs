@@ -212,7 +212,7 @@ const THORNWELL: Ways = Ways {
     walls: 1.5,
     founding: None,
     bear_arms: &[Sex::Man],
-    wait: 0.9,
+    wait: 0.7,
     aim_at_home: 1.3,
     aim_abroad: 0.85,
     stands_firm: 1.1,
