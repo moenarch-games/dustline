@@ -61,6 +61,8 @@ pub const DEW: f32 = 9.0;
 const COMFORT: f32 = 2.5;
 
 const HUNGER: f32 = 1.0 / DAY;
+/// How near to a vehicle with food or water its people are fed from it.
+const LADLE: f32 = 26.0;
 const THIRST: f32 = 1.2 / DAY;
 const FATIGUE: f32 = 1.0 / (0.9 * DAY);
 
@@ -1441,6 +1443,26 @@ impl World {
         stock[good] = (stock[good] + amount).min(capacity.max(stock[good]));
     }
 
+    /// Whoever is out under orders eats and drinks from a vehicle of their own that carries it.
+    fn eat_from_wagon(&mut self, i: usize) {
+        let person = &self.people[i];
+        let at = person.spot();
+        let (hunger, thirst) = (person.hunger, person.thirst);
+        let serves = |v: &&mut crate::Vehicle| {
+            !v.gone
+                && v.tribe == person.tribe
+                && (hunger > 0.5 && v.cargo[Resource::Food] > 0.0
+                    || thirst > 0.5 && v.cargo[Resource::Water] > 0.0)
+                && v.spot().distance_squared(at) < LADLE * LADLE
+        };
+        let Some(wagon) = self.vehicles.iter_mut().find(serves) else {
+            return;
+        };
+        let person = &mut self.people[i];
+        person.hunger -= wagon.cargo.take(Resource::Food, person.hunger);
+        person.thirst -= wagon.cargo.take(Resource::Water, person.thirst);
+    }
+
     // Time.
 
     /// Takes what happened since the last call.
@@ -1558,6 +1580,11 @@ impl World {
             person.hunger = (person.hunger - share).max(0.0);
             person.thirst = (person.thirst - share).max(0.0);
         }
+        let hungry = person.hunger.max(person.thirst) > 0.5 && !person.is_infant();
+        if hungry && person.order.is_some() {
+            self.eat_from_wagon(i);
+        }
+        let person = &mut self.people[i];
         let aboard = matches!(person.place, Place::Aboard(_));
         if !resting {
             let effort = if aboard { 0.6 } else { 1.0 } / person.attributes[Attribute::Toughness];

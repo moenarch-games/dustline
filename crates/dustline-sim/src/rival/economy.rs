@@ -18,8 +18,9 @@ use crate::world::{CARRY_REACH, World};
 const DREGS: f32 = 20.0;
 /// Scrap a leader keeps for what the camp needs when it buys plates.
 const THRIFT: f32 = 25.0;
-/// People a second base starts with.
-const SETTLERS: usize = 9;
+/// People a second base starts with, and the soldiers among them: without them it is a gift.
+const SETTLERS: usize = 10;
+const WATCH: usize = 4;
 
 /// How far the match has come to its last days, 1 when they are there. Peaceful tribes have none.
 fn share_of_war(world: &World, doctrine: &Doctrine) -> f32 {
@@ -347,10 +348,11 @@ impl Mind {
             (B::GuardPost, self.doctrine.posts),
         ];
         let modest = [
+            (B::GuardPost, 1),
             (B::Greenhouse, 1),
             (B::Condenser, 2),
             (B::Shelter, usize::from(beds < people + coming)),
-            (B::GuardPost, 1),
+            (B::GuardPost, 2),
         ];
         // What only they build comes as soon as it is any use.
         let mut goals = if main {
@@ -602,15 +604,21 @@ impl Mind {
         }
         let second = world.bases_of(tribe).find(|base| base.id != home);
         if let Some(second) = second {
-            let there = world.residents(second.id).count();
-            if there < SETTLERS && world.residents(home).count() > 2 * SETTLERS {
-                let people: Vec<PersonId> = world
+            let watch = world.residents(second.id).filter(|p| p.is_soldier());
+            let watch = watch.count();
+            let others = world.residents(second.id).count() - watch;
+            if world.residents(home).count() > 2 * SETTLERS {
+                let ready = |p: &&Person| p.is_up() && p.is_grown() && !p.is_spared();
+                let guards = world
                     .residents(home)
-                    .filter(|p| p.is_up() && p.is_grown() && !p.is_spared())
+                    .filter(|p| ready(p) && is_fresh(p))
+                    .take(WATCH.saturating_sub(watch));
+                let hands = world
+                    .residents(home)
+                    .filter(ready)
                     .filter(|p| p.profession == Profession::Hand && p.training.is_none())
-                    .take(SETTLERS - there)
-                    .map(|p| p.id)
-                    .collect();
+                    .take((SETTLERS - WATCH).saturating_sub(others));
+                let people: Vec<PersonId> = guards.chain(hands).map(|p| p.id).collect();
                 if !people.is_empty() {
                     orders.push(Command::Settle {
                         people,
@@ -627,6 +635,11 @@ impl Mind {
             .vehicles_of(tribe)
             .find(|v| v.kind.hauls() && !v.is_wanted());
         let sites = self.sites_for(world, tribe, home);
+        // Nobody founds what they cannot guard.
+        let armed = world.residents(home).filter(|p| is_fresh(p)).count();
+        if armed < 2 * WATCH && self.doctrine.soldiers > 0.0 {
+            return;
+        }
         if let Some((needs, _)) = &world.ways(tribe).founding
             && world.bases[home.index()].stock.covers(needs)
             && let Some(truck) = truck

@@ -260,6 +260,15 @@ const PLANS: &[Plan] = &[
             ..STEADY
         },
     ),
+    // Raids where nobody guards, guards where it hauls, and keeps enough for the camp.
+    plan(
+        "weighs",
+        Doctrine {
+            raids: Some((420.0, 240.0)),
+            covers: true,
+            ..STEADY
+        },
+    ),
     // Hauls and looks around, but its soldiers never leave the camp.
     plan(
         "guards only",

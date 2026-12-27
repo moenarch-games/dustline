@@ -26,6 +26,8 @@ const DOCK: f32 = 7.5;
 pub const UNPACKING: f32 = 10.0;
 /// A camp keeps this much of a good when it is hauled to another.
 const RESERVE: f32 = 25.0;
+/// The food and the water each that a truck takes along when it goes with people.
+pub const PROVISIONS: f32 = 20.0;
 
 impl World {
     pub(crate) fn run_vehicle(&mut self, i: usize) {
@@ -195,6 +197,9 @@ impl World {
             }
             Order::Man { .. } => None,
             Order::Escort { unit } => {
+                if matches!(unit, Unit::Person(_)) && self.provision(i) {
+                    return None;
+                }
                 let Some(to) = self.unit_spot(unit) else {
                     self.vehicles[i].order = Some(Order::Guard { at });
                     return None;
@@ -245,6 +250,32 @@ impl World {
             return Some(Some(to));
         }
         (to.distance(vehicle.spot()) < 45.0).then(|| self.circle(i, to))
+    }
+
+    /// Loads food and water beside a camp for the people it goes with; whether there is more to wait
+    /// for. It takes nothing the camp cannot spare.
+    fn provision(&mut self, i: usize) -> bool {
+        let vehicle = &self.vehicles[i];
+        if !vehicle.kind.hauls() || vehicle.speed.abs() > 0.5 {
+            return false;
+        }
+        let at = vehicle.spot();
+        let near =
+            |base: &&crate::Base| self.buildings[base.camp.index()].footprint().gap(at) < 24.0;
+        let Some(home) = self.bases_of(vehicle.tribe).find(near).map(|base| base.id) else {
+            return false;
+        };
+        let mut waits = false;
+        for good in [Resource::Food, Resource::Water] {
+            let stock = &mut self.bases[home.index()].stock;
+            let vehicle = &mut self.vehicles[i];
+            let wanted = (PROVISIONS - vehicle.cargo[good]).min(vehicle.room());
+            let spare = (stock[good] - RESERVE).max(0.0);
+            let moved = stock.take(good, wanted.min(spare).clamp(0.0, LOADING * TICK));
+            vehicle.cargo[good] += moved;
+            waits |= moved > 0.0;
+        }
+        waits
     }
 
     /// Whoever comes home with a load leaves it there.

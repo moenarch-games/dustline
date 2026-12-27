@@ -31,6 +31,8 @@ const RUMOURS: f32 = 600.0;
 const AROUND: f32 = 60.0;
 /// Seconds since the last prey after which raiders do not wait any longer.
 const HOPE: f32 = 60.0;
+/// Metres to an enemy's camp beyond which a truck with food and water goes along.
+const FAR: f32 = 220.0;
 /// Of those who took a camp so many stay there, at least.
 const GARRISON: usize = 4;
 /// With so many people a tribe burns camps instead of feeding more.
@@ -321,6 +323,9 @@ impl Mind {
             spots = party.people.iter().map(|id| person(id).spot()).collect();
         }
         let middle = spots.iter().sum::<Vec2>() / spots.len() as f32;
+        if matches!(party.aim, Aim::Strike(_)) {
+            Self::lead_wheels(world, tribe, party.people[0], orders);
+        }
         let ours: f32 = party.people.iter().map(|id| power(person(id))).sum();
         let view = world.view(tribe);
         // Who has the camp before them as good as empty sees it through, tired and hurt.
@@ -472,7 +477,37 @@ impl Mind {
         self.rests_until = world.seconds() + pause;
     }
 
-    /// Medics and buggies that went along come back.
+    /// Has the vehicles that went along follow somebody else when whom they followed has fallen.
+    fn lead_wheels(world: &World, tribe: TribeId, to: PersonId, orders: &mut Vec<Command>) {
+        let fell = |unit: &Unit| match unit {
+            Unit::Person(id) => {
+                let person = &world.people[id.index()];
+                !person.is_up() || person.tribe != tribe || person.order.is_none()
+            }
+            Unit::Vehicle(_) => false,
+        };
+        let lost = |v: &&crate::Vehicle| match v.order {
+            Some(Order::Escort { unit }) => fell(&unit),
+            Some(Order::Guard { at }) => world
+                .nearest_own_camp(tribe, at)
+                .is_none_or(|camp| camp.distance(at) > HOME),
+            _ => false,
+        };
+        let units: Vec<Unit> = world
+            .vehicles_of(tribe)
+            .filter(lost)
+            .map(|v| Unit::Vehicle(v.id))
+            .collect();
+        if !units.is_empty() {
+            let unit = Unit::Person(to);
+            orders.push(Command::Order {
+                units,
+                order: Order::Escort { unit },
+            });
+        }
+    }
+
+    /// Medics and vehicles that went along come back.
     fn stand_down(&self, world: &World, tribe: TribeId, orders: &mut Vec<Command>) {
         let medics = world.folk(tribe).filter(|p| {
             p.profession == Profession::Medic
@@ -495,6 +530,21 @@ impl Mind {
             .collect();
         if !along.is_empty() {
             orders.push(Command::Release { units: along });
+        }
+        let wagon = |v: &&crate::Vehicle| {
+            let out = matches!(v.order, Some(Order::Escort { .. })) || goal(v.order).is_some();
+            v.kind.hauls() && out
+        };
+        let wagons: Vec<Unit> = world
+            .vehicles_of(tribe)
+            .filter(wagon)
+            .map(|v| Unit::Vehicle(v.id))
+            .collect();
+        if !wagons.is_empty() {
+            orders.push(Command::Order {
+                units: wagons,
+                order: Order::Home,
+            });
         }
     }
 
@@ -579,15 +629,26 @@ impl Mind {
                 order: Order::Escort { unit: first },
             });
         }
-        let buggies: Vec<Unit> = world
+        // On a long way they would arrive parched.
+        let wagon = world.vehicles_of(tribe).filter(|v| {
+            at.distance(home.at) > FAR
+                && v.kind.hauls()
+                && v.founding.is_none()
+                && v.driver.is_some()
+                && v.cargo.total() < 15.0
+        });
+        let near = |v: &&crate::Vehicle| v.spot().distance(home.at);
+        let wagon = wagon.min_by(|a, b| near(a).total_cmp(&near(b)));
+        let wheels: Vec<Unit> = world
             .vehicles_of(tribe)
             .filter(|v| v.is_manned())
+            .chain(wagon)
             .map(|v| Unit::Vehicle(v.id))
             .collect();
         // They arrive with the others: ahead of them they would fall alone.
-        if !buggies.is_empty() {
+        if !wheels.is_empty() {
             orders.push(Command::Order {
-                units: buggies,
+                units: wheels,
                 order: Order::Escort { unit: first },
             });
         }
