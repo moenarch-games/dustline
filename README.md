@@ -69,14 +69,14 @@ its people have had enough and leave, or when no other generation can follow. Th
   | --- | --- | --- | --- |
   | Farmer | grows food in a greenhouse, for about six | care, toughness | in the camp |
   | Miner | digs scrap or fuel in a mine, whatever is shorter, until nothing is left under the camp | strength, toughness | in the camp |
-  | Scavenger | gathers scrap and fuel twice as fast, brings half as much again, goes twice as far for it, and alone takes dead machines apart | strength, swiftness | out on the land |
+  | Scavenger | gathers scrap and fuel twice as fast, brings three times as much, goes twice as far for it, and alone takes dead machines apart | strength, swiftness | out on the land |
   | Driver | drives | strength, wits | out on the land |
   | Mechanic | builds fast, makes and mends vehicles | steadiness, strength | in the camp |
   | Scout | explores, sees far, is hard to see, counts exactly | wits, swiftness | out on the land |
   | Soldier | fights on the move and at every distance | steadiness, toughness | where they are sent |
   | Marksman | shoots farthest and hardest, through plates too, but slowly, and badly on the move or up close | steadiness, wits | where they are sent |
-  | Medic | saves who is badly wounded, heals in the infirmary | care, swiftness | in the camp |
-  | Nurse | looks after eight children in a nursery, who grow up a third faster; helps at births | care, wits | in the camp |
+  | Medic | saves who is badly wounded, and wins over the wounded an enemy left behind; heals in the infirmary | care, swiftness | in the camp |
+  | Nurse | looks after eight children in a nursery, who grow up almost twice as fast; helps at births | care, wits | in the camp |
 
 - **Think of the next generation**: the tribe grows by its own children. Couples have them while there
   is food, water, a free bed, peace and good morale. An expecting woman is spared heavy work in the end, a nurse and an
@@ -100,7 +100,9 @@ its people have had enough and leave, or when no other generation can follow. Th
 - **Raid**: the same holds for theirs. A few soldiers at a site they haul from take the truck, its load and whoever gathers
   there, and a buggy catches what runs. Those five are then missing at your own camp. Only a tribe that gives quarter takes
   anybody.
-- **Plates**: a soldier in the camp of a workshop can put on plates for 14 scrap (*Plates*), which stop two fifths of
+- **Bring a medic**: whoever falls bleeds for 80 seconds. Where the enemy has nobody left who can fight, your medic saves
+  their wounded too, and those are yours.
+- **Plates**: a soldier in the camp of a workshop can put on plates for 10 scrap (*Plates*), which stop two fifths of
   every hit, but not a marksman's round or a gun on wheels. The same scrap makes trucks and walls.
 - **March**: people carry a day's food and water. A truck told to escort them (T) loads both and feeds them on the way.
 - **Fight**: raiders come after about five minutes, for your truck and whoever is out alone as much as for your

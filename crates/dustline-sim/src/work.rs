@@ -620,16 +620,17 @@ impl World {
         }
     }
 
-    /// The nearest of their own who bleeds and nobody is with.
+    /// The nearest who bleeds and nobody is with: of their own first, then of an enemy who has
+    /// nobody left there to fight for them.
     fn rescue(&self, i: usize) -> Option<Task> {
         let person = &self.people[i];
         let home = self.bases[person.base.index()].at;
         self.people
             .iter()
             .filter(|p| {
-                p.tribe == person.tribe
-                    && p.is_here()
+                p.is_here()
                     && p.down.is_some()
+                    && (p.tribe == person.tribe || self.is_left_behind(person.tribe, p))
                     && (p.spot().distance(home) < 75.0 || p.spot().distance(person.spot()) < 40.0)
                     && !self.people.iter().any(|other| {
                         other.id != person.id
@@ -639,7 +640,8 @@ impl World {
             })
             .min_by(|a, b| {
                 let far = |p: &Person| p.spot().distance_squared(person.spot());
-                far(a).total_cmp(&far(b))
+                let other = |p: &Person| p.tribe != person.tribe;
+                other(a).cmp(&other(b)).then(far(a).total_cmp(&far(b)))
             })
             .map(|patient| Task::Treat {
                 patient: patient.id,
@@ -854,7 +856,7 @@ impl World {
                     self.people[i].task = Task::Gather { deposit, done };
                     if done >= GATHERING {
                         let found = &mut self.deposits[deposit.index()];
-                        let load = load * if scavenges { 1.5 } else { 1.0 };
+                        let load = load * if scavenges { 3.0 } else { 1.0 };
                         let limit = self.people[i].load_limit() * load;
                         let amount = limit.min(found.amount);
                         found.amount -= amount;
@@ -1062,7 +1064,9 @@ impl World {
 
     fn treat(&mut self, i: usize, patient: PersonId, done: f32) {
         let hurt = &self.people[patient.index()];
-        if !hurt.is_here() || hurt.down.is_none() {
+        let tribe = self.people[i].tribe;
+        let theirs = hurt.tribe != tribe;
+        if !hurt.is_here() || hurt.down.is_none() || theirs && !self.is_left_behind(tribe, hurt) {
             self.people[i].task = Task::Idle;
             return;
         }
@@ -1081,6 +1085,9 @@ impl World {
             hurt.task = Task::Idle;
             hurt.order = None;
             self.people[i].task = Task::Idle;
+            if theirs {
+                self.take_wounded(patient, tribe);
+            }
         }
     }
 

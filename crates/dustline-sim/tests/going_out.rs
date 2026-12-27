@@ -244,3 +244,26 @@ fn a_truck_feeds_who_it_goes_with() {
     assert!(thirst(true) < 0.1);
     assert!(thirst(false) > 0.7);
 }
+
+/// Where nobody of theirs can fight any more a medic wins the wounded over.
+#[test]
+fn a_medic_wins_the_wounded_over() {
+    let saved = |defended: bool| {
+        let mut world = quiet();
+        let medic = posted(&mut world, US, Profession::Medic, Vec2::ZERO);
+        let fallen = posted(&mut world, THEM, Profession::Soldier, Vec2::X * 6.0);
+        let person = &mut world.people[fallen.index()];
+        (person.health, person.order) = (1.0, None);
+        person.down = Some(dustline_sim::combat::BLEEDING);
+        if defended {
+            posted(&mut world, THEM, Profession::Soldier, Vec2::X * 24.0);
+            // Only the rule is looked at here, not who would shoot whom.
+            world.people[medic.index()].health = 1000.0;
+        }
+        play(&mut world, 12.0);
+        let person = &world.people[fallen.index()];
+        (person.tribe, person.down.is_some())
+    };
+    assert_eq!(saved(false), (US, false));
+    assert_eq!(saved(true).0, THEM);
+}

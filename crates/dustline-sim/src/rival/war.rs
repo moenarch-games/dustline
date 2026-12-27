@@ -160,8 +160,12 @@ impl Mind {
             .folk(tribe)
             .filter(|p| is_fresh(p) && !(frail && p.sex == rarer))
             .collect();
-        // The best go.
-        fresh.sort_by(|a, b| power(b).total_cmp(&power(a)).then(a.id.cmp(&b.id)));
+        // The best go; who shoots from afar is worth most behind walls and goes last.
+        let stays = |p: &Person| p.profession == Profession::Marksman;
+        fresh.sort_by(|a, b| {
+            let strong = power(b).total_cmp(&power(a));
+            stays(a).cmp(&stays(b)).then(strong).then(a.id.cmp(&b.id))
+        });
         if self.strike(world, tribe, home, &fresh, orders)
             || self.keep(world, tribe, &fresh, orders)
         {

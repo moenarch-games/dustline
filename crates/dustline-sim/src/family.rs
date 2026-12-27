@@ -40,7 +40,7 @@ const MEETING: f32 = 0.0125;
 pub const BIRTH_RISKS: [f32; 3] = [0.10, 0.05, 0.015];
 /// Children one nurse in a nursery looks after, and how much faster they grow up then.
 pub const NURSED: f32 = 8.0;
-pub const REARED: f32 = 0.3;
+pub const REARED: f32 = 0.7;
 /// How near a nurse has to be to help.
 const CALL: f32 = 70.0;
 /// Seconds a tribe without a future lasts before the last of them give up.

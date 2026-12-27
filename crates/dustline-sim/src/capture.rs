@@ -10,7 +10,7 @@ use glam::Vec2;
 use crate::combat::HOMELAND;
 use crate::command::Order;
 use crate::conquest::DEFENDED;
-use crate::ids::{BaseId, Target, TribeId, Unit};
+use crate::ids::{BaseId, PersonId, Target, TribeId, Unit};
 use crate::people::{Place, Task};
 use crate::world::{Event, World};
 
@@ -20,6 +20,8 @@ const DOOR: f32 = 10.0;
 const SLOW: f32 = 4.0;
 /// How near a manned gun on wheels has to come: nobody outruns it.
 const GUNPOINT: f32 = 15.0;
+/// How near somebody of their own has to fight on for the wounded not to be left to a foreign medic.
+const RETRIEVED: f32 = 30.0;
 
 /// Somebody armed who can take others: whose, where, and whether at a gun on wheels.
 struct Captor {
@@ -52,6 +54,33 @@ impl World {
             && !self
                 .vehicles_of(tribe)
                 .any(|v| v.is_manned() && near(v.spot()))
+    }
+
+    /// Whether `person`, who bleeds, is an enemy whom `tribe` may save for itself: it gives quarter, and
+    /// nobody of theirs near can fight any more.
+    pub(crate) fn is_left_behind(&self, tribe: TribeId, person: &crate::Person) -> bool {
+        let at = person.spot();
+        let near = |spot: Vec2| spot.distance_squared(at) < RETRIEVED * RETRIEVED;
+        self.tribes[tribe.index()].quarter
+            && self.is_hostile(tribe, person.tribe)
+            && self.nearest_base(tribe, at).is_some()
+            && !self
+                .folk(person.tribe)
+                .any(|p| near(p.spot()) && p.is_outside() && self.is_fit(p))
+    }
+
+    /// Whom a medic of `tribe` saved goes to its camp.
+    pub(crate) fn take_wounded(&mut self, person: PersonId, tribe: TribeId) {
+        let of = self.people[person.index()].tribe;
+        let Some(camp) = self.nearest_base(tribe, self.people[person.index()].spot()) else {
+            return;
+        };
+        self.join(person.index(), camp);
+        self.events.push(Event::Caught {
+            target: Target::Person(person),
+            of,
+            by: tribe,
+        });
     }
 
     /// Whom of those who do not fight `tribe` could catch within `reach` of `at`: the nearest.

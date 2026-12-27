@@ -109,7 +109,7 @@ impl Profession {
             Self::Farmer => "Grows food in a greenhouse; one feeds about six people",
             Self::Miner => "Digs scrap or fuel out of the ground in a mine, whatever is shorter",
             Self::Scavenger => {
-                "Takes dead machines and wrecks apart for scrap, which nobody else can; gathers twice as fast, goes twice as far"
+                "Takes dead machines and wrecks apart for scrap, which nobody else can; gathers as much as six, and goes twice as far"
             }
             Self::Driver => "Drives vehicles; without drivers nothing moves",
             Self::Mechanic => "Builds fast, makes vehicles and mends them",
@@ -120,9 +120,11 @@ impl Profession {
             Self::Marksman => {
                 "Shoots far and through plates, but slowly, badly on the move and badly up close"
             }
-            Self::Medic => "Saves the badly wounded and heals the wounded and sick in an infirmary",
+            Self::Medic => {
+                "Saves the badly wounded, of an enemy who fled too, who are ours then; heals the sick in an infirmary"
+            }
             Self::Nurse => {
-                "Makes births safer; children grow up a third faster with a nurse in a nursery"
+                "Makes births safer; children grow up almost twice as fast with a nurse in a nursery"
             }
         }
     }

@@ -89,14 +89,14 @@ const EYRIE_RANGE: f32 = 16.0;
 const POST_COVER: f32 = 0.35;
 /// What plates let through of a shot that does not pierce them, and the scrap a set costs.
 const PLATED: f32 = 0.6;
-pub const PLATES: f32 = 14.0;
+pub const PLATES: f32 = 10.0;
 /// How far somebody on foot, and a gun on wheels, goes after who can be caught.
 const PURSUIT: f32 = 32.0;
 const CHASE: f32 = 60.0;
 /// How near to a camp of their own people count as at home.
 pub const HOMELAND: f32 = 90.0;
 /// Seconds a badly wounded person bleeds before they die.
-pub const BLEEDING: f32 = 50.0;
+pub const BLEEDING: f32 = 80.0;
 const EYES: f32 = 1.45;
 
 impl World {
