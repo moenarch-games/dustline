@@ -718,9 +718,21 @@ impl Mind {
             let until = world.seconds() + LURKING + at.distance(home.at) / MARCH;
             let people = raiders.iter().map(|p| p.id).collect();
             self.send(people, at, Aim::Raid(site, until), orders);
-            // Nobody outruns a gun on wheels.
+            // Nobody outruns a gun on wheels. Whoever covers its own leaves one with each truck.
+            let busy = |v: &crate::Vehicle| {
+                self.doctrine.covers
+                    && matches!(
+                        v.order,
+                        Some(Order::Escort {
+                            unit: Unit::Vehicle(_)
+                        })
+                    )
+            };
             let guns = world.vehicles_of(tribe).filter(|v| {
-                v.is_manned() && v.fuel > 0.4 * TANK && v.spot().distance(home.at) < HOME
+                v.is_manned()
+                    && !busy(v)
+                    && v.fuel > 0.4 * TANK
+                    && v.spot().distance(home.at) < HOME
             });
             let guns: Vec<Unit> = guns.map(|v| Unit::Vehicle(v.id)).collect();
             if !guns.is_empty() {

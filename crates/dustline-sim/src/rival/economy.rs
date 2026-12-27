@@ -456,7 +456,7 @@ impl Mind {
             }
         }
         // Trucks haul once the walls of the base stand.
-        let mut hauler: Option<VehicleId> = None;
+        let mut haul: Vec<VehicleId> = Vec::new();
         let mut hauled = Vec::new();
         for truck in haulers() {
             if let Some((route, leg)) = truck.route {
@@ -473,7 +473,7 @@ impl Mind {
                     });
                     continue;
                 }
-                hauler = hauler.or(Some(truck.id));
+                haul.push(truck.id);
                 hauled.push(route.from);
             } else if self.doctrine.trucks > 0
                 && !truck.is_wanted()
@@ -491,7 +491,17 @@ impl Mind {
                 });
             }
         }
-        // A buggy with a gunner goes with them.
+        // A buggy with a gunner goes with each of them.
+        let beside = |hauler: VehicleId| {
+            let with = Order::Escort {
+                unit: Unit::Vehicle(hauler),
+            };
+            guns()
+                .filter(|v| v.is_manned() && v.order == Some(with))
+                .count()
+        };
+        haul.sort_by_key(|hauler| beside(*hauler));
+        let mut alone = haul.iter().cycle();
         for buggy in guns() {
             let crew = Order::Man { vehicle: buggy.id };
             let has_gunner = world
@@ -507,12 +517,12 @@ impl Mind {
                     });
                 }
             } else if buggy.order.is_none()
-                && let Some(hauler) = hauler
+                && let Some(hauler) = alone.next()
             {
                 orders.push(Command::Order {
                     units: vec![Unit::Vehicle(buggy.id)],
                     order: Order::Escort {
-                        unit: Unit::Vehicle(hauler),
+                        unit: Unit::Vehicle(*hauler),
                     },
                 });
             }
@@ -532,8 +542,14 @@ impl Mind {
         if !self.doctrine.plates || self.is_stranded(world, tribe) {
             return;
         }
+        // Whoever still lacks a truck saves for it: what it brings is worth more than plates.
+        let haulers = world.vehicles_of(tribe).filter(|v| v.kind.hauls());
+        let hauler = Bent::of(world.clan(tribe)).hauler;
+        let truck = world.price(tribe, hauler)[Resource::Scrap] + 15.0;
+        let lacks = haulers.count() < self.doctrine.trucks;
+        let kept = if lacks { truck } else { THRIFT };
         for base in world.bases_of(tribe) {
-            if base.stock[Resource::Scrap] < PLATES + THRIFT {
+            if base.stock[Resource::Scrap] < PLATES + kept {
                 continue;
             }
             if let Some(best) = Self::outfit_one(world, base) {
