@@ -220,6 +220,8 @@ fn mechanics_make_plates_in_a_workshop() {
     let answer = world.apply(US, &order);
     assert_eq!(answer, Err(dustline_sim::Refusal::NoWorkshop), "by nobody");
     let mechanic = posted(&mut world, US, Profession::Mechanic, camp - Vec2::X * 9.0);
+    let usual = dustline_sim::Attributes::usual(dustline_sim::Sex::Man);
+    world.people[mechanic.index()].attributes = usual;
     world.people[mechanic.index()].skill = 0.0;
     let poor = world.plates_cost(US).unwrap();
     world.people[mechanic.index()].skill = 1.0;
