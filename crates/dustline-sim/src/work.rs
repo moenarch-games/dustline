@@ -40,6 +40,8 @@ const DOOR: f32 = 2.4;
 const FRIGHT: f32 = 24.0;
 /// Seconds a medic needs at a bleeding person's side.
 const BANDAGING: f32 = 4.0;
+/// The health of somebody an ordinary medic saved.
+const MENDED: f32 = 24.0;
 /// How far from a camp scavengers go.
 const FORAY: f32 = 2.0 * CARRY_REACH;
 /// How far from their place guards go for somebody.
@@ -851,12 +853,15 @@ impl World {
                 let at = found.at + heading(id.0 as f32 * 1.7) * 2.6;
                 if self.walk(i, at, WALK, 1.6) {
                     let person = &self.people[i];
-                    let strong = person_vigour(person) * person.attributes[Attribute::Strength];
-                    let done = done + TICK * strong * if scavenges { 2.0 } else { 1.0 };
+                    let able = if scavenges {
+                        2.0 * person.attributes.gift(Profession::Scavenger)
+                    } else {
+                        person.attributes[Attribute::Strength]
+                    };
+                    let done = done + TICK * person_vigour(person) * able;
                     self.people[i].task = Task::Gather { deposit, done };
                     if done >= GATHERING {
                         let found = &mut self.deposits[deposit.index()];
-                        let load = load * if scavenges { 3.0 } else { 1.0 };
                         let limit = self.people[i].load_limit() * load;
                         let amount = limit.min(found.amount);
                         found.amount -= amount;
@@ -1002,7 +1007,7 @@ impl World {
         match kind {
             BuildingKind::Greenhouse => {
                 let ways = self.ways(worker.tribe);
-                let grown = ways.farming * FARMING * worker.craft(Attribute::Care, 0.6) * TICK;
+                let grown = ways.farming * FARMING * worker.craft() * TICK;
                 let water = self.bases[base.index()]
                     .stock
                     .take(Resource::Water, grown / FOOD_PER_WATER);
@@ -1011,15 +1016,14 @@ impl World {
             }
             BuildingKind::Workshop => {
                 if let Some((made, done)) = self.buildings[building.index()].making {
-                    let craft = worker.craft(Attribute::Steadiness, 1.0)
-                        * self.ways(worker.tribe).vehicle_making;
+                    let craft = worker.craft() * self.ways(worker.tribe).vehicle_making;
                     let share = craft * TICK / made.build().labour;
                     self.buildings[building.index()].making = Some((made, done + share));
                     self.people[i].practise(1.0);
                 }
             }
             BuildingKind::Mine => {
-                let craft = worker.craft(Attribute::Strength, 1.0);
+                let craft = worker.craft();
                 if let Some(good) = self.seam(base) {
                     let seam = &mut self.bases[base.index()].seam;
                     let dug = (DIGGING * craft * TICK).min(*seam);
@@ -1040,7 +1044,7 @@ impl World {
         let mechanic = person.profession == Profession::Mechanic;
         let share = if mechanic {
             person.practise(1.0);
-            person.craft(Attribute::Strength, 0.6)
+            person.craft()
         } else {
             let child = if person.is_grown() { 1.0 } else { 0.4 };
             0.35 * child * person.vigour() * person.attributes.share(Attribute::Strength, 0.6)
@@ -1073,7 +1077,8 @@ impl World {
         if !self.walk(i, hurt.spot(), RUN, 1.9) {
             return;
         }
-        let done = done + TICK * self.people[i].craft(Attribute::Care, 1.0);
+        let able = self.people[i].craft();
+        let done = done + TICK * able;
         self.people[i].task = Task::Treat { patient, done };
         self.people[i].practise(4.0);
         // Pressure on the wound: nobody bleeds out in a medic's hands.
@@ -1081,12 +1086,15 @@ impl World {
         hurt.down = hurt.down.map(|left| left + TICK);
         if done >= BANDAGING {
             hurt.down = None;
-            hurt.health = 22.0;
+            // Whom a master bandages is on their feet and fighting again.
+            hurt.health = (MENDED * able).clamp(15.0, 75.0);
             hurt.task = Task::Idle;
             hurt.order = None;
             self.people[i].task = Task::Idle;
             if theirs {
                 self.take_wounded(patient, tribe);
+            } else {
+                self.tribes[tribe.index()].saved += 1;
             }
         }
     }

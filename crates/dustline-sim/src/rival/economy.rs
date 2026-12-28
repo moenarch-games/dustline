@@ -16,6 +16,8 @@ use crate::world::{CARRY_REACH, World};
 
 /// A site with less than this is not worth a drive.
 const DREGS: f32 = 20.0;
+/// How much what somebody is best at counts against teaching them something else.
+const ELSEWHERE: f32 = 0.5;
 /// Scrap a leader keeps for what the camp needs when it buys plates.
 const THRIFT: f32 = 25.0;
 /// People a second base starts with, and the soldiers among them: without them it is a gift.
@@ -28,6 +30,14 @@ fn share_of_war(world: &World, doctrine: &Doctrine) -> f32 {
         return 0.0;
     }
     (world.seconds() / DESPERATE).max((1.0 - world.humidity()) / 0.75)
+}
+
+/// How much somebody should do `to` rather than anything else: how well they would do it, less for
+/// what they would be better at. Whoever would do everything well is kept for what few can do.
+fn calling(person: &Person, to: Profession) -> f32 {
+    let suit = |trade: Profession| person.attributes.suit(trade);
+    let others = Profession::TRADES.into_iter().filter(|trade| *trade != to);
+    suit(to) - ELSEWHERE * others.map(suit).fold(0.0, f32::max)
 }
 
 /// Who bears arms.
@@ -180,7 +190,6 @@ impl Mind {
             let most = (self.doctrine.armed_women * women_here as f32).max(spare);
             let men_only =
                 to.is_armed() && (armed.count() as f32 + 1.0 > most || is_frail(world, tribe));
-            let suit = |p: &Person| p.attributes.suit(to);
             let best = hands
                 .iter()
                 .filter(|p| may(p.sex, to))
@@ -193,7 +202,7 @@ impl Mind {
                     a.kept
                         .cmp(&b.kept)
                         .then(free(a).cmp(&free(b)))
-                        .then(suit(a).total_cmp(&suit(b)))
+                        .then(calling(a, to).total_cmp(&calling(b, to)))
                         .then(b.id.cmp(&a.id))
                 });
             if let Some(best) = best {

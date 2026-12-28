@@ -30,6 +30,8 @@ enum Placing {
     Anybody,
     /// Whoever is the worst at it.
     Worst,
+    /// Men out on the land and to the front, women into the camp, whoever they are.
+    BySex,
 }
 
 /// A way of playing: the careful leader but for one thing.
@@ -129,6 +131,12 @@ const PLANS: &[Plan] = &[
         placing: Placing::Anybody,
         ..plan("anybody", |_| {})
     },
+    Plan {
+        placing: Placing::BySex,
+        ..plan("by sex", |_| {})
+    },
+    plan("women to the front", |d| d.armed_women = 1.0),
+    plan("no women at the front", |d| d.armed_women = 0.0),
     Plan {
         quarter: false,
         ..plan("no quarter", |_| {})
@@ -286,6 +294,10 @@ struct Side {
     /// take a camp.
     raiding: (f32, u32),
     striking: (f32, u32),
+    /// Its own people medics saved, those who bled to death, and heirs whom nurses raised.
+    saved: u32,
+    bled: u32,
+    nursed: u32,
     /// Scrap spent on buildings and on vehicles.
     built: f32,
     made: f32,
@@ -380,7 +392,14 @@ fn placed(world: &World, best: PersonId, to: Profession, placing: Placing) -> Pe
             .iter()
             .min_by(|a, b| suit(a).total_cmp(&suit(b)))
             .copied(),
-        Placing::Anybody => {
+        Placing::Anybody | Placing::BySex => {
+            let sex = if to.is_closed() { Sex::Woman } else { Sex::Man };
+            let by_sex: Vec<&Person> = hands.iter().filter(|p| p.sex == sex).copied().collect();
+            let hands = if placing == Placing::BySex && !by_sex.is_empty() {
+                by_sex
+            } else {
+                hands
+            };
             // The same draw for the same match, whatever machine plays it.
             let draw =
                 (world.tick / THINKS_EVERY + world.setup.seed).wrapping_mul(0x9e37_79b9_7f4a_7c15);
@@ -633,6 +652,8 @@ fn play(way: &Way, land: LandSize, level: Difficulty, enemies: usize, seed: u64)
         (side.born, side.left) = (tribe.born, tribe.left);
         side.taken_in = tribe.taken_in;
         side.ran = tribe.ran;
+        (side.saved, side.bled) = (tribe.saved, tribe.bled);
+        side.nursed = heirs.iter().filter(|p| p.nursed > 4.0).count() as u32;
         side.gloom /= people[i].max(1.0);
         side.want /= people[i].max(1.0);
         side.idle /= grown[i].max(1.0);
@@ -705,7 +726,7 @@ fn describe(name: &str, group: &Group) {
         .collect();
     let rounds = group.iter().map(|(_, g)| g.embattled as f32).sum::<f32>() / n;
     println!(
-        "| {name} | **{:.0}** ({}) | {:.0} ({:.0}–{:.0}) | {:.0} | {} | {} | {} | {} | {} | {:.0} ({:.1}), {:.0} ({:.1}) | {:.0} | {:.1}, {:.1} | {:.1} (−{:.1}, +{:.1}) | {:.1} ({:.1}) | {:.1} | {:.1} of {:.1} | {:.1} | {:.0}/{:.0}/{:.0} | {} | {:.0}, {:.0} | {:.0} | {:.0} s | {:.0}, {:.0} ({:.0}) | {} |",
+        "| {name} | **{:.0}** ({}) | {:.0} ({:.0}–{:.0}) | {:.0} | {} | {} | {} | {} | {} | {:.0} ({:.1}), {:.0} ({:.1}) | {:.0} | {:.1}, {:.1} | {:.1} (−{:.1}, +{:.1}) | {:.1} ({:.1}) | {:.1}, {:.1} | {:.1} ({:.1}) | {:.1} of {:.1} | {:.1} | {:.0}/{:.0}/{:.0} | {} | {:.0}, {:.0} | {:.0} | {:.0} s | {:.0}, {:.0} ({:.0}) | {} |",
         100.0 * mean(&|s| f32::from(u8::from(s.won))),
         group.len(),
         lengths[lengths.len() / 2],
@@ -729,7 +750,10 @@ fn describe(name: &str, group: &Group) {
         mean(&|s| s.taken_camps as f32),
         mean(&|s| s.taken_in as f32),
         mean(&|s| s.ran as f32),
+        mean(&|s| s.saved as f32),
+        mean(&|s| s.bled as f32),
         mean(&|s| s.born as f32),
+        mean(&|s| s.nursed as f32),
         mean(&|s| s.raised as f32),
         mean(&|s| s.soldiers as f32),
         mean(&|s| s.left as f32),
@@ -810,9 +834,9 @@ fn tables(files: &[String]) {
         );
         println!("Fallen and lost: in all: at home/at an enemy's camp/at a site/on the way.\n");
         println!(
-            "| plan | won % | minutes (80 % between) | minutes with shots | soldiers fallen | others fallen | haulers lost | guns lost | parties | minutes of a person on raids (fell), on strikes (fell) | hauled | vehicles, people caught out on the land | camps (lost, taken) | people taken in (ran away) | born | soldiers born here | left | % of time low morale/in want/idle | scrap in store at 10/20/30 min | scrap built, made into vehicles | % of soldiers' time afield | camp found | best at their best trade: founders, heirs (attribute moved most) | ends |"
+            "| plan | won % | minutes (80 % between) | minutes with shots | soldiers fallen | others fallen | haulers lost | guns lost | parties | minutes of a person on raids (fell), on strikes (fell) | hauled | vehicles, people caught out on the land | camps (lost, taken) | people taken in (ran away) | saved by medics, bled to death | born (raised by nurses) | soldiers born here | left | % of time low morale/in want/idle | scrap in store at 10/20/30 min | scrap built, made into vehicles | % of soldiers' time afield | camp found | best at their best trade: founders, heirs (attribute moved most) | ends |"
         );
-        println!("|---|{}", "---|".repeat(23));
+        println!("|---|{}", "---|".repeat(24));
         let mut names: Vec<&str> = PLANS.iter().map(|plan| plan.name).collect();
         for game in &games {
             if !names.contains(&&*game.plan) {

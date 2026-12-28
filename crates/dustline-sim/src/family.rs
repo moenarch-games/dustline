@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-use crate::body::{Attribute, Attributes, Sex};
+use crate::body::{Attributes, Sex};
 use crate::building::{Building, BuildingKind};
 use crate::command::Refusal;
 use crate::goods::Resource;
@@ -41,6 +41,8 @@ pub const BIRTH_RISKS: [f32; 3] = [0.10, 0.05, 0.015];
 /// Children one nurse in a nursery looks after, and how much faster they grow up then.
 pub const NURSED: f32 = 8.0;
 pub const REARED: f32 = 0.7;
+/// How much of what a child lacks against the better of its parents a childhood with a nurse makes up for.
+pub const BROUGHT_OUT: f32 = 0.7;
 /// How near a nurse has to be to help.
 const CALL: f32 = 70.0;
 /// Seconds a tribe without a future lasts before the last of them give up.
@@ -275,7 +277,7 @@ impl World {
             .folk(mother.tribe)
             .filter(|p| p.profession == Profession::Nurse && p.is_up() && p.id != mother.id)
             .filter(|p| p.spot().distance(mother.spot()) < CALL)
-            .map(|p| p.attributes[Attribute::Care] * (0.8 + 0.8 * p.skill))
+            .map(|p| p.attributes.gift(Profession::Nurse) * (0.8 + 0.8 * p.skill))
             .fold(0.0, f32::max);
         let infirmary = self
             .buildings_of(mother.base)
@@ -302,7 +304,7 @@ impl World {
             let nurseries = self.buildings_of(id).filter(|b| nurses(b));
             let able: f32 = nurseries
                 .flat_map(|b| self.staff(b.id))
-                .map(|p| NURSED * p.attributes[Attribute::Care])
+                .map(|p| NURSED * p.attributes.gift(Profession::Nurse))
                 .sum();
             let children = self.residents(id).filter(|p| !p.is_grown()).count();
             self.bases[i].reared = (able / children.max(1) as f32).min(1.0);
@@ -323,13 +325,16 @@ impl World {
             // A hungry child does not grow.
             if person.hunger < 1.0 {
                 let before = person.years;
-                person.years += (1.0 + REARED * reared) * TICK / (YEAR * ways.childhood);
+                let aged = (1.0 + REARED * reared) * TICK / (YEAR * ways.childhood);
+                person.years += aged;
+                person.nursed += aged * reared;
                 let (id, now) = (person.id, person.years);
                 if before < INFANCY && now >= INFANCY {
                     self.get_out(i);
                     self.people[i].task = Task::Idle;
                 }
                 if now >= GROWN {
+                    self.bring_out(i);
                     self.events.push(Event::Grown(id));
                 }
             }
@@ -364,6 +369,22 @@ impl World {
             let mother = &mut self.people[i];
             mother.carrying = mother.partner.map(|father| Carrying { done: 0.0, father });
         }
+    }
+
+    /// Whom a nurse looked after has more of what the better of their parents has, now that they are
+    /// grown: the more, the more of their childhood they were in good hands.
+    fn bring_out(&mut self, i: usize) {
+        let child = &self.people[i];
+        let Some([mother, father]) = child.parents else {
+            return;
+        };
+        let share = BROUGHT_OUT * (child.nursed / GROWN).min(1.0);
+        let parents = [mother, father].map(|id| {
+            let parent = &self.people[id.index()];
+            (parent.sex, parent.attributes)
+        });
+        let grown = child.attributes.brought_out(child.sex, &parents, share);
+        self.people[i].attributes = grown;
     }
 
     /// Finds a partner for `i`, or lets go of one who is gone.

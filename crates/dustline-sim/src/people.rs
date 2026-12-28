@@ -14,6 +14,8 @@ use crate::world::TICK;
 
 /// What somebody of usual strength carries on foot.
 pub const LOAD: f32 = 7.0;
+/// How many times as much a scavenger does.
+pub const SCAVENGED: f32 = 3.0;
 
 /// Seconds of a day, by which needs are counted.
 pub const DAY: f32 = 170.0;
@@ -383,6 +385,8 @@ pub struct Person {
     pub parents: Option<[PersonId; 2]>,
     /// Which of the two each attribute is from.
     pub gifts: Option<[Gift; Attribute::ALL.len()]>,
+    /// The years of childhood spent in a nurse's care.
+    pub nursed: f32,
     pub partner: Option<PersonId>,
     /// The child she expects.
     pub carrying: Option<Carrying>,
@@ -516,11 +520,10 @@ impl Person {
         body * hurt * sick * (0.55 + 0.6 * self.morale).min(1.0)
     }
 
-    /// How fast they work at something their profession taught them, if `attribute` counts for
-    /// `weight` of it.
+    /// How fast they work at what their profession taught them.
     #[must_use]
-    pub fn craft(&self, attribute: Attribute, weight: f32) -> f32 {
-        self.vigour() * (0.8 + 0.8 * self.skill) * self.attributes.share(attribute, weight)
+    pub fn craft(&self) -> f32 {
+        self.vigour() * (0.8 + 0.8 * self.skill) * self.attributes.gift(self.profession)
     }
 
     /// How much they carry on foot.
@@ -531,7 +534,11 @@ impl Person {
             () if self.is_spared() => 0.5,
             () => 1.0,
         };
-        LOAD * self.attributes[Attribute::Strength] * share
+        let able = match self.profession {
+            Profession::Scavenger => SCAVENGED * self.attributes.gift(Profession::Scavenger),
+            _ => self.attributes[Attribute::Strength],
+        };
+        LOAD * able * share
     }
 
     /// What a blow or a shot takes off them is divided by it.

@@ -195,6 +195,18 @@ impl Attributes {
         (Self(all), gifts)
     }
 
+    /// Somebody of `sex` once good hands brought out `share` of what they lack, in each attribute, against
+    /// the better of their parents.
+    #[must_use]
+    pub fn brought_out(self, sex: Sex, parents: &[(Sex, Self); 2], share: f32) -> Self {
+        Self(Attribute::ALL.map(|attribute| {
+            let off = |(sex, of): &(Sex, Self)| of[attribute] - attribute.mean(*sex);
+            let best = attribute.mean(sex) + off(&parents[0]).max(off(&parents[1]));
+            let own = self[attribute];
+            (own + share * (best - own).max(0.0)).min(LIMITS.1)
+        }))
+    }
+
     /// What children of this mother and this father have on average, as `sex`.
     #[must_use]
     pub fn expected(sex: Sex, mother: &Self, father: &Self) -> Self {
@@ -218,6 +230,14 @@ impl Attributes {
         1.0 - weight + weight * self[attribute]
     }
 
+    /// How well they do the work of a trade for being who they are; 1 is usual. It counts twice: whoever
+    /// is made for it by a tenth more than others gets a fifth more done.
+    #[must_use]
+    pub fn gift(&self, trade: Profession) -> f32 {
+        let suit = self.suit(trade);
+        suit * suit
+    }
+
     /// How well they are made for a profession: the attributes its work uses, weighed.
     #[must_use]
     pub fn suit(&self, trade: Profession) -> f32 {
@@ -234,7 +254,7 @@ pub const fn counts_for(trade: Profession) -> [(Attribute, f32); 2] {
     use Attribute as A;
     match trade {
         Profession::Hand => [(A::Strength, 0.6), (A::Swiftness, 0.4)],
-        Profession::Soldier => [(A::Steadiness, 0.5), (A::Toughness, 0.5)],
+        Profession::Soldier => [(A::Steadiness, 0.6), (A::Toughness, 0.4)],
         Profession::Farmer => [(A::Care, 0.7), (A::Toughness, 0.3)],
         Profession::Scavenger => [(A::Strength, 0.5), (A::Swiftness, 0.5)],
         Profession::Driver => [(A::Strength, 0.6), (A::Wits, 0.4)],

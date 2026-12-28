@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::body::{Attribute, Attributes, Sex};
 use crate::building::{Base, Building, BuildingKind, SEAM};
 use crate::clan::{Clan, Ways};
-use crate::combat::{HOMELAND, PLATES};
+use crate::combat::{GEAR, HOMELAND, PLATES};
 use crate::command::{Command, Order, Refusal, Source};
 use crate::family::{Carrying, GROWN};
 use crate::goods::{Resource, Stock};
@@ -43,6 +43,8 @@ pub const BASE_REACH: f32 = 55.0;
 pub const CARRY_REACH: f32 = 80.0;
 /// Scrap in a dead machine.
 pub const HULL: f32 = 45.0;
+/// How near the next of the fallen lies for the same heap.
+const HEAP: f32 = 9.0;
 /// Food grown for each unit of water.
 pub const FOOD_PER_WATER: f32 = 2.5;
 /// Food a farmer without skill grows in a second.
@@ -171,6 +173,9 @@ pub struct Tribe {
     pub taken_in: u32,
     /// Whom it had taken in and who ran away.
     pub ran: u32,
+    /// Its own people medics saved, and those who bled to death for want of one.
+    pub saved: u32,
+    pub bled: u32,
     /// The water still in the ground, for a deep well.
     pub groundwater: f32,
 }
@@ -352,6 +357,8 @@ impl World {
             born: 0,
             taken_in: 0,
             ran: 0,
+            saved: 0,
+            bled: 0,
             groundwater: GROUNDWATER,
         });
         let base = self.add_base(id, at, ways.supplies);
@@ -524,6 +531,7 @@ impl World {
             kept: false,
             parents: None,
             gifts: None,
+            nursed: 0.0,
             partner: None,
             carrying: None,
             recovery: 0.0,
@@ -1533,6 +1541,7 @@ impl World {
         }
         if let Some(left) = person.down {
             if left <= TICK {
+                self.tribes[person.tribe.index()].bled += 1;
                 self.die(i, Cause::Wounds);
             } else {
                 self.people[i].down = Some(left - TICK);
@@ -1548,7 +1557,7 @@ impl World {
             {
                 let there = self.staff(building).filter(|p| p.velocity == Vec2::ZERO);
                 there
-                    .map(|p| p.attributes[Attribute::Care])
+                    .map(|p| p.attributes.gift(Profession::Medic))
                     .fold(0.0, f32::max)
             }
             _ => 0.0,
@@ -1667,11 +1676,29 @@ impl World {
         let (id, tribe) = (person.id, person.tribe);
         self.physics.remove(Unit::Person(id));
         self.mourn(i);
+        self.leave_gear(i);
         let weight = self.ways(tribe).grief;
         let tribe = &mut self.tribes[tribe.index()];
         tribe.dead += 1;
         tribe.grief = (tribe.grief + 0.025 * weight).min(0.2 * weight);
         self.events.push(Event::Died(id));
+    }
+
+    /// What the fallen bore is scrap for scavengers: in one heap with what lies there already.
+    fn leave_gear(&mut self, i: usize) {
+        let person = &self.people[i];
+        if !person.profession.is_armed() {
+            return;
+        }
+        let gear = GEAR + if person.plated { PLATES } else { 0.0 };
+        let at = person.spot();
+        let near = |d: &&mut Deposit| d.is_wreck() && d.amount > 0.0 && d.at.distance(at) < HEAP;
+        if let Some(heap) = self.deposits.iter_mut().find(near) {
+            heap.amount += gear;
+            heap.full = heap.full.max(heap.amount);
+        } else {
+            self.add_deposit(Resource::Scrap, at, gear, None);
+        }
     }
 
     pub(crate) fn leave(&mut self, i: usize) {
@@ -1888,6 +1915,7 @@ impl World {
             h.real(p.years);
             h.real(p.carrying.map_or(-1.0, |c| c.done));
             h.real(p.recovery + p.loss + p.uprooted);
+            h.real(p.nursed);
             h.word(u64::from(p.kept) | u64::from(p.plated) << 1);
             Attribute::ALL.iter().for_each(|a| h.real(p.attributes[*a]));
             for value in [
