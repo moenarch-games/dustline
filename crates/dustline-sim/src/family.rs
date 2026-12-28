@@ -319,7 +319,8 @@ impl World {
         if !person.is_up() {
             return;
         }
-        person.recovery = (person.recovery - TICK).max(0.0);
+        // Where somebody looks after the children, mothers are up sooner, and sooner have the next.
+        person.recovery = (person.recovery - TICK * (1.0 + reared)).max(0.0);
         person.loss = (person.loss - 0.16 * TICK / (4.0 * DAY)).max(0.0);
         if !person.is_grown() {
             // A hungry child does not grow.
@@ -364,7 +365,7 @@ impl World {
         let mother = &self.people[i];
         if self.can_conceive(mother)
             && self.hindrance(mother.base).is_none()
-            && self.chance.unit() < self.hope(mother.tribe) / (WAIT * ways.wait)
+            && self.chance.unit() < self.hope(mother.tribe) * (1.0 + reared) / (WAIT * ways.wait)
         {
             let mother = &mut self.people[i];
             mother.carrying = mother.partner.map(|father| Carrying { done: 0.0, father });

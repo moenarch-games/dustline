@@ -26,7 +26,7 @@ const GATHERING: f32 = 5.0;
 const MEAL: f32 = 5.0;
 const NIGHT: f32 = 42.0;
 /// What an ordinary miner digs in a second.
-const DIGGING: f32 = 0.075;
+const DIGGING: f32 = 0.15;
 /// Needs beyond which people stop working and see to them.
 const PECKISH: f32 = 0.55;
 const SLEEPY: f32 = 0.8;
@@ -41,7 +41,7 @@ const FRIGHT: f32 = 24.0;
 /// Seconds a medic needs at a bleeding person's side.
 const BANDAGING: f32 = 4.0;
 /// The health of somebody an ordinary medic saved.
-const MENDED: f32 = 24.0;
+const MENDED: f32 = 30.0;
 /// How far from their place guards go for somebody.
 const GUARDED: f32 = 36.0;
 /// How near to a camp whoever falls back is there.
@@ -1084,10 +1084,12 @@ impl World {
         hurt.down = hurt.down.map(|left| left + TICK);
         if done >= BANDAGING {
             hurt.down = None;
-            // Whom a master bandages is on their feet and fighting again.
+            // Whom a master bandages gets up and does on what they were told to.
             hurt.health = (MENDED * able).clamp(15.0, 75.0);
             hurt.task = Task::Idle;
-            hurt.order = None;
+            if theirs || hurt.is_wounded() {
+                hurt.order = None;
+            }
             self.people[i].task = Task::Idle;
             if theirs {
                 self.take_wounded(patient, tribe);

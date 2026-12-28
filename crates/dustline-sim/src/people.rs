@@ -144,8 +144,10 @@ impl Profession {
             Self::Farmer | Self::Miner | Self::Scavenger => (24.0, 0.0),
             Self::Driver => (28.0, 0.0),
             Self::Scout | Self::Nurse => (30.0, 0.0),
-            Self::Mechanic | Self::Soldier => (36.0, 0.0),
-            Self::Marksman | Self::Medic => (44.0, 0.0),
+            Self::Mechanic => (36.0, 0.0),
+            Self::Soldier => (36.0, 10.0),
+            Self::Marksman => (44.0, 18.0),
+            Self::Medic => (44.0, 0.0),
         }
     }
 }
@@ -529,7 +531,13 @@ impl Person {
     /// How fast they work at what their profession taught them.
     #[must_use]
     pub fn craft(&self) -> f32 {
-        self.vigour() * (0.8 + 0.8 * self.skill) * self.attributes.gift(self.profession)
+        self.vigour() * self.mastery()
+    }
+
+    /// How good they are at their trade, rested and fed: what they learnt, and what they were born with.
+    #[must_use]
+    pub fn mastery(&self) -> f32 {
+        (0.8 + 0.8 * self.skill) * self.attributes.gift(self.profession)
     }
 
     /// How much they carry on foot.

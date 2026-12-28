@@ -693,8 +693,13 @@ impl Hud {
             );
             let clan = shown.world.clan(shown.us);
             let terms = dustline_sim::people::terms(Profession::Hand, 0.0, trade);
+            let gear = if terms.scrap > 0.0 {
+                format!(" and {:.0} scrap for the rifle", terms.scrap)
+            } else {
+                String::new()
+            };
             let cost = format!(
-                "Choose who learns it: {:.0} s for a first one",
+                "Choose who learns it: {:.0} s for a first one{gear}",
                 terms.seconds * clan.ways().schooling
             );
             let mut lines = vec![

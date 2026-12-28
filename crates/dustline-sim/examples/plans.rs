@@ -112,9 +112,16 @@ const PLANS: &[Plan] = &[
     }),
     plan("no medic", |d| {
         d.medics = 0;
+        d.shuns = Some(Profession::Medic);
     }),
     plan("no scouts", |d| {
         d.scouts = 0;
+        d.shuns = Some(Profession::Scout);
+    }),
+    plan("no drivers", |d| {
+        d.trucks = 0;
+        d.buggies = 0;
+        d.shuns = Some(Profession::Driver);
     }),
     plan("four scouts", |d| {
         d.scouts = 4;
@@ -154,9 +161,11 @@ const PLANS: &[Plan] = &[
     plan("no soldiers", |d| d.shuns = Some(Profession::Soldier)),
     plan("no nurse", |d| {
         d.nurses = 0;
+        d.shuns = Some(Profession::Nurse);
     }),
     plan("no scavengers", |d| {
         d.scavengers = 0;
+        d.shuns = Some(Profession::Scavenger);
     }),
     plan("three scavengers", |d| {
         d.scavengers = 3;
@@ -169,6 +178,7 @@ const PLANS: &[Plan] = &[
     }),
     plan("no marksmen", |d| {
         d.marksmen = 0.0;
+        d.shuns = Some(Profession::Marksman);
     }),
     plan("mostly marksmen", |d| {
         d.marksmen = 0.7;
@@ -377,9 +387,11 @@ fn out_for(mind: &Mind, what: &str) -> Vec<u64> {
 /// Whom of the hands of the same base who may learn `to` this way of placing people picks.
 fn placed(world: &World, best: PersonId, to: Profession, placing: Placing) -> PersonId {
     let base = world.people[best.index()].base;
+    // A child who begins to learn is one of the children.
+    let young = !world.people[best.index()].is_grown();
     let free = |p: &&Person| {
         p.is_up()
-            && p.is_grown()
+            && (p.is_grown() == !young)
             && p.profession == Profession::Hand
             && p.order.is_none()
             && (to.is_closed() || !p.kept)
@@ -454,6 +466,12 @@ fn play(way: &Way, land: LandSize, level: Difficulty, enemies: usize, seed: u64)
         .unwrap_or(Placing::Best);
     let loses = way.plans.iter().find_map(|p| p.loses);
     let mut mind = Mind::new(way.doctrine());
+    // Whoever goes without a trade does so from the first day.
+    let without = mind.doctrine.shuns;
+    let founders = world.people.iter_mut().filter(|p| p.tribe == us);
+    for person in founders.filter(|p| Some(p.profession) == without) {
+        (person.profession, person.skill) = (Profession::Hand, 0.0);
+    }
     let _ = world.apply(
         us,
         &Command::Children {

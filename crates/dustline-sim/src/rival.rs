@@ -254,6 +254,7 @@ impl Mind {
 
     /// The commands `tribe` gives now. To be asked every [`THINKS_EVERY`] ticks.
     pub fn think(&mut self, world: &World, tribe: TribeId) -> Vec<Command> {
+        // Restored below: what the clan and the match make of it is found anew each time.
         let doctrine = self.doctrine;
         self.doctrine = doctrine.suited(world.clan(tribe));
         let orders = self.decide(world, tribe);
@@ -273,6 +274,7 @@ impl Mind {
             .max_by_key(|base| (world.residents(base.id).count(), std::cmp::Reverse(base.id)))
             .map(|base| base.id);
         if let Some(home) = home {
+            self.doctrine = self.read(world, tribe, home);
             self.train(world, tribe, home, &mut orders);
             self.teach_the_young(world, home, &mut orders);
             self.let_out(world, tribe, &mut orders);

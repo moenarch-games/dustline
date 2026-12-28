@@ -425,6 +425,14 @@ pub fn need(
                 count(Profession::Farmer)
             ))
         }
+        Profession::Mechanic => Some(match world.plates_cost(us) {
+            Some(price) => {
+                format!("A set of plates costs us {price:.0} scrap; better hands waste less.")
+            }
+            None => {
+                "Without a mechanic and a workshop: no plates, no vehicles, nothing mended.".into()
+            }
+        }),
         _ => None,
     }
 }

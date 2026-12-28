@@ -5,13 +5,12 @@ use glam::Vec2;
 use super::{Bent, DESPERATE, Doctrine, Mind, is_frail, is_fresh};
 use crate::body::Sex;
 use crate::building::{Base, BuildingKind};
-use crate::combat::PLATES;
 use crate::command::{Command, Order, Route, Source};
 use crate::family::NURSED;
 use crate::goods::Resource;
 use crate::ids::{BaseId, PersonId, TribeId, Unit, VehicleId};
 use crate::land::bearing;
-use crate::people::{Person, Profession, Task};
+use crate::people::{Person, Profession, Task, terms};
 use crate::sight::Sighting;
 use crate::vehicle::{Leg, VehicleKind};
 use crate::world::{CARRY_REACH, Deposit, FORAY, World};
@@ -22,6 +21,9 @@ const DREGS: f32 = 20.0;
 const ELSEWHERE: f32 = 0.5;
 /// Scrap a leader keeps for what the camp needs when it buys plates.
 const THRIFT: f32 = 25.0;
+/// Scrap below which a camp is short of it, and beyond which it lies idle.
+const SHORT: f32 = 60.0;
+const PLENTY: f32 = 170.0;
 /// People a second base starts with, and the soldiers among them: without them it is a gift.
 const SETTLERS: usize = 10;
 const WATCH: usize = 4;
@@ -66,8 +68,8 @@ impl Mind {
 
     /// The doctrine with as many of each of the finer trades as the match asks for: medics for those who
     /// fight, nurses for the children, marksmen against guns on wheels, scavengers for the wrecks in
-    /// reach, miners where nothing else is left to bring home.
-    fn read(&self, world: &World, tribe: TribeId, home: BaseId) -> Doctrine {
+    /// reach, miners where nothing else is left to bring home, and guns on wheels from what lies idle.
+    pub(super) fn read(&self, world: &World, tribe: TribeId, home: BaseId) -> Doctrine {
         let doctrine = self.doctrine;
         if !doctrine.reads {
             return doctrine;
@@ -85,7 +87,9 @@ impl Mind {
         let children = world.residents(home).filter(coming).count();
         let armed = world.folk(tribe).filter(|p| p.is_soldier()).count();
         let has = |usual: usize, count: usize| if usual > 0 { count } else { 0 };
-        let poor = beside < DREGS && self.sites_for(world, tribe, home).is_empty();
+        let stock = base.stock[Resource::Scrap];
+        let poor = stock < SHORT && beside < DREGS && self.sites_for(world, tribe, home).is_empty();
+        let idle = if stock > PLENTY { 2 } else { 0 };
         Doctrine {
             medics: has(doctrine.medics, 1 + armed / 12),
             nurses: has(doctrine.nurses, children.div_ceil(NURSED as usize).min(3)),
@@ -99,6 +103,7 @@ impl Mind {
                 doctrine.marksmen
             },
             miners: doctrine.miners.max(if poor { 3 } else { 0 }),
+            buggies: has(doctrine.buggies, doctrine.buggies + idle),
             ..doctrine
         }
     }
@@ -110,7 +115,7 @@ impl Mind {
         home: BaseId,
         orders: &mut Vec<Command>,
     ) {
-        let doctrine = self.read(world, tribe, home);
+        let doctrine = self.doctrine;
         let people = world.folk(tribe).count();
         let grown = world.census(tribe).grown();
         let count = |trade: Profession| {
@@ -223,7 +228,12 @@ impl Mind {
         let short = goals
             .into_iter()
             .filter(|(trade, _)| self.doctrine.shuns != Some(*trade))
-            .filter(|(trade, goal)| count(*trade) < *goal);
+            .filter(|(trade, goal)| count(*trade) < *goal)
+            // Without the scrap for a rifle there is other work to learn.
+            .filter(|(trade, _)| {
+                let scrap = terms(Profession::Hand, 0.0, *trade).scrap;
+                world.bases[home.index()].stock[Resource::Scrap] >= scrap
+            });
         for (to, _) in short {
             // Women are armed up to the doctrine's share, and none while the future hangs on them.
             let women = || {
@@ -331,15 +341,24 @@ impl Mind {
         });
         let short: Vec<Profession> = short.map(|(trade, _)| trade).collect();
         for child in world.residents(home).filter(|p| p.is_helping()) {
-            let fights = self.doctrine.soldiers > 0.0 && child.id.0.is_multiple_of(2);
+            let arms = if self.doctrine.shuns == Some(Profession::Soldier) {
+                Profession::Marksman
+            } else {
+                Profession::Soldier
+            };
             let suit = |trade: &Profession| child.attributes.suit(*trade);
             let best = short.iter().copied();
             let best = best.max_by(|a, b| suit(a).total_cmp(&suit(b)));
+            // Whoever looks at them has those fight who are better at it than at anything it lacks.
+            let fights = self.doctrine.soldiers > 0.0
+                && if self.doctrine.matches {
+                    best.is_none_or(|best| suit(&arms) > suit(&best))
+                        && (child.sex == Sex::Man || !child.id.0.is_multiple_of(3))
+                } else {
+                    child.id.0.is_multiple_of(2)
+                };
             let to = match best {
-                _ if fights && self.doctrine.shuns == Some(Profession::Soldier) => {
-                    Profession::Marksman
-                }
-                _ if fights => Profession::Soldier,
+                _ if fights => arms,
                 Some(best) => best,
                 None => continue,
             };
@@ -618,8 +637,11 @@ impl Mind {
         let truck = world.price(tribe, hauler)[Resource::Scrap] + 15.0;
         let lacks = haulers.count() < self.doctrine.trucks;
         let kept = if lacks { truck } else { THRIFT };
+        let Some(price) = world.plates_cost(tribe) else {
+            return;
+        };
         for base in world.bases_of(tribe) {
-            if base.stock[Resource::Scrap] < PLATES + kept {
+            if base.stock[Resource::Scrap] < price + kept {
                 continue;
             }
             if let Some(best) = Self::outfit_one(world, base) {

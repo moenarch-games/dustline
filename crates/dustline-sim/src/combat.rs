@@ -87,7 +87,8 @@ pub const BLOW: Weapon = Weapon {
 const POST_RANGE: f32 = 12.0;
 const EYRIE_RANGE: f32 = 16.0;
 const POST_COVER: f32 = 0.35;
-/// What plates let through of a shot that does not pierce them, and the scrap a set costs.
+/// What plates let through of a shot that does not pierce them, and the scrap an ordinary mechanic makes
+/// a set from.
 const PLATED: f32 = 0.6;
 pub const PLATES: f32 = 10.0;
 /// Scrap in the gear of somebody who bore arms.
@@ -406,7 +407,7 @@ impl World {
             };
             let sure = match person.profession {
                 _ if close => 1.0,
-                Profession::Marksman => person.attributes.gift(Profession::Marksman),
+                trade if trade.is_armed() => person.attributes.gift(trade),
                 _ => person.attributes[Attribute::Steadiness],
             };
             let hand = (0.6 + 0.5 * person.morale) * person.vigour() * sure;

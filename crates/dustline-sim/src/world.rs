@@ -682,15 +682,25 @@ impl World {
     #[must_use]
     pub fn may_wear_plates(&self, person: &Person) -> bool {
         let base = &self.bases[person.base.index()];
-        let workshop = |b: &Building| b.kind == BuildingKind::Workshop && b.is_ready();
         person.is_up()
             && person.is_soldier()
             && !person.plated
             && !base.lost
             && person.spot().distance(base.at) < HOMELAND
-            && self
-                .bases_of(person.tribe)
-                .any(|base| self.buildings_of(base.id).any(workshop))
+            && self.plates_cost(person.tribe).is_some()
+    }
+
+    /// The scrap a set of plates costs `tribe`: the best mechanic at a workshop makes it, and the
+    /// better the hands the less they waste. Without one there are none.
+    #[must_use]
+    pub fn plates_cost(&self, tribe: TribeId) -> Option<f32> {
+        let workshop = |b: &Building| b.kind == BuildingKind::Workshop && b.is_ready();
+        self.folk(tribe)
+            .filter(|p| p.profession == Profession::Mechanic && p.is_up())
+            .filter(|p| self.buildings_of(p.base).any(workshop))
+            .map(Person::mastery)
+            .max_by(f32::total_cmp)
+            .map(|able| (PLATES / able).clamp(0.5 * PLATES, 2.0 * PLATES))
     }
 
     /// What `tribe` pays for a vehicle.
@@ -1261,12 +1271,13 @@ impl World {
                 if wearers.is_empty() {
                     return Err(Refusal::NoWorkshop);
                 }
+                let price = self.plates_cost(tribe).unwrap_or(PLATES);
                 let mut served = false;
                 for id in wearers {
                     let person = &mut self.people[id.index()];
                     let stock = &mut self.bases[person.base.index()].stock;
-                    if stock[Resource::Scrap] >= PLATES {
-                        stock[Resource::Scrap] -= PLATES;
+                    if stock[Resource::Scrap] >= price {
+                        stock[Resource::Scrap] -= price;
                         person.plated = true;
                         served = true;
                     }

@@ -499,7 +499,8 @@ impl Hud {
         ];
         let bare = |id: &&PersonId| world.may_wear_plates(&world.people[id.index()]);
         let bare = people.iter().filter(bare).count();
-        let plates = format!("Plates: {:.0} scrap", bare.max(1) as f32 * PLATES);
+        let price = world.plates_cost(shown.us).unwrap_or(PLATES);
+        let plates = format!("Plates: {:.0} scrap", bare.max(1) as f32 * price);
         if people
             .iter()
             .any(|id| world.people[id.index()].is_soldier() && !world.people[id.index()].plated)
@@ -508,7 +509,7 @@ impl Hud {
                 &plates,
                 Button::Plate,
                 bare > 0,
-                "Made in a workshop. They stop much of a rifle shot; long rifles and guns on wheels go through.",
+                "A mechanic with a workshop makes them, a better one from less scrap. They stop much of a rifle shot; long rifles and guns on wheels go through.",
             ));
         }
         if let [one] = people.as_slice()

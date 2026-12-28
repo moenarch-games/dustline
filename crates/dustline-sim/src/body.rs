@@ -114,8 +114,8 @@ impl Attribute {
     #[must_use]
     pub const fn spread(self) -> f32 {
         match self {
-            Self::Swiftness => 0.12,
-            _ => 0.16,
+            Self::Swiftness => 0.15,
+            _ => 0.20,
         }
     }
 }
@@ -135,7 +135,7 @@ pub const OWN: f32 = 0.2;
 const LIKENESS: f32 = 0.2;
 
 /// The least and the most of an attribute anybody has.
-pub const LIMITS: (f32, f32) = (0.5, 1.6);
+pub const LIMITS: (f32, f32) = (0.4, 1.7);
 
 /// A draw around 0 with a standard deviation of 1, never beyond 3.
 fn scatter(chance: &mut Chance) -> f32 {
