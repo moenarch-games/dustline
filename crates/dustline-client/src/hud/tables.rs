@@ -96,7 +96,9 @@ pub fn advice(world: &World, us: TribeId, base: BaseId) -> Option<&'static str> 
             "A mechanic builds three times as fast: teach one"
         } else if stock[Resource::Water] < 25.0 && !stands(BuildingKind::Condenser) {
             "Water runs low: build a condenser"
-        } else if world.beds(base) < people && !unbuilt(world, base, BuildingKind::Shelter) {
+        } else if world.beds(base) < world.sleepers(base)
+            && !unbuilt(world, base, BuildingKind::Shelter)
+        {
             "Not everybody has a bed: build a shelter"
         } else if let (Some(kind), true) = (own, count(Profession::Farmer) >= 3) {
             match kind {

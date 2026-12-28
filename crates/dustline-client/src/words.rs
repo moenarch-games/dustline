@@ -425,6 +425,18 @@ pub fn need(
                 count(Profession::Farmer)
             ))
         }
+        Profession::Soldier => {
+            let women = || {
+                world
+                    .folk(us)
+                    .filter(|p| p.sex == Sex::Woman && p.is_grown())
+            };
+            let armed = women().filter(|p| p.profession.is_armed()).count();
+            Some(format!(
+                "{} women could have children, {armed} of them bear arms.",
+                women().count()
+            ))
+        }
         Profession::Mechanic => Some(match world.plates_cost(us) {
             Some(price) => {
                 format!("A set of plates costs us {price:.0} scrap; better hands waste less.")

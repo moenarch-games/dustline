@@ -178,9 +178,7 @@ impl World {
                 && let Some(task) = self.rescue(i)
             {
                 return match person.task {
-                    Task::Treat { patient, .. } if self.people[patient.index()].down.is_some() => {
-                        person.task
-                    }
+                    Task::Treat { patient, .. } if self.needs_medic(patient) => person.task,
                     _ => task,
                 };
             }
@@ -328,13 +326,11 @@ impl World {
             return person.task;
         }
         let taken = |building: BuildingId| {
-            self.people
-                .iter()
-                .filter(|p| {
-                    p.is_here()
-                        && matches!(p.task, Task::Rest { bed: Some(bed) } if bed == building)
-                })
-                .count()
+            let there = self.people.iter().filter(|p| {
+                p.is_here() && matches!(p.task, Task::Rest { bed: Some(bed) } if bed == building)
+            });
+            // Two children share a bed.
+            there.map(|p| 1 + usize::from(p.is_grown())).sum::<usize>() / 2
         };
         let free = |kind: Option<BuildingKind>, beds: fn(BuildingKind) -> usize| {
             self.buildings_of(person.base)
@@ -491,10 +487,7 @@ impl World {
                         _ => true,
                     }
             }
-            Task::Treat { patient, .. } => {
-                let patient = &self.people[patient.index()];
-                patient.is_here() && patient.down.is_some()
-            }
+            Task::Treat { patient, .. } => self.needs_medic(patient),
             Task::Board { vehicle } => {
                 let vehicle = &self.vehicles[vehicle.index()];
                 !vehicle.gone && vehicle.is_wanted() && vehicle.driver.is_none()
@@ -620,16 +613,29 @@ impl World {
         }
     }
 
-    /// The nearest who bleeds and nobody is with: of their own first, then of an enemy who has
-    /// nobody left there to fight for them.
+    /// Whether a medic can do something for `patient` where they are: they bleed, or are wounded and
+    /// still on their feet out there.
+    fn needs_medic(&self, patient: PersonId) -> bool {
+        let person = &self.people[patient.index()];
+        let stands = person.is_wounded()
+            && person.is_outside()
+            && !matches!(person.task, Task::Supper | Task::Rest { .. });
+        person.is_here() && (person.down.is_some() || stands)
+    }
+
+    /// The nearest who needs a medic and nobody is with: whoever bleeds of their own first, then the
+    /// wounded who fight on, then who bleeds of an enemy who has nobody left there to fight for them.
     fn rescue(&self, i: usize) -> Option<Task> {
         let person = &self.people[i];
         let home = self.bases[person.base.index()].at;
+        let fights_on = |p: &Person| p.down.is_none() && p.tribe == person.tribe && p.is_soldier();
         self.people
             .iter()
             .filter(|p| {
                 p.is_here()
-                    && p.down.is_some()
+                    && p.id != person.id
+                    && (p.down.is_some() || fights_on(p))
+                    && self.needs_medic(p.id)
                     && (p.tribe == person.tribe || self.is_left_behind(person.tribe, p))
                     && (p.spot().distance(home) < 75.0 || p.spot().distance(person.spot()) < 40.0)
                     && !self.people.iter().any(|other| {
@@ -640,8 +646,8 @@ impl World {
             })
             .min_by(|a, b| {
                 let far = |p: &Person| p.spot().distance_squared(person.spot());
-                let other = |p: &Person| p.tribe != person.tribe;
-                other(a).cmp(&other(b)).then(far(a).total_cmp(&far(b)))
+                let last = |p: &Person| (p.tribe != person.tribe, p.down.is_none());
+                last(a).cmp(&last(b)).then(far(a).total_cmp(&far(b)))
             })
             .map(|patient| Task::Treat {
                 patient: patient.id,
@@ -1068,7 +1074,7 @@ impl World {
         let hurt = &self.people[patient.index()];
         let tribe = self.people[i].tribe;
         let theirs = hurt.tribe != tribe;
-        if !hurt.is_here() || hurt.down.is_none() || theirs && !self.is_left_behind(tribe, hurt) {
+        if !self.needs_medic(patient) || theirs && !self.is_left_behind(tribe, hurt) {
             self.people[i].task = Task::Idle;
             return;
         }
@@ -1081,7 +1087,14 @@ impl World {
         self.people[i].practise(4.0);
         // Pressure on the wound: nobody bleeds out in a medic's hands.
         let hurt = &mut self.people[patient.index()];
+        let bled = hurt.down.is_some();
         hurt.down = hurt.down.map(|left| left + TICK);
+        if done >= BANDAGING && !bled {
+            // Still on their feet: patched up, they fight on.
+            hurt.health = (hurt.health + MENDED * able).min(75.0);
+            self.people[i].task = Task::Idle;
+            return;
+        }
         if done >= BANDAGING {
             hurt.down = None;
             // Whom a master bandages gets up and does on what they were told to.

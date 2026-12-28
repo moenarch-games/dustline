@@ -793,6 +793,14 @@ impl World {
             .sum()
     }
 
+    /// How many beds those who live at `base` need, with those who are on the way: two children share one.
+    #[must_use]
+    pub fn sleepers(&self, base: BaseId) -> usize {
+        let halves = |p: &Person| 1 + usize::from(p.is_grown()) + usize::from(p.carrying.is_some());
+        let all: usize = self.residents(base).map(halves).sum();
+        all.div_ceil(2)
+    }
+
     /// Who works in or is on the way to a place of `building`.
     pub fn staff(&self, building: BuildingId) -> impl Iterator<Item = &Person> {
         self.people.iter().filter(move |p| {
@@ -1919,7 +1927,7 @@ impl World {
         self.bases_of(tribe)
             .find(|base| {
                 let here = self.residents(base.id).count();
-                here < self.beds(base.id)
+                self.sleepers(base.id) < self.beds(base.id)
                     && base.stock[Resource::Food] > here as f32 * 0.8
                     && base.stock[Resource::Water] > here as f32 * 0.8
             })

@@ -24,6 +24,8 @@ const THRIFT: f32 = 25.0;
 /// Scrap below which a camp is short of it, and beyond which it lies idle.
 const SHORT: f32 = 60.0;
 const PLENTY: f32 = 170.0;
+/// Free beds a leader builds ahead: couples do not wait for a roof.
+const SPARE: usize = 5;
 /// People a second base starts with, and the soldiers among them: without them it is a gift.
 const SETTLERS: usize = 10;
 const WATCH: usize = 4;
@@ -390,12 +392,9 @@ impl Mind {
             .residents(home)
             .filter(|p| p.training.map_or(p.profession, |t| t.to) == Profession::Farmer)
             .count();
-        let coming = world
-            .residents(home)
-            .filter(|p| p.carrying.is_some())
-            .count();
         let beds: usize = world.buildings_of(home).map(|b| b.kind.spec().beds).sum();
-        let shelters = count(BuildingKind::Shelter) + usize::from(beds < people + coming + 3);
+        let shelters =
+            count(BuildingKind::Shelter) + usize::from(beds < world.sleepers(home) + SPARE);
         let well: f32 = world
             .deposits
             .iter()
@@ -443,7 +442,7 @@ impl Mind {
             (B::GuardPost, 1),
             (B::Greenhouse, 1),
             (B::Condenser, 2),
-            (B::Shelter, usize::from(beds < people + coming)),
+            (B::Shelter, usize::from(beds < world.sleepers(home))),
             (B::GuardPost, 2),
         ];
         // What only they build comes as soon as it is any use.

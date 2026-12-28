@@ -204,12 +204,10 @@ impl World {
         let base = &self.bases[base.index()];
         let tribe = &self.tribes[base.tribe.index()];
         let mut here = 0;
-        let mut coming = 0;
         let mut morale = 0.0;
         let mut grown = [0; 2];
         for person in self.residents(base.id) {
             here += 1;
-            coming += usize::from(person.carrying.is_some());
             morale += person.morale;
             grown[person.sex as usize] += usize::from(person.is_grown());
         }
@@ -221,7 +219,7 @@ impl World {
             () if tribe.fear > 0.0 => Hindrance::Afraid,
             () if base.stock[Resource::Food] < few => Hindrance::NoFood,
             () if base.stock[Resource::Water] < few => Hindrance::NoWater,
-            () if here + coming >= self.beds(base.id) => Hindrance::NoBeds,
+            () if self.sleepers(base.id) >= self.beds(base.id) => Hindrance::NoBeds,
             () if morale < 0.5 * here as f32 => Hindrance::Unhappy,
             () if self.folk(base.tribe).count() >= CROWD => Hindrance::Crowded,
             () if !self.residents(base.id).any(|p| self.can_conceive(p)) => Hindrance::NoCouples,

@@ -527,7 +527,11 @@ impl Hud {
             self.text(text, Vec2::new(x, y), size, *ink, Side::Left);
             x += advance(text, (size * s).round()) + 10.0 * s;
         }
-        let ink = if beds < count { GOLD } else { FADED };
+        let ink = if beds < world.sleepers(shown.base) {
+            GOLD
+        } else {
+            FADED
+        };
         self.text(&places, Vec2::new(right, y), size, ink, Side::Right);
         y += 22.0 * s;
         self.births(shown, &people, Vec2::new(at.x, y), wide);

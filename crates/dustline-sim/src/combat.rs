@@ -83,6 +83,8 @@ pub const BLOW: Weapon = Weapon {
     aim: 0.7,
     pierces: false,
 };
+/// Within this a marksman hits less than half as often.
+const UNWIELDY: f32 = 16.0;
 /// A guard post adds to the range and takes from the chance to be hit.
 const POST_RANGE: f32 = 12.0;
 const EYRIE_RANGE: f32 = 16.0;
@@ -404,6 +406,15 @@ impl World {
                 0.15
             } else {
                 0.45
+            };
+            // A long rifle is unwieldy up close.
+            let near = self
+                .target_spot(aim)
+                .is_some_and(|at| at.distance(person.spot()) < UNWIELDY);
+            let steady = if person.profession == Profession::Marksman && near && !close {
+                0.4 * steady
+            } else {
+                steady
             };
             let sure = match person.profession {
                 _ if close => 1.0,

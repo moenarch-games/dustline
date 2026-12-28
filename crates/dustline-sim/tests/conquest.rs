@@ -223,6 +223,9 @@ fn guards_take_turns() {
     world.bases[0].stock[Resource::Water] = 200.0;
     for guard in &guards {
         let Unit::Person(id) = guard else { continue };
+        // Six ordinary people.
+        world.people[id.index()].attributes =
+            dustline_sim::Attributes::usual(dustline_sim::Sex::Man);
         (
             world.people[id.index()].hunger,
             world.people[id.index()].thirst,
@@ -254,7 +257,7 @@ fn guards_take_turns() {
         watched += usize::from(there >= 2);
     }
     assert!(went.iter().all(|went| *went), "{went:?}");
-    assert!(watched > 920, "two were there {watched} of 1000 s");
+    assert!(watched > 950, "two were there {watched} of 1000 s");
 }
 
 /// Who falls back runs home past the enemy, and is free there.
