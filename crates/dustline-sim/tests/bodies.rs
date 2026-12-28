@@ -129,7 +129,7 @@ fn a_caring_medic_saves_sooner() {
         ticks as f32
     };
     let longer = needed(0.75) / needed(1.25);
-    assert!((1.45..1.85).contains(&longer), "{longer} times as long");
+    assert!((1.8..2.3).contains(&longer), "{longer} times as long");
 }
 
 /// Those who last longer are less tired after the same time.

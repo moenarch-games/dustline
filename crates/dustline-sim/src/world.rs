@@ -41,6 +41,8 @@ pub const CROWD: usize = 150;
 pub const BASE_REACH: f32 = 55.0;
 /// How far people carry goods to a camp on foot.
 pub const CARRY_REACH: f32 = 80.0;
+/// How far from a camp scavengers go.
+pub const FORAY: f32 = 2.0 * CARRY_REACH;
 /// Scrap in a dead machine.
 pub const HULL: f32 = 45.0;
 /// How near the next of the fallen lies for the same heap.
@@ -193,6 +195,11 @@ pub enum Event {
     },
     Down(PersonId),
     Died(PersonId),
+    /// A medic kept one of their own people from bleeding to death.
+    Saved {
+        person: PersonId,
+        by: PersonId,
+    },
     Left(PersonId),
     Joined(PersonId),
     /// A child was born.
@@ -641,6 +648,12 @@ impl World {
     /// Whether the customs of `clan` let somebody of this sex learn `trade`.
     fn allows(&self, clan: Clan, sex: Sex, trade: Profession) -> bool {
         !trade.is_armed() || clan.ways().bear_arms.contains(&sex)
+    }
+
+    /// Whether the customs of their people let `person` learn `trade`.
+    #[must_use]
+    pub fn allows_trade(&self, person: &Person, trade: Profession) -> bool {
+        self.allows(self.clan(person.tribe), person.sex, trade)
     }
 
     /// Whether `person` could learn `to` now, as far as it is up to them and their people.

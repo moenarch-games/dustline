@@ -147,6 +147,7 @@ const PLANS: &[Plan] = &[
     plan("keeps captives in", |d| {
         d.trusts = 0.0;
     }),
+    plan("by the book", |d| d.reads = false),
     plan("no farmers", |d| d.shuns = Some(Profession::Farmer)),
     plan("no miners", |d| d.shuns = Some(Profession::Miner)),
     plan("no mechanic", |d| d.shuns = Some(Profession::Mechanic)),

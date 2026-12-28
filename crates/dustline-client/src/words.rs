@@ -308,6 +308,12 @@ pub fn descent(world: &World, person: &Person) -> Vec<String> {
         })
         .collect();
     lines.extend(of(Gift::Own).map(|what| format!("From neither: {what}")));
+    if person.is_nursed() {
+        let share = (person.nursed / dustline_sim::family::GROWN * 100.0).min(100.0);
+        lines.push(format!(
+            "{share:.0}% of childhood with a nurse, who brings out the better of the two"
+        ));
+    }
     lines
 }
 
@@ -315,6 +321,111 @@ fn words_for(gift: Gift) -> &'static str {
     match gift {
         Gift::Mother => "mother",
         _ => "father",
+    }
+}
+
+/// How well somebody would do the work of a trade, as how many times what is usual.
+pub fn gift(person: &Person, trade: Profession) -> String {
+    format!("×{:.1}", person.attributes.gift(trade))
+}
+
+/// What somebody is best made for, but for `trade`: the two best.
+pub fn callings(person: &Person, but: Option<Profession>) -> String {
+    let mut all: Vec<Profession> = Profession::TRADES.to_vec();
+    all.retain(|trade| Some(*trade) != but);
+    let gift = |trade: &Profession| person.attributes.gift(*trade);
+    all.sort_by(|a, b| gift(b).total_cmp(&gift(a)));
+    let two = all[..2].iter();
+    let two: Vec<String> = two
+        .map(|trade| {
+            format!(
+                "{} {}",
+                trade.name().to_lowercase(),
+                self::gift(person, *trade)
+            )
+        })
+        .collect();
+    two.join(", ")
+}
+
+/// Why somebody bled to death: whether the tribe has a medic at all, and one near.
+pub fn unattended(world: &World, person: &Person) -> &'static str {
+    let mut medics = world
+        .folk(person.tribe)
+        .filter(|p| p.profession == Profession::Medic && p.is_up())
+        .peekable();
+    if medics.peek().is_none() {
+        ": we have no medic"
+    } else if medics.all(|p| p.spot().distance(person.spot()) > 40.0) {
+        ": no medic was near"
+    } else {
+        ""
+    }
+}
+
+/// What a trade would be good for here and now, if there is something to say.
+pub fn need(
+    world: &World,
+    us: TribeId,
+    base: dustline_sim::BaseId,
+    trade: Profession,
+) -> Option<String> {
+    let tribe = &world.tribes[us.index()];
+    let count = |trade: Profession| world.folk(us).filter(|p| p.profession == trade).count();
+    let home = world.bases[base.index()].at;
+    match trade {
+        Profession::Medic if tribe.saved + tribe.bled > 0 => Some(format!(
+            "Medics saved {} of ours so far; {} bled to death.",
+            tribe.saved, tribe.bled
+        )),
+        Profession::Nurse => {
+            let children = world.residents(base).filter(|p| !p.is_grown()).count();
+            let cared = world.bases[base.index()].reared * 100.0;
+            (children > 0)
+                .then(|| format!("{children} children here, {cared:.0}% of them looked after."))
+        }
+        Profession::Scavenger => {
+            let view = world.view(us);
+            let wrecks = world
+                .deposits
+                .iter()
+                .filter(|d| d.is_wreck() && d.at.distance(home) < dustline_sim::world::FORAY);
+            let scrap: f32 = wrecks.map(|d| view.left_of(d.id)).sum();
+            Some(format!(
+                "{scrap:.0} scrap lies in wrecks and on battlefields within reach."
+            ))
+        }
+        Profession::Marksman => {
+            let guns = world
+                .view(us)
+                .foes()
+                .filter(|s| matches!(s.unit, Unit::Vehicle(_)) && s.power > 0.0);
+            let guns = guns.count();
+            (guns > 0).then(|| {
+                format!("{guns} of their guns on wheels seen: a marksman hits the gunner.")
+            })
+        }
+        Profession::Miner => {
+            let seam = world.bases[base.index()].seam;
+            Some(format!(
+                "{seam:.0} scrap and fuel are left under this camp."
+            ))
+        }
+        Profession::Driver => {
+            let all = world.vehicles_of(us).count();
+            Some(format!(
+                "{all} vehicles and {} drivers.",
+                count(Profession::Driver)
+            ))
+        }
+        Profession::Farmer => {
+            let people = world.folk(us).count();
+            Some(format!(
+                "{people} mouths and {} farmers.",
+                count(Profession::Farmer)
+            ))
+        }
+        _ => None,
     }
 }
 

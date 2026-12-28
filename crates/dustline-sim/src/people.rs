@@ -504,6 +504,12 @@ impl Person {
         self.profession == Profession::Scout && self.training.is_none()
     }
 
+    /// Whether a nurse looked after them for a good part of their childhood.
+    #[must_use]
+    pub fn is_nursed(&self) -> bool {
+        self.nursed > 0.25 * crate::family::GROWN
+    }
+
     /// Whether they are asleep.
     #[must_use]
     pub fn is_resting(&self) -> bool {

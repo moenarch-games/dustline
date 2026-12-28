@@ -7,12 +7,14 @@ use crate::body::Sex;
 use crate::building::{Base, BuildingKind};
 use crate::combat::PLATES;
 use crate::command::{Command, Order, Route, Source};
+use crate::family::NURSED;
 use crate::goods::Resource;
 use crate::ids::{BaseId, PersonId, TribeId, Unit, VehicleId};
 use crate::land::bearing;
 use crate::people::{Person, Profession, Task};
+use crate::sight::Sighting;
 use crate::vehicle::{Leg, VehicleKind};
-use crate::world::{CARRY_REACH, World};
+use crate::world::{CARRY_REACH, Deposit, FORAY, World};
 
 /// A site with less than this is not worth a drive.
 const DREGS: f32 = 20.0;
@@ -56,6 +58,51 @@ impl Mind {
                 .any(|b| b.kind == BuildingKind::Workshop && b.is_ready())
     }
 
+    /// Remembers whether an enemy has guns on wheels.
+    pub(super) fn look_for_guns(&mut self, world: &World, tribe: TribeId) {
+        let gun = |s: &Sighting| matches!(s.unit, Unit::Vehicle(_)) && s.power > 0.0;
+        self.met_guns = self.met_guns || world.view(tribe).foes().any(gun);
+    }
+
+    /// The doctrine with as many of each of the finer trades as the match asks for: medics for those who
+    /// fight, nurses for the children, marksmen against guns on wheels, scavengers for the wrecks in
+    /// reach, miners where nothing else is left to bring home.
+    fn read(&self, world: &World, tribe: TribeId, home: BaseId) -> Doctrine {
+        let doctrine = self.doctrine;
+        if !doctrine.reads {
+            return doctrine;
+        }
+        let base = &world.bases[home.index()];
+        let view = world.view(tribe);
+        let near = |reach: f32| {
+            let there = world.deposits.iter();
+            there.filter(move |d| d.good == Resource::Scrap && d.at.distance(base.at) < reach)
+        };
+        let left = |d: &Deposit| view.left_of(d.id);
+        let wrecks: f32 = near(FORAY).filter(|d| d.is_wreck()).map(left).sum();
+        let beside: f32 = near(CARRY_REACH).filter(|d| !d.is_wreck()).map(left).sum();
+        let coming = |p: &&Person| !p.is_grown() || p.carrying.is_some();
+        let children = world.residents(home).filter(coming).count();
+        let armed = world.folk(tribe).filter(|p| p.is_soldier()).count();
+        let has = |usual: usize, count: usize| if usual > 0 { count } else { 0 };
+        let poor = beside < DREGS && self.sites_for(world, tribe, home).is_empty();
+        Doctrine {
+            medics: has(doctrine.medics, 1 + armed / 12),
+            nurses: has(doctrine.nurses, children.div_ceil(NURSED as usize).min(3)),
+            scavengers: has(
+                doctrine.scavengers,
+                (wrecks / 60.0).ceil().min(3.0) as usize,
+            ),
+            marksmen: if doctrine.marksmen > 0.0 && self.met_guns {
+                0.45
+            } else {
+                doctrine.marksmen
+            },
+            miners: doctrine.miners.max(if poor { 3 } else { 0 }),
+            ..doctrine
+        }
+    }
+
     pub(super) fn train(
         &self,
         world: &World,
@@ -63,6 +110,7 @@ impl Mind {
         home: BaseId,
         orders: &mut Vec<Command>,
     ) {
+        let doctrine = self.read(world, tribe, home);
         let people = world.folk(tribe).count();
         let grown = world.census(tribe).grown();
         let count = |trade: Profession| {
@@ -127,7 +175,7 @@ impl Mind {
         // Of everybody it arms some shoot from afar.
         let armed: usize = ARMED.iter().map(|trade| count(*trade)).sum();
         let arms = |goal: usize| {
-            let marksmen = (goal as f32 * self.doctrine.marksmen) as usize;
+            let marksmen = (goal as f32 * doctrine.marksmen) as usize;
             let shuns = self.doctrine.shuns == Some(Profession::Soldier);
             let next = if shuns || armed >= 4 && count(Profession::Marksman) < marksmen {
                 Profession::Marksman
@@ -140,7 +188,7 @@ impl Mind {
         let kept = hands.iter().filter(|p| p.kept).count();
         let miners = if world.bases[home.index()].seam > 0.0 {
             let more = (count(Profession::Miner) + kept).min(BuildingKind::Mine.spec().places);
-            self.doctrine.miners.max(more)
+            doctrine.miners.max(more)
         } else {
             0
         };
@@ -156,21 +204,21 @@ impl Mind {
             (Profession::Farmer, 4),
             (Profession::Scout, scouts.min(1)),
             (Profession::Driver, 1),
-            (Profession::Scavenger, 1.min(self.doctrine.scavengers)),
+            (Profession::Scavenger, 1.min(doctrine.scavengers)),
             arms(4.min(soldiers)),
-            (Profession::Nurse, 1.min(self.doctrine.nurses)),
-            (Profession::Medic, 1.min(self.doctrine.medics)),
+            (Profession::Nurse, 1.min(doctrine.nurses)),
+            (Profession::Medic, 1.min(doctrine.medics)),
             (Profession::Farmer, farmers),
             (Profession::Miner, miners),
             (Profession::Mechanic, 2),
             (Profession::Driver, 2),
             (Profession::Scout, scouts),
-            (Profession::Scavenger, self.doctrine.scavengers),
+            (Profession::Scavenger, doctrine.scavengers),
             arms(soldiers.div_ceil(2)),
             (Profession::Driver, drivers),
             arms(soldiers),
-            (Profession::Medic, self.doctrine.medics),
-            (Profession::Nurse, self.doctrine.nurses),
+            (Profession::Medic, doctrine.medics),
+            (Profession::Nurse, doctrine.nurses),
         ];
         let short = goals
             .into_iter()
@@ -342,7 +390,10 @@ impl Mind {
         };
         // Captives need work from which they cannot run.
         let idle = |p: &&Person| p.kept && !matches!(p.task, Task::Work { .. });
-        let dig = self.doctrine.miners > 0 || world.residents(home).filter(idle).count() >= 2;
+        let digs = |p: &Person| p.profession == Profession::Miner;
+        let dig = self.doctrine.miners > 0
+            || world.residents(home).any(digs)
+            || world.residents(home).filter(idle).count() >= 2;
         let mine = usize::from(dig && base.seam > 0.0);
         let children = world.residents(home).filter(|p| !p.is_grown()).count();
         let nursery = usize::from(self.doctrine.nurses > 0 && children >= 4);

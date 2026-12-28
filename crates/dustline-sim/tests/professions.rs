@@ -1,10 +1,10 @@
 //! What each of the ten professions does that no other does.
 
 use dustline_sim::building::SEAM;
-use dustline_sim::combat::{LONG_RIFLE, RIFLE};
+use dustline_sim::combat::{GEAR, LONG_RIFLE, PLATES, RIFLE};
 use dustline_sim::{
-    Attributes, BuildingKind, Command, FogOfWar, Order, PersonId, Profession, Resource, Setup, Sex,
-    Task, TribeId, Unit, World,
+    Attribute, Attributes, BuildingKind, Command, FogOfWar, Order, PersonId, Profession, Resource,
+    Setup, Sex, Task, TribeId, Unit, VehicleKind, World,
 };
 use glam::Vec2;
 
@@ -177,4 +177,84 @@ fn nurses_are_for_mothers_and_children() {
     assert!((outside.0 - alone.0).abs() < 1e-3);
     assert!(nurse.0 > 1.1 * alone.0, "{nurse:?} against {alone:?}");
     assert!(nurse.1 < 0.7 * alone.1);
+}
+
+/// A nurse brings out in a child what the better of its parents has.
+#[test]
+fn a_nurse_brings_out_the_better_parent() {
+    let raised = |nursed: f32| {
+        let mut world = quiet(2);
+        let at = world.bases[0].at + Vec2::X * 10.0;
+        let usual = |sex| Attributes::usual(sex);
+        let people = [(Sex::Woman, 1.4), (Sex::Man, 0.7)].map(|(sex, wits)| {
+            let id = somebody(&mut world, US, Profession::Hand, at);
+            let person = &mut world.people[id.index()];
+            person.sex = sex;
+            person.attributes = usual(sex).with(Attribute::Wits, wits);
+            id
+        });
+        let child = somebody(&mut world, US, Profession::Hand, at);
+        let child = child.index();
+        world.people[child].parents = Some(people);
+        world.people[child].attributes = usual(Sex::Man).with(Attribute::Wits, 0.7);
+        (world.people[child].years, world.people[child].nursed) = (15.9, nursed);
+        play(&mut world, 10.0);
+        assert!(world.people[child].is_grown());
+        world.people[child].attributes[Attribute::Wits]
+    };
+    assert!((raised(0.0) - 0.7).abs() < 0.02, "{}", raised(0.0));
+    let (half, whole) = (raised(8.0), raised(16.0));
+    assert!(half > 0.85 && whole > half + 0.1, "{half}, {whole}");
+}
+
+/// Marksmen shoot at whoever mans a gun, not at the vehicle: it falls silent, and is whole.
+#[test]
+fn marksmen_silence_a_gun() {
+    let mut world = quiet(1);
+    let at = Vec2::new(30.0, 0.0);
+    let buggy = world.vehicles.iter();
+    let buggy = { buggy }.find(|v| v.tribe == THEM && v.kind == VehicleKind::Buggy);
+    let Some(buggy) = buggy.map(|v| v.id) else {
+        panic!("they have no gun on wheels")
+    };
+    let gunner = somebody(&mut world, THEM, Profession::Soldier, at);
+    world.place(Unit::Vehicle(buggy), at);
+    let mans = Command::Board {
+        people: vec![gunner],
+        vehicle: buggy,
+    };
+    world.apply(THEM, &mans).unwrap();
+    play(&mut world, 5.0);
+    assert!(world.vehicles[buggy.index()].is_manned());
+    let whole = world.vehicles[buggy.index()].health;
+    for i in 0..8 {
+        let from = Vec2::new(-6.0, i as f32 * 3.0 - 12.0);
+        let id = somebody(&mut world, US, Profession::Marksman, from);
+        world.people[id.index()].order = Some(Order::Guard { at: from });
+        world.people[id.index()].task = Task::March;
+    }
+    play(&mut world, 40.0);
+    let buggy = &world.vehicles[buggy.index()];
+    assert!(!buggy.is_manned() && buggy.health >= whole);
+}
+
+/// Whoever bore arms leaves scrap where they fell, and only once for a place.
+#[test]
+fn the_fallen_leave_their_gear() {
+    let mut world = quiet(1);
+    let at = world.bases[0].at + Vec2::new(30.0, 0.0);
+    let before = world.deposits.len();
+    for i in 0..3 {
+        let id = somebody(&mut world, US, Profession::Soldier, at + Vec2::Y * i as f32);
+        world.people[id.index()].plated = i == 0;
+        world.people[id.index()].down = Some(0.01);
+    }
+    play(&mut world, 1.0);
+    assert_eq!(world.tribes[0].bled, 3);
+    assert_eq!(world.deposits.len(), before + 1);
+    let heap = &world.deposits[before];
+    assert!(
+        heap.is_wreck() && heap.amount == 3.0 * GEAR + PLATES,
+        "{heap:?}"
+    );
 }

@@ -16,7 +16,7 @@ use crate::nav::Mover;
 use crate::people::{Lack, PATIENCE, Person, Place, Profession, Task};
 use crate::sight::Known;
 use crate::vehicle::VehicleKind;
-use crate::world::{CARRY_REACH, Event, FARMING, FOOD_PER_WATER, TICK, World};
+use crate::world::{CARRY_REACH, Event, FARMING, FOOD_PER_WATER, FORAY, TICK, World};
 
 const WALK: f32 = 2.7;
 const RUN: f32 = 3.7;
@@ -42,8 +42,6 @@ const FRIGHT: f32 = 24.0;
 const BANDAGING: f32 = 4.0;
 /// The health of somebody an ordinary medic saved.
 const MENDED: f32 = 24.0;
-/// How far from a camp scavengers go.
-const FORAY: f32 = 2.0 * CARRY_REACH;
 /// How far from their place guards go for somebody.
 const GUARDED: f32 = 36.0;
 /// How near to a camp whoever falls back is there.
@@ -1095,6 +1093,11 @@ impl World {
                 self.take_wounded(patient, tribe);
             } else {
                 self.tribes[tribe.index()].saved += 1;
+                let by = self.people[i].id;
+                self.events.push(Event::Saved {
+                    person: patient,
+                    by,
+                });
             }
         }
     }
