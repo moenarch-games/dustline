@@ -192,7 +192,9 @@ fn a_tribe_without_farmers_starves_and_one_with_farmers_does_not() {
     let weak = without
         .folk(US)
         .filter(|p| p.hunger >= 1.0 && p.health < 90.0);
-    assert_eq!(weak.count(), without.folk(US).count(), "somebody is fed");
+    // Whoever joined them a moment ago is not weak yet.
+    let well = without.folk(US).count() - weak.count();
+    assert!(well <= 1, "{well} are fed");
     let with = play_with(6);
     assert_eq!(starved(&with, US), 0);
     assert!(with.folk(US).count() >= 28);

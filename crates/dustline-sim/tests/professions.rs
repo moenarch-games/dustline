@@ -294,6 +294,6 @@ fn arms_cost_scrap() {
         world.people[one.index()].training = None;
         answer.is_ok()
     };
-    assert!(!teach(1.0, Profession::Soldier) && !teach(12.0, Profession::Marksman));
+    assert!(!teach(1.0, Profession::Soldier) && !teach(20.0, Profession::Marksman));
     assert!(teach(12.0, Profession::Soldier) && teach(0.0, Profession::Farmer));
 }

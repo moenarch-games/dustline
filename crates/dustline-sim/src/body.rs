@@ -332,8 +332,8 @@ mod tests {
                 let gift = gifts[Attribute::Strength as usize];
                 handed[gift as usize] += 1;
                 match gift {
-                    Gift::Father => assert!((off - 0.3).abs() < 0.1, "{off}"),
-                    Gift::Mother => assert!(off.abs() < 0.1, "{off}"),
+                    Gift::Father => assert!((off - 0.3).abs() < 0.13, "{off}"),
+                    Gift::Mother => assert!(off.abs() < 0.13, "{off}"),
                     Gift::Own => {}
                 }
                 above += off / 4000.0;

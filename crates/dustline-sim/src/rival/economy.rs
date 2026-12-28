@@ -93,9 +93,14 @@ impl Mind {
         Doctrine {
             medics: has(doctrine.medics, 1 + armed / 12),
             nurses: has(doctrine.nurses, children.div_ceil(NURSED as usize).min(3)),
+            // What lies idle in the store need not be fetched.
             scavengers: has(
                 doctrine.scavengers,
-                (wrecks / 60.0).ceil().min(3.0) as usize,
+                if stock > PLENTY {
+                    0
+                } else {
+                    (wrecks / 60.0).ceil().min(3.0) as usize
+                },
             ),
             marksmen: if doctrine.marksmen > 0.0 && self.met_guns {
                 0.45

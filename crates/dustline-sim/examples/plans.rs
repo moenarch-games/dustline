@@ -4,7 +4,7 @@
 //! `cargo run --release -p dustline-sim --example plans -- [LAND] [LEVEL] [x3] [PLAN…] FIRST LAST` plays
 //! the seeds FIRST to LAST with every PLAN (all of them by default; `weighs+no-scouts` is two in one) and prints a line of JSON for each
 //! match. Twenty seeds in a row meet every pairing of two peoples once. `x3` stands for three enemy
-//! tribes instead of one; `JOBS` is how many matches run at once.
+//! tribes instead of one, `clear` for a day without fog; `JOBS` is how many matches run at once.
 //! `… --example plans -- table FILE…` sums such lines up as Markdown.
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -326,6 +326,8 @@ struct Side {
     /// Those of them who ran away.
     ran: u32,
     taken_camps: u32,
+    /// What kept its first camp from having children, in seconds.
+    held: Vec<(String, u32)>,
     /// How many it had of each trade in all.
     trades: Vec<(String, u32)>,
     /// Soldiers it had in all, and those of them who were born in the match.
@@ -435,6 +437,14 @@ fn mean(people: &[&Person], value: impl Fn(&Person) -> f32) -> f32 {
     people.iter().map(|p| value(p)).sum::<f32>() / people.len().max(1) as f32
 }
 
+/// Where a match is played, against whom.
+struct Match {
+    land: LandSize,
+    level: Difficulty,
+    enemies: usize,
+    fog: FogOfWar,
+}
+
 fn note(sent: &mut Vec<(String, u32)>, what: &str) {
     match sent.iter_mut().find(|(name, _)| name == what) {
         Some((_, count)) => *count += 1,
@@ -442,7 +452,13 @@ fn note(sent: &mut Vec<(String, u32)>, what: &str) {
     }
 }
 
-fn play(way: &Way, land: LandSize, level: Difficulty, enemies: usize, seed: u64) -> Played {
+fn play(way: &Way, on: &Match, seed: u64) -> Played {
+    let &Match {
+        land,
+        level,
+        enemies,
+        fog,
+    } = on;
     let pair = seed as usize;
     let clan = Clan::ALL[pair % 5];
     let first = 1 + (pair / 5) % 4;
@@ -456,7 +472,7 @@ fn play(way: &Way, land: LandSize, level: Difficulty, enemies: usize, seed: u64)
         land,
         clan,
         rivals: rivals.collect(),
-        fog: FogOfWar::Unknown,
+        fog,
     };
     let mut world = World::new(&setup.fitted());
     let us = TribeId(0);
@@ -622,6 +638,13 @@ fn play(way: &Way, land: LandSize, level: Difficulty, enemies: usize, seed: u64)
         }
         for (i, side) in sides.iter_mut().enumerate() {
             let tribe = &world.tribes[i];
+            if let Some(home) = world.bases_of(tribe.id).next() {
+                let held = world.hindrance(home.id);
+                note(
+                    &mut side.held,
+                    &held.map_or("nothing".into(), |h| h.to_string()),
+                );
+            }
             if [600, 1200, 1800].contains(&(world.seconds() as u32)) {
                 let stores = world.bases_of(tribe.id);
                 side.scrap
@@ -681,7 +704,10 @@ fn play(way: &Way, land: LandSize, level: Difficulty, enemies: usize, seed: u64)
     Played {
         plan: way.name.clone(),
         land: land.name().into(),
-        level: level.name().into(),
+        level: match fog {
+            FogOfWar::Off => format!("{}, clear day", level.name()),
+            _ => level.name().into(),
+        },
         seed,
         seconds: world.seconds(),
         embattled: minutes.len() as u32,
@@ -804,8 +830,15 @@ fn worth(games: &[&Played]) {
         "\n| on the same seeds | matches | won more, in 100 | may be off by |\n|---|---|---|---|"
     );
     for name in names {
-        let Some((base, _)) = name.rsplit_once('+') else {
+        // Against the same without the last thing, or without any if nobody played that.
+        let Some((less, _)) = name.rsplit_once('+') else {
             continue;
+        };
+        let played = games.iter().any(|g| g.plan == less);
+        let base = if played {
+            less
+        } else {
+            name.split('+').next().unwrap_or(less)
         };
         let mine = games.iter().filter(|g| g.plan == name);
         let more: Vec<f32> = mine
@@ -883,7 +916,12 @@ fn main() {
     if args.first().is_some_and(|arg| arg == "table") {
         return tables(&args[1..]);
     }
-    let (mut land, mut level, mut enemies) = (LandSize::Small, Difficulty::Normal, 1);
+    let mut on = Match {
+        land: LandSize::Small,
+        level: Difficulty::Normal,
+        enemies: 1,
+        fog: FogOfWar::Unknown,
+    };
     let (mut range, mut chosen): (Vec<u64>, Vec<Way>) = (Vec::new(), Vec::new());
     for arg in &args {
         let named = |name: &str| arg.eq_ignore_ascii_case(name);
@@ -891,14 +929,16 @@ fn main() {
         if let Ok(seed) = arg.parse() {
             range.push(seed);
         } else if let Some(count) = count {
-            enemies = count;
+            on.enemies = count;
+        } else if named("clear") {
+            on.fog = FogOfWar::Off;
         } else if let Some(size) = LandSize::ALL.into_iter().find(|size| named(size.name())) {
-            land = size;
+            on.land = size;
         } else if let Some(skill) = Difficulty::ALL
             .into_iter()
             .find(|skill| named(skill.name()))
         {
-            level = skill;
+            on.level = skill;
         } else {
             chosen.push(Way::named(arg));
         }
@@ -924,7 +964,7 @@ fn main() {
         for _ in 0..jobs {
             scope.spawn(|| {
                 while let Some((way, seed)) = games.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let played = play(way, land, level, enemies, *seed);
+                    let played = play(way, &on, *seed);
                     let line = serde_json::to_string(&played).expect("a line");
                     let _one = print.lock().expect("nobody panicked");
                     println!("{line}");

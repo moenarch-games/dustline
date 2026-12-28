@@ -146,7 +146,7 @@ impl Profession {
             Self::Scout | Self::Nurse => (30.0, 0.0),
             Self::Mechanic => (36.0, 0.0),
             Self::Soldier => (36.0, 10.0),
-            Self::Marksman => (44.0, 18.0),
+            Self::Marksman => (44.0, 25.0),
             Self::Medic => (44.0, 0.0),
         }
     }
