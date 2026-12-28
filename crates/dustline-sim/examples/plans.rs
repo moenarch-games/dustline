@@ -21,14 +21,24 @@ use serde::{Deserialize, Serialize};
 const LONGEST: f32 = 7200.0;
 const STEADY: Doctrine = Doctrine::STEADY;
 
+/// Whom it teaches a trade.
+#[derive(Clone, Copy, PartialEq)]
+enum Placing {
+    /// Whom the leader picks.
+    Best,
+    /// Anybody, without looking.
+    Anybody,
+    /// Whoever is the worst at it.
+    Worst,
+}
+
 /// A way of playing: the careful leader but for one thing.
 #[derive(Clone, Copy)]
 struct Plan {
     name: &'static str,
     change: fn(&mut Doctrine),
     children: bool,
-    /// Whether it teaches those who are the worst at it instead of the best.
-    misfits: bool,
+    placing: Placing,
     quarter: bool,
     /// Of whom it loses three after five minutes.
     loses: Option<Sex>,
@@ -39,7 +49,7 @@ const fn plan(name: &'static str, change: fn(&mut Doctrine)) -> Plan {
         name,
         change,
         children: true,
-        misfits: false,
+        placing: Placing::Best,
         quarter: true,
         loses: None,
     }
@@ -112,8 +122,12 @@ const PLANS: &[Plan] = &[
         ..plan("no children", |_| {})
     },
     Plan {
-        misfits: true,
+        placing: Placing::Worst,
         ..plan("misfits", |_| {})
+    },
+    Plan {
+        placing: Placing::Anybody,
+        ..plan("anybody", |_| {})
     },
     Plan {
         quarter: false,
@@ -125,6 +139,10 @@ const PLANS: &[Plan] = &[
     plan("keeps captives in", |d| {
         d.trusts = 0.0;
     }),
+    plan("no farmers", |d| d.shuns = Some(Profession::Farmer)),
+    plan("no miners", |d| d.shuns = Some(Profession::Miner)),
+    plan("no mechanic", |d| d.shuns = Some(Profession::Mechanic)),
+    plan("no soldiers", |d| d.shuns = Some(Profession::Soldier)),
     plan("no nurse", |d| {
         d.nurses = 0;
     }),
@@ -285,6 +303,8 @@ struct Side {
     /// Those of them who ran away.
     ran: u32,
     taken_camps: u32,
+    /// How many it had of each trade in all.
+    trades: Vec<(String, u32)>,
     /// Soldiers it had in all, and those of them who were born in the match.
     soldiers: u32,
     raised: u32,
@@ -341,20 +361,35 @@ fn out_for(mind: &Mind, what: &str) -> Vec<u64> {
     people.filter_map(|id| id.as_u64()).collect()
 }
 
-/// The hand of the same base who is the worst at `to`.
-fn misfit(world: &World, best: PersonId, to: Profession) -> PersonId {
+/// Whom of the hands of the same base who may learn `to` this way of placing people picks.
+fn placed(world: &World, best: PersonId, to: Profession, placing: Placing) -> PersonId {
     let base = world.people[best.index()].base;
     let free = |p: &&Person| {
         p.is_up()
             && p.is_grown()
             && p.profession == Profession::Hand
             && p.order.is_none()
+            && (to.is_closed() || !p.kept)
             && world.may_learn(p, to).is_ok()
     };
+    let hands: Vec<&Person> = world.residents(base).filter(free).collect();
     let suit = |p: &Person| p.attributes.suit(to);
-    let hands = world.residents(base).filter(free);
-    let worst = hands.min_by(|a, b| suit(a).total_cmp(&suit(b)));
-    worst.map_or(best, |p| p.id)
+    let one = match placing {
+        Placing::Best => None,
+        Placing::Worst => hands
+            .iter()
+            .min_by(|a, b| suit(a).total_cmp(&suit(b)))
+            .copied(),
+        Placing::Anybody => {
+            // The same draw for the same match, whatever machine plays it.
+            let draw =
+                (world.tick / THINKS_EVERY + world.setup.seed).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+            hands
+                .get((draw >> 33) as usize % hands.len().max(1))
+                .copied()
+        }
+    };
+    one.map_or(best, |p| p.id)
 }
 
 /// How well suited somebody is to what they are best at.
@@ -393,7 +428,10 @@ fn play(way: &Way, land: LandSize, level: Difficulty, enemies: usize, seed: u64)
     };
     let mut world = World::new(&setup.fitted());
     let us = TribeId(0);
-    let misfits = way.plans.iter().any(|p| p.misfits);
+    let placing = way.plans.iter().map(|p| p.placing);
+    let placing = { placing }
+        .find(|placing| *placing != Placing::Best)
+        .unwrap_or(Placing::Best);
     let loses = way.plans.iter().find_map(|p| p.loses);
     let mut mind = Mind::new(way.doctrine());
     let _ = world.apply(
@@ -424,12 +462,13 @@ fn play(way: &Way, land: LandSize, level: Difficulty, enemies: usize, seed: u64)
     let mut minutes = Vec::new();
     let mut first_blood = 0.0;
     let mut armed: Vec<bool> = Vec::new();
+    let mut trades: Vec<Option<Profession>> = Vec::new();
     let mut hauled: Vec<f32> = Vec::new();
     while !world.is_over() && world.seconds() < LONGEST {
         if world.tick.is_multiple_of(THINKS_EVERY) && world.tribes[0].defeat.is_none() {
             for mut command in mind.think(&world, us) {
-                if let (true, Command::Train { people, to }) = (misfits, &mut command) {
-                    *people = vec![misfit(&world, people[0], *to)];
+                if let Command::Train { people, to } = &mut command {
+                    *people = vec![placed(&world, people[0], *to, placing)];
                 }
                 if !matches!(command, Command::Quarter { .. }) {
                     let _ = world.apply(us, &command);
@@ -515,6 +554,7 @@ fn play(way: &Way, land: LandSize, level: Difficulty, enemies: usize, seed: u64)
             continue;
         }
         armed.resize(world.people.len(), false);
+        trades.resize(world.people.len(), None);
         for person in world.people.iter().filter(|p| p.is_here()) {
             let i = person.tribe.index();
             people[i] += 1.0;
@@ -525,6 +565,10 @@ fn play(way: &Way, land: LandSize, level: Difficulty, enemies: usize, seed: u64)
                 grown[i] += 1.0;
                 let idles = person.task == Task::Idle && person.order.is_none();
                 sides[i].idle += f32::from(u8::from(idles));
+            }
+            if trades[person.id.index()] != Some(person.profession) {
+                trades[person.id.index()] = Some(person.profession);
+                note(&mut sides[i].trades, person.profession.name());
             }
             if person.is_soldier() && person.is_up() {
                 soldiers[i] += 1.0;
@@ -704,6 +748,42 @@ fn describe(name: &str, group: &Group) {
     );
 }
 
+/// What each `a+b` wins more or less than `a` on the same seeds, and how far chance alone moves that.
+fn worth(games: &[&Played]) {
+    let won = |plan: &str, seed: u64| {
+        let game = games.iter().find(|g| g.plan == plan && g.seed == seed)?;
+        Some(f32::from(u8::from(game.sides[0].won)))
+    };
+    let mut names: Vec<&str> = games.iter().map(|g| &*g.plan).collect();
+    names.sort_unstable();
+    names.dedup();
+    println!(
+        "\n| on the same seeds | matches | won more, in 100 | may be off by |\n|---|---|---|---|"
+    );
+    for name in names {
+        let Some((base, _)) = name.rsplit_once('+') else {
+            continue;
+        };
+        let mine = games.iter().filter(|g| g.plan == name);
+        let more: Vec<f32> = mine
+            .filter_map(|g| Some(won(name, g.seed)? - won(base, g.seed)?))
+            .collect();
+        if more.is_empty() {
+            continue;
+        }
+        let n = more.len() as f32;
+        let mean = more.iter().sum::<f32>() / n;
+        let spread = more.iter().map(|m| (m - mean) * (m - mean)).sum::<f32>() / n;
+        let off = 1.96 * (spread / n).sqrt();
+        println!(
+            "| {name} | {n} | {:+.0} | {:.0} |",
+            100.0 * mean,
+            100.0 * off
+        );
+    }
+    println!();
+}
+
 fn tables(files: &[String]) {
     let mut all: Vec<Played> = Vec::new();
     for file in files {
@@ -751,6 +831,7 @@ fn tables(files: &[String]) {
             .flat_map(|game| game.sides[1..].iter().map(move |s| (s, *game)))
             .collect();
         describe("*their enemies*", &foes);
+        worth(&games);
     }
 }
 

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::Command;
 use crate::ids::TribeId;
-use crate::people::Person;
+use crate::people::{Person, Profession};
 use crate::setup::Difficulty;
 use crate::world::World;
 pub use bent::Bent;
@@ -70,6 +70,8 @@ pub struct Doctrine {
     pub trusts: f32,
     /// Whether it introduces those to each other whose children would be good at something.
     pub matches: bool,
+    /// A trade it teaches nobody, to see what that trade is worth.
+    pub shuns: Option<Profession>,
 }
 
 impl Doctrine {
@@ -101,6 +103,7 @@ impl Doctrine {
         escorts: false,
         trusts: 0.15,
         matches: false,
+        shuns: None,
     };
 
     /// Slow to decide, few soldiers, raids at random and waits long before it dares. It makes little of the

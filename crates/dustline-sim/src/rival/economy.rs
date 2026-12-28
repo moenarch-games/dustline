@@ -74,7 +74,9 @@ impl Mind {
             .filter(|p| p.training.is_none() && p.order.is_none() && !p.is_wounded())
             .collect();
         // A second base grows its own food.
-        for base in world.bases_of(tribe).filter(|base| base.id != home) {
+        let farms = self.doctrine.shuns != Some(Profession::Farmer);
+        let others = world.bases_of(tribe).filter(|base| base.id != home);
+        for base in others.filter(|_| farms) {
             let farmers = world
                 .residents(base.id)
                 .filter(|p| p.training.map_or(p.profession, |t| t.to) == Profession::Farmer);
@@ -116,7 +118,8 @@ impl Mind {
         let armed: usize = ARMED.iter().map(|trade| count(*trade)).sum();
         let arms = |goal: usize| {
             let marksmen = (goal as f32 * self.doctrine.marksmen) as usize;
-            let next = if armed >= 4 && count(Profession::Marksman) < marksmen {
+            let shuns = self.doctrine.shuns == Some(Profession::Soldier);
+            let next = if shuns || armed >= 4 && count(Profession::Marksman) < marksmen {
                 Profession::Marksman
             } else {
                 Profession::Soldier
@@ -161,6 +164,7 @@ impl Mind {
         ];
         let short = goals
             .into_iter()
+            .filter(|(trade, _)| self.doctrine.shuns != Some(*trade))
             .filter(|(trade, goal)| count(*trade) < *goal);
         for (to, _) in short {
             // Women are armed up to the doctrine's share, and none while the future hangs on them.
@@ -258,6 +262,7 @@ impl Mind {
             (Profession::Medic, people / 20),
         ];
         let wanted = |trade: Profession| match trade {
+            _ if self.doctrine.shuns == Some(trade) => false,
             Profession::Scavenger => self.doctrine.scavengers > 0,
             Profession::Nurse => self.doctrine.nurses > 0,
             Profession::Medic => self.doctrine.medics > 0,
@@ -274,6 +279,9 @@ impl Mind {
             let best = short.iter().copied();
             let best = best.max_by(|a, b| suit(a).total_cmp(&suit(b)));
             let to = match best {
+                _ if fights && self.doctrine.shuns == Some(Profession::Soldier) => {
+                    Profession::Marksman
+                }
                 _ if fights => Profession::Soldier,
                 Some(best) => best,
                 None => continue,
