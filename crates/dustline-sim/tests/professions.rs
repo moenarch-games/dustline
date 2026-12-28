@@ -258,3 +258,42 @@ fn the_fallen_leave_their_gear() {
         "{heap:?}"
     );
 }
+
+/// Whom a good medic saves goes on with what they were told to; whom a poor one saves goes home.
+#[test]
+fn a_good_medic_gives_a_fighter_back() {
+    let saved = |care: f32| {
+        let mut world = quiet(1);
+        let at = world.bases[0].at + Vec2::Y * 20.0;
+        let medic = somebody(&mut world, US, Profession::Medic, at + Vec2::X * 4.0);
+        let person = &mut world.people[medic.index()];
+        person.attributes = person.attributes.with(Attribute::Care, care);
+        let hurt = somebody(&mut world, US, Profession::Soldier, at);
+        let person = &mut world.people[hurt.index()];
+        (person.health, person.down) = (1.0, Some(60.0));
+        person.order = Some(Order::Guard { at });
+        play(&mut world, 15.0);
+        let person = &world.people[hurt.index()];
+        assert!(person.is_up());
+        person.order.is_some()
+    };
+    assert!(saved(1.5));
+    assert!(!saved(0.7));
+}
+
+/// Arms are made from scrap: without it nobody learns to bear them.
+#[test]
+fn arms_cost_scrap() {
+    let mut world = quiet(1);
+    let grown = |p: &&dustline_sim::Person| p.tribe == US && p.is_grown() && p.sex == Sex::Man;
+    let one = world.people.iter().find(grown).unwrap().id;
+    let mut teach = |scrap: f32, to: Profession| {
+        world.bases[0].stock[Resource::Scrap] = scrap;
+        let people = vec![one];
+        let answer = world.apply(US, &Command::Train { people, to });
+        world.people[one.index()].training = None;
+        answer.is_ok()
+    };
+    assert!(!teach(1.0, Profession::Soldier) && !teach(12.0, Profession::Marksman));
+    assert!(teach(12.0, Profession::Soldier) && teach(0.0, Profession::Farmer));
+}
