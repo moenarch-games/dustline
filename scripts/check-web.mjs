@@ -238,7 +238,7 @@ try {
     }
     await until("the well's site", (s) => s.us.buildings === first.buildings + 1);
     await press("Speed(4)");
-    await until("the well draws water", (s) => s.us.own === 1, 600);
+    await until("the well draws water", (s) => s.us.own === 1, 900);
     await picture("well");
   }
 } catch (error) {

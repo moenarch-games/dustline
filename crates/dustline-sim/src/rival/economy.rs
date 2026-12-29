@@ -21,8 +21,8 @@ const DREGS: f32 = 20.0;
 const ELSEWHERE: f32 = 0.5;
 /// Scrap a leader keeps for what the camp needs when it buys plates.
 const THRIFT: f32 = 25.0;
-/// Scrap below which a camp is short of it, and beyond which it lies idle.
-const SHORT: f32 = 60.0;
+/// Scrap left beside the camp when it is time to look for more, and scrap in store beyond which it lies idle.
+const DWINDLING: f32 = 150.0;
 const PLENTY: f32 = 170.0;
 /// Camps nearer to each other than this fight among tents and walls more than on open land.
 const CLOSE: f32 = 250.0;
@@ -95,7 +95,8 @@ impl Mind {
         let mut wheels = world.vehicles.iter().filter(|v| v.tribe == tribe);
         let hauls =
             wheels.any(|v| v.kind.hauls()) && !self.sites_for(world, tribe, home).is_empty();
-        let poor = stock < SHORT && beside < DREGS && !hauls;
+        // Whoever hauls nothing sinks a mine while there is still scrap for one.
+        let poor = !hauls && beside < DWINDLING;
         let foe = view.nearest_camp(base.at);
         let close = foe.is_some_and(|camp| camp.at.distance(base.at) < CLOSE);
         let idle = if stock > PLENTY { 2 } else { 0 };
@@ -428,6 +429,7 @@ impl Mind {
             || world.residents(home).any(digs)
             || world.residents(home).filter(idle).count() >= 2;
         let mine = usize::from(dig && base.seam > 0.0);
+        let first = if self.doctrine.miners > 0 { mine } else { 0 };
         let nursery = usize::from(self.doctrine.nurses > 0 && children >= 4);
         use BuildingKind as B;
         let goals = [
@@ -436,6 +438,7 @@ impl Mind {
             (B::Condenser, 1),
             (B::Greenhouse, farmers.div_ceil(3)),
             (B::Condenser, condensers),
+            (B::Mine, first),
             (B::Barracks, 1),
             (B::Shelter, shelters),
             (B::Workshop, 1),
