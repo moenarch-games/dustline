@@ -116,9 +116,7 @@ impl Profession {
             Self::Driver => "Drives vehicles; without drivers nothing moves",
             Self::Mechanic => "Builds fast, makes vehicles and mends them",
             Self::Scout => "Explores by themselves; sees far, is hard to see, counts exactly",
-            Self::Soldier => {
-                "Fights on the move and at every distance; without soldiers a base falls"
-            }
+            Self::Soldier => "Fights on the move and at every distance, and alone can take a camp",
             Self::Marksman => {
                 "Shoots far and through plates, but slowly, badly on the move and badly up close"
             }

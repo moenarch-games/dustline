@@ -230,12 +230,12 @@ impl Attributes {
         1.0 - weight + weight * self[attribute]
     }
 
-    /// How well they do the work of a trade for being who they are; 1 is usual. It counts twice: whoever
-    /// is made for it by a tenth more than others gets a fifth more done.
+    /// How well they do the work of a trade for being who they are; 1 is usual. Small
+    /// differences tell: whoever is made for it by a tenth more than others gets a third more done.
     #[must_use]
     pub fn gift(&self, trade: Profession) -> f32 {
         let suit = self.suit(trade);
-        suit * suit
+        suit * suit * suit
     }
 
     /// How well they are made for a profession: the attributes its work uses, weighed.

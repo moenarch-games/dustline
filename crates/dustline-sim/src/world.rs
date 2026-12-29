@@ -44,7 +44,7 @@ pub const CARRY_REACH: f32 = 80.0;
 /// How far from a camp scavengers go.
 pub const FORAY: f32 = 2.0 * CARRY_REACH;
 /// Scrap in a dead machine.
-pub const HULL: f32 = 45.0;
+pub const HULL: f32 = 100.0;
 /// How near the next of the fallen lies for the same heap.
 const HEAP: f32 = 9.0;
 /// Food grown for each unit of water.
@@ -793,12 +793,10 @@ impl World {
             .sum()
     }
 
-    /// How many beds those who live at `base` need, with those who are on the way: two children share one.
+    /// How many beds those who live at `base` need: children sleep beside their parents.
     #[must_use]
     pub fn sleepers(&self, base: BaseId) -> usize {
-        let halves = |p: &Person| 1 + usize::from(p.is_grown()) + usize::from(p.carrying.is_some());
-        let all: usize = self.residents(base).map(halves).sum();
-        all.div_ceil(2)
+        self.residents(base).filter(|p| p.is_grown()).count()
     }
 
     /// Who works in or is on the way to a place of `building`.

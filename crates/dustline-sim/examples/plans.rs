@@ -481,6 +481,7 @@ fn play(way: &Way, on: &Match, seed: u64) -> Played {
         .find(|placing| *placing != Placing::Best)
         .unwrap_or(Placing::Best);
     let loses = way.plans.iter().find_map(|p| p.loses);
+    let merciful = way.plans.iter().all(|p| p.quarter);
     let mut mind = Mind::new(way.doctrine());
     // Whoever goes without a trade does so from the first day.
     let without = mind.doctrine.shuns;
@@ -494,12 +495,7 @@ fn play(way: &Way, on: &Match, seed: u64) -> Played {
             welcome: way.plans.iter().all(|p| p.children),
         },
     );
-    let _ = world.apply(
-        us,
-        &Command::Quarter {
-            give: way.plans.iter().all(|p| p.quarter),
-        },
-    );
+    let _ = world.apply(us, &Command::Quarter { give: merciful });
     let mut sides: Vec<Side> = world
         .tribes
         .iter()
@@ -524,7 +520,8 @@ fn play(way: &Way, on: &Match, seed: u64) -> Played {
                 if let Command::Train { people, to } = &mut command {
                     *people = vec![placed(&world, people[0], *to, placing)];
                 }
-                if !matches!(command, Command::Quarter { .. }) {
+                // One who gives no quarter never does.
+                if merciful || !matches!(command, Command::Quarter { .. }) {
                     let _ = world.apply(us, &command);
                 }
             }

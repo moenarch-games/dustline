@@ -56,7 +56,7 @@ impl Hud {
         );
         let counts = counts_for(trade);
         let text = format!(
-            "{} counts most, then {}: a tenth more of them gets a fifth more done. {}",
+            "{} counts most, then {}: a tenth more of them gets a third more done. {}",
             counts[0].0.name(),
             counts[1].0.name().to_lowercase(),
             crate::words::lesson(shown.world.clan(shown.us), trade).unwrap_or(

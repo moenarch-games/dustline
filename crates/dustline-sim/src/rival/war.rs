@@ -9,6 +9,7 @@ use super::{Bent, DESPERATE, Mind, is_frail, is_fresh};
 use crate::body::Sex;
 use crate::building::Base;
 use crate::command::{Command, Order, Source};
+use crate::conquest::HOLDERS;
 use crate::ids::{BaseId, PersonId, TribeId, Unit};
 use crate::people::{Person, Profession, Task};
 use crate::sight::{HOME, Memory, power};
@@ -206,7 +207,10 @@ impl Mind {
 
     /// Spares whom it can take in, as long as it can feed more.
     fn show_mercy(&self, world: &World, tribe: TribeId, orders: &mut Vec<Command>) {
-        let give = world.folk(tribe).count() < PLENTY;
+        let holds = |p: &&Person| p.profession == Profession::Soldier && p.is_soldier();
+        let give = world.folk(tribe).count() < PLENTY
+            && (world.folk(tribe).filter(holds).count() >= HOLDERS
+                || self.doctrine.soldiers <= 0.0);
         if world.tribes[tribe.index()].quarter != give {
             orders.push(Command::Quarter { give });
         }

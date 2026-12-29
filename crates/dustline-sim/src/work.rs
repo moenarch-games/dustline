@@ -327,15 +327,17 @@ impl World {
         }
         let taken = |building: BuildingId| {
             let there = self.people.iter().filter(|p| {
-                p.is_here() && matches!(p.task, Task::Rest { bed: Some(bed) } if bed == building)
+                p.is_here()
+                    && p.is_grown()
+                    && matches!(p.task, Task::Rest { bed: Some(bed) } if bed == building)
             });
-            // Two children share a bed.
-            there.map(|p| 1 + usize::from(p.is_grown())).sum::<usize>() / 2
+            there.count()
         };
         let free = |kind: Option<BuildingKind>, beds: fn(BuildingKind) -> usize| {
             self.buildings_of(person.base)
                 .filter(|b| b.is_ready() && kind.is_none_or(|kind| b.kind == kind))
-                .filter(|b| beds(b.kind) > taken(b.id))
+                // Children sleep beside their parents.
+                .filter(|b| beds(b.kind) > if person.is_grown() { taken(b.id) } else { 0 })
                 .min_by(|a, b| {
                     let far = |at: Vec2| at.distance_squared(person.spot());
                     far(a.at).total_cmp(&far(b.at))

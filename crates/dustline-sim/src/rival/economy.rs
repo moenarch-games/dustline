@@ -392,9 +392,10 @@ impl Mind {
             .residents(home)
             .filter(|p| p.training.map_or(p.profession, |t| t.to) == Profession::Farmer)
             .count();
+        let children = world.residents(home).filter(|p| !p.is_grown()).count();
         let beds: usize = world.buildings_of(home).map(|b| b.kind.spec().beds).sum();
-        let shelters =
-            count(BuildingKind::Shelter) + usize::from(beds < world.sleepers(home) + SPARE);
+        let shelters = count(BuildingKind::Shelter)
+            + usize::from(beds < world.sleepers(home) + children / 2 + SPARE);
         let well: f32 = world
             .deposits
             .iter()
@@ -418,7 +419,6 @@ impl Mind {
             || world.residents(home).any(digs)
             || world.residents(home).filter(idle).count() >= 2;
         let mine = usize::from(dig && base.seam > 0.0);
-        let children = world.residents(home).filter(|p| !p.is_grown()).count();
         let nursery = usize::from(self.doctrine.nurses > 0 && children >= 4);
         use BuildingKind as B;
         let goals = [

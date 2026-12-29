@@ -18,7 +18,7 @@ use crate::combat::HOMELAND;
 use crate::command::Order;
 use crate::custody::UPROOTED;
 use crate::ids::{BaseId, BuildingId, TribeId, Unit};
-use crate::people::{PATIENCE, Person, Task};
+use crate::people::{PATIENCE, Person, Profession, Task};
 use crate::vehicle::{Vehicle, VehicleKind};
 use crate::world::{Event, World};
 
@@ -57,6 +57,8 @@ impl World {
                     return None;
                 }
             } else if near(person.spot(), HOLD)
+                // Whoever shoots from afar holds nothing.
+                && person.profession == Profession::Soldier
                 && person.is_soldier()
                 && person.is_up()
                 && self.is_hostile(person.tribe, base.tribe)

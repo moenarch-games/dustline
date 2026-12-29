@@ -317,8 +317,6 @@ fn a_medic_patches_up_who_fights_on() {
         world.people[hurt.index()].health = 30.0;
         play(&mut world, 20.0);
         let person = &world.people[hurt.index()];
-        let with = &world.people[along.index()];
-        eprintln!("{:?} {:?} {:?} | {:?} {:?}", person.task, person.order, person.health, with.task, with.spot() - person.spot());
         assert!(person.order.is_some());
         person.health
     };
