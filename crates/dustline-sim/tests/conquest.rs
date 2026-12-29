@@ -106,6 +106,14 @@ fn a_camp_does_not_yield_to_everybody() {
     storm(&mut world, 2);
     play(&mut world, 90.0);
     assert!(world.tribes[1].defeat.is_none());
+    // Marksmen hold nothing, however many.
+    let mut world = quiet(Setup::duel(2));
+    for one in storm(&mut world, 6) {
+        let Unit::Person(id) = one else { continue };
+        world.people[id.index()].profession = Profession::Marksman;
+    }
+    play(&mut world, 90.0);
+    assert!(world.tribes[1].defeat.is_none());
     // Somebody of theirs who can fight comes back, just in time.
     let mut world = quiet(Setup::duel(2));
     storm(&mut world, 5);
