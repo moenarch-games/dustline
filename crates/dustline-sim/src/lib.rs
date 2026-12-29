@@ -6,6 +6,7 @@
 
 pub mod body;
 pub mod building;
+mod capture;
 pub mod clan;
 pub mod combat;
 pub mod command;

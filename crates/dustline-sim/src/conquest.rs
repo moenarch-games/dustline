@@ -6,6 +6,8 @@
 //! gladly at first, see [`crate::custody`]. Who gives no quarter shoots everybody, burns
 //! what it finds and is fought by everybody to the last; to them only the children come.
 //!
+//! Out on the land they take single people and vehicles in the same way, see [`crate::capture`].
+//!
 //! [`Tribe::quarter`]: crate::world::Tribe::quarter
 
 use glam::Vec2;
@@ -40,7 +42,7 @@ impl World {
     }
 
     /// Whether `person` can fight now.
-    fn is_fit(&self, person: &Person) -> bool {
+    pub(crate) fn is_fit(&self, person: &Person) -> bool {
         person.is_up() && !person.is_wounded() && self.fights(person)
     }
 
@@ -202,6 +204,7 @@ impl World {
         person.tribe = by;
         person.base = base;
         person.order = None;
+        person.plated = false;
         person.training = None;
         person.squad = None;
         person.aim = None;

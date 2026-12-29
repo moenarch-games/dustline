@@ -47,6 +47,8 @@ pub enum Button {
     Quarter(bool),
     /// Keep the unwilling among the selected in the camp, or let them out.
     Keep(bool),
+    /// Put plates on the selected who fight.
+    Plate,
     /// Teach everybody selected.
     Train(Profession),
     SelectTrade(Profession),

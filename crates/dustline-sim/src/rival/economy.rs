@@ -5,6 +5,7 @@ use glam::Vec2;
 use super::{Bent, DESPERATE, Doctrine, Mind, is_frail, is_fresh};
 use crate::body::Sex;
 use crate::building::{Base, BuildingKind};
+use crate::combat::PLATES;
 use crate::command::{Command, Order, Route, Source};
 use crate::goods::Resource;
 use crate::ids::{BaseId, PersonId, TribeId, Unit, VehicleId};
@@ -15,8 +16,11 @@ use crate::world::{CARRY_REACH, World};
 
 /// A site with less than this is not worth a drive.
 const DREGS: f32 = 20.0;
-/// People a second base starts with.
-const SETTLERS: usize = 9;
+/// Scrap a leader keeps for what the camp needs when it buys plates.
+const THRIFT: f32 = 25.0;
+/// People a second base starts with, and the soldiers among them: without them it is a gift.
+const SETTLERS: usize = 10;
+const WATCH: usize = 4;
 
 /// How far the match has come to its last days, 1 when they are there. Peaceful tribes have none.
 fn share_of_war(world: &World, doctrine: &Doctrine) -> f32 {
@@ -253,7 +257,14 @@ impl Mind {
             (Profession::Mechanic, people / 16),
             (Profession::Medic, people / 20),
         ];
-        let short = useful.into_iter().filter(|(trade, most)| {
+        let wanted = |trade: Profession| match trade {
+            Profession::Scavenger => self.doctrine.scavengers > 0,
+            Profession::Nurse => self.doctrine.nurses > 0,
+            Profession::Medic => self.doctrine.medics > 0,
+            _ => true,
+        };
+        let useful = useful.into_iter().filter(|(trade, _)| wanted(*trade));
+        let short = useful.filter(|(trade, most)| {
             world.folk(tribe).filter(|p| known(p) == *trade).count() < *most
         });
         let short: Vec<Profession> = short.map(|(trade, _)| trade).collect();
@@ -337,10 +348,11 @@ impl Mind {
             (B::GuardPost, self.doctrine.posts),
         ];
         let modest = [
+            (B::GuardPost, 1),
             (B::Greenhouse, 1),
             (B::Condenser, 2),
             (B::Shelter, usize::from(beds < people + coming)),
-            (B::GuardPost, 1),
+            (B::GuardPost, 2),
         ];
         // What only they build comes as soon as it is any use.
         let mut goals = if main {
@@ -423,14 +435,16 @@ impl Mind {
             .buildings_of(home)
             .find(|b| b.kind == BuildingKind::Workshop && b.is_ready() && b.making.is_none());
         if let Some(workshop) = workshop {
+            // What brings something in comes before guns; the ram is worth the wait.
+            let owns = bent.gun.owner().is_some() && !guns().any(|v| v.kind == bent.gun);
             let next = if haulers().count() < self.doctrine.trucks.min(1) {
                 Some(VehicleKind::Truck)
-            } else if guns().count() < self.doctrine.buggies
-                || self.doctrine.buggies > 0 && !guns().any(|v| v.kind == bent.gun)
-            {
+            } else if self.doctrine.buggies > 0 && owns {
                 Some(bent.gun)
             } else if haulers().count() < self.doctrine.trucks {
                 Some(bent.hauler)
+            } else if guns().count() < self.doctrine.buggies {
+                Some(bent.gun)
             } else {
                 None
             };
@@ -444,7 +458,7 @@ impl Mind {
             }
         }
         // Trucks haul once the walls of the base stand.
-        let mut hauler: Option<VehicleId> = None;
+        let mut haul: Vec<VehicleId> = Vec::new();
         let mut hauled = Vec::new();
         for truck in haulers() {
             if let Some((route, leg)) = truck.route {
@@ -461,7 +475,7 @@ impl Mind {
                     });
                     continue;
                 }
-                hauler = hauler.or(Some(truck.id));
+                haul.push(truck.id);
                 hauled.push(route.from);
             } else if self.doctrine.trucks > 0
                 && !truck.is_wanted()
@@ -479,7 +493,17 @@ impl Mind {
                 });
             }
         }
-        // A buggy with a gunner goes with them.
+        // A buggy with a gunner goes with each of them.
+        let beside = |hauler: VehicleId| {
+            let with = Order::Escort {
+                unit: Unit::Vehicle(hauler),
+            };
+            guns()
+                .filter(|v| v.is_manned() && v.order == Some(with))
+                .count()
+        };
+        haul.sort_by_key(|hauler| beside(*hauler));
+        let mut alone = haul.iter().cycle();
         for buggy in guns() {
             let crew = Order::Man { vehicle: buggy.id };
             let has_gunner = world
@@ -495,14 +519,43 @@ impl Mind {
                     });
                 }
             } else if buggy.order.is_none()
-                && let Some(hauler) = hauler
+                && let Some(hauler) = alone.next()
             {
                 orders.push(Command::Order {
                     units: vec![Unit::Vehicle(buggy.id)],
                     order: Order::Escort {
-                        unit: Unit::Vehicle(hauler),
+                        unit: Unit::Vehicle(*hauler),
                     },
                 });
+            }
+        }
+    }
+
+    /// Puts plates on those who fight, the best first, with the scrap nothing else needs.
+    fn outfit_one(world: &World, base: &Base) -> Option<PersonId> {
+        let bare = world
+            .residents(base.id)
+            .filter(|p| world.may_wear_plates(p));
+        let best = bare.max_by(|a, b| a.skill.total_cmp(&b.skill).then(b.id.cmp(&a.id)));
+        best.map(|p| p.id)
+    }
+
+    pub(super) fn outfit(&self, world: &World, tribe: TribeId, orders: &mut Vec<Command>) {
+        if !self.doctrine.plates || self.is_stranded(world, tribe) {
+            return;
+        }
+        // Whoever still lacks a truck saves for it: what it brings is worth more than plates.
+        let haulers = world.vehicles_of(tribe).filter(|v| v.kind.hauls());
+        let hauler = Bent::of(world.clan(tribe)).hauler;
+        let truck = world.price(tribe, hauler)[Resource::Scrap] + 15.0;
+        let lacks = haulers.count() < self.doctrine.trucks;
+        let kept = if lacks { truck } else { THRIFT };
+        for base in world.bases_of(tribe) {
+            if base.stock[Resource::Scrap] < PLATES + kept {
+                continue;
+            }
+            if let Some(best) = Self::outfit_one(world, base) {
+                orders.push(Command::Plate { people: vec![best] });
             }
         }
     }
@@ -527,8 +580,13 @@ impl Mind {
                 let taken = view
                     .nearest_camp(at)
                     .is_some_and(|camp| camp.at.distance(at) < CARRY_REACH);
-                // What lies at another tribe's door is as good as farther away.
-                (at.distance(home) + if taken { 250.0 } else { 0.0 }, i)
+                let held = world
+                    .bases_of(tribe)
+                    .any(|b| b.at.distance(at) < CARRY_REACH);
+                // What lies at another tribe's door is as good as farther away, and where the own people
+                // stand guard nobody is caught.
+                let risk = if taken { 250.0 } else { 0.0 } - if held { 150.0 } else { 0.0 };
+                (at.distance(home) + risk, i)
             })
             .collect();
         sites.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -549,11 +607,16 @@ impl Mind {
                 && !hauled.contains(&from)
                 && base.stock[Resource::Scrap] + base.stock[Resource::Fuel] > 120.0
         };
-        if let Some(base) = world.bases_of(tribe).find(plenty) {
-            return Some(Source::Base(base.id));
-        }
+        // First what still lies about: the store of another camp is safe where it is.
         let sites = self.sites_for(world, tribe, home);
-        sites.first().map(|site| Source::Site(*site))
+        let base = || {
+            world
+                .bases_of(tribe)
+                .find(plenty)
+                .map(|b| Source::Base(b.id))
+        };
+        let site = sites.first().map(|site| Source::Site(*site));
+        site.or_else(base)
     }
 
     /// Starts a second base at the best site and sends people there.
@@ -569,15 +632,21 @@ impl Mind {
         }
         let second = world.bases_of(tribe).find(|base| base.id != home);
         if let Some(second) = second {
-            let there = world.residents(second.id).count();
-            if there < SETTLERS && world.residents(home).count() > 2 * SETTLERS {
-                let people: Vec<PersonId> = world
+            let watch = world.residents(second.id).filter(|p| p.is_soldier());
+            let watch = watch.count();
+            let others = world.residents(second.id).count() - watch;
+            if world.residents(home).count() > 2 * SETTLERS {
+                let ready = |p: &&Person| p.is_up() && p.is_grown() && !p.is_spared();
+                let guards = world
                     .residents(home)
-                    .filter(|p| p.is_up() && p.is_grown() && !p.is_spared())
+                    .filter(|p| ready(p) && is_fresh(p))
+                    .take(WATCH.saturating_sub(watch));
+                let hands = world
+                    .residents(home)
+                    .filter(ready)
                     .filter(|p| p.profession == Profession::Hand && p.training.is_none())
-                    .take(SETTLERS - there)
-                    .map(|p| p.id)
-                    .collect();
+                    .take((SETTLERS - WATCH).saturating_sub(others));
+                let people: Vec<PersonId> = guards.chain(hands).map(|p| p.id).collect();
                 if !people.is_empty() {
                     orders.push(Command::Settle {
                         people,
@@ -594,6 +663,11 @@ impl Mind {
             .vehicles_of(tribe)
             .find(|v| v.kind.hauls() && !v.is_wanted());
         let sites = self.sites_for(world, tribe, home);
+        // Nobody founds what they cannot guard.
+        let armed = world.residents(home).filter(|p| is_fresh(p)).count();
+        if armed < 2 * WATCH && self.doctrine.soldiers > 0.0 {
+            return;
+        }
         if let Some((needs, _)) = &world.ways(tribe).founding
             && world.bases[home.index()].stock.covers(needs)
             && let Some(truck) = truck
