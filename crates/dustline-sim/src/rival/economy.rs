@@ -24,6 +24,8 @@ const THRIFT: f32 = 25.0;
 /// Scrap below which a camp is short of it, and beyond which it lies idle.
 const SHORT: f32 = 60.0;
 const PLENTY: f32 = 170.0;
+/// Camps nearer to each other than this fight among tents and walls more than on open land.
+const CLOSE: f32 = 250.0;
 /// Free beds a leader builds ahead: couples do not wait for a roof.
 const SPARE: usize = 5;
 /// People a second base starts with, and the soldiers among them: without them it is a gift.
@@ -70,7 +72,7 @@ impl Mind {
 
     /// The doctrine with as many of each of the finer trades as the match asks for: medics for those who
     /// fight, nurses for the children, marksmen against guns on wheels, scavengers for the wrecks in
-    /// reach, miners where nothing else is left to bring home, and guns on wheels from what lies idle.
+    /// reach, miners where nobody hauls anything home, and guns on wheels from what lies idle.
     pub(super) fn read(&self, world: &World, tribe: TribeId, home: BaseId) -> Doctrine {
         let doctrine = self.doctrine;
         if !doctrine.reads {
@@ -90,7 +92,12 @@ impl Mind {
         let armed = world.folk(tribe).filter(|p| p.is_soldier()).count();
         let has = |usual: usize, count: usize| if usual > 0 { count } else { 0 };
         let stock = base.stock[Resource::Scrap];
-        let poor = stock < SHORT && beside < DREGS && self.sites_for(world, tribe, home).is_empty();
+        let mut wheels = world.vehicles.iter().filter(|v| v.tribe == tribe);
+        let hauls = wheels.any(|v| v.kind.hauls())
+            && !self.sites_for(world, tribe, home).is_empty();
+        let poor = stock < SHORT && beside < DREGS && !hauls;
+        let foe = view.nearest_camp(base.at);
+        let close = foe.is_some_and(|camp| camp.at.distance(base.at) < CLOSE);
         let idle = if stock > PLENTY { 2 } else { 0 };
         Doctrine {
             medics: has(doctrine.medics, 1 + armed / 12),
@@ -104,10 +111,12 @@ impl Mind {
                     (wrecks / 60.0).ceil().min(3.0) as usize
                 },
             ),
-            marksmen: if doctrine.marksmen > 0.0 && self.met_guns {
-                0.45
-            } else {
-                doctrine.marksmen
+            marksmen: match doctrine.marksmen {
+                none if none <= 0.0 => none,
+                _ if self.met_guns => 0.45,
+                // Between camps this near, most fights are at close quarters.
+                usual if close => usual.min(0.1),
+                usual => usual,
             },
             miners: doctrine.miners.max(if poor { 3 } else { 0 }),
             buggies: has(doctrine.buggies, doctrine.buggies + idle),
