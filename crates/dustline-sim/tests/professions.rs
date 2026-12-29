@@ -297,3 +297,31 @@ fn arms_cost_scrap() {
     assert!(!teach(1.0, Profession::Soldier) && !teach(20.0, Profession::Marksman));
     assert!(teach(12.0, Profession::Soldier) && teach(0.0, Profession::Farmer));
 }
+
+/// A medic who goes along patches up the wounded who still stand, and they go on.
+#[test]
+fn a_medic_patches_up_who_fights_on() {
+    let health = |trade: Profession| {
+        let mut world = quiet(1);
+        // On open land, on the way to the middle of it.
+        let ahead = -world.bases[0].at.normalize();
+        let at = world.bases[0].at + ahead * 100.0;
+        let along = somebody(&mut world, US, trade, at + Vec2::X * 6.0);
+        let hurt = somebody(&mut world, US, Profession::Soldier, at);
+        for id in [along, hurt] {
+            world.people[id.index()].order = Some(Order::Go {
+                to: at + ahead * 40.0,
+                engage: true,
+            });
+        }
+        world.people[hurt.index()].health = 30.0;
+        play(&mut world, 20.0);
+        let person = &world.people[hurt.index()];
+        let with = &world.people[along.index()];
+        eprintln!("{:?} {:?} {:?} | {:?} {:?}", person.task, person.order, person.health, with.task, with.spot() - person.spot());
+        assert!(person.order.is_some());
+        person.health
+    };
+    assert!(health(Profession::Medic) > 50.0);
+    assert!(health(Profession::Hand) < 45.0);
+}
