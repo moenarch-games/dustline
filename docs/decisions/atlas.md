@@ -430,3 +430,31 @@ this milestone and open to correction.
 
   Before, raids were worth nothing on small land and cost 6 to 10 on the others. On medium land they still are not worth it.
   *Recommendation:* keep it, and play on medium land before tuning it.
+- **Q1.m7** How much does it matter who does a job? *Interim:* a lot. What somebody gets done in a trade grows with the third
+  power of how well they are made for it, so a tenth more of what counts gives a third more done; and people differ more
+  (Q1.m3). The panel says it as a number (×1.3), beside what they would be better at and whom the choice takes away: whether she
+  expects or nurses a child, or that he is a driver now. Before, a tribe that placed people without looking won as often as one that
+  looked (@BEFORE); now it wins @AFTER. *Recommendation:* keep it. If it should decide less, let it grow with the square; do not make people more alike.
+- **Q2.m7** What does the mechanic's skill buy? *Interim:* cheaper plates. They are made in a workshop, a set for 10 scrap with ordinary
+  hands, 5 with the best and 20 with the worst, and without a mechanic there are none. *Recommendation:* keep it.
+- **Q3.m7** What sets a soldier and a marksman apart? *Interim:* three things. Only soldiers can take a camp, so a tribe of marksmen
+  conquers nobody. A marksman hits the gunner of a gun on wheels, but less than half as often within 16 m. And the rifles cost scrap, 10 for a
+  soldier and 25 for a marksman, where they were free. *Recommendation:* keep it; the price alone did not make a difference,
+  who can take a camp did.
+- **Q4.m7** What does a medic do for a fight? *Interim:* gives fighters back. Whom a good medic saves is well enough to fight on and does what they
+  were told to; and who is wounded but still stands is patched up on the spot. Medics go along, one for every ten. The news says who saved
+  whom, and of whoever bled to death whether no medic was near or there is none. *Recommendation:* keep it.
+- **Q5.m7** What does a nurse change but how fast children grow? *Interim:* two things. Where nurses look after all children, mothers are
+  up twice as soon and have the next child twice as soon. And a child takes more after the better of its parents in each value,
+  the more of its childhood it was looked after. For that to count children need no bed of their own: beds kept couples from having children for
+  more than half of a match, whatever else a tribe did, and the owner sees women as what limits births, not huts.
+  *Recommendation:* keep it.
+- **Q6.m7** What is there for scavengers once the wrecks nearby are gone? *Interim:* the battlefield. Whoever bore arms leaves 6 scrap where they
+  fell, and a machine that was shot leaves 100, before 45. *Recommendation:* keep it; it is a reason to hold the field after a
+  fight, as in Q3.m6.
+- **Q7.m7** How does a leader choose what to teach? *Interim:* a hard one reads the match: medics for those under arms, nurses for the children,
+  scavengers for the wrecks in reach, marksmen once it met guns on wheels and few where camps are near each other, miners
+  where nobody hauls. It teaches who is best made for it compared with what else they could do. Easy and ordinary ones
+  go by fixed numbers. *Recommendation:* keep it; it is how the numbers in Q13.m5 were measured, and a hard enemy plays better by it.
+- **Q8.m7** What is a mine for? *Interim:* scrap without anybody going out. Miners dig twice as fast as they did, and a camp still has
+  500 in the ground. @MINER

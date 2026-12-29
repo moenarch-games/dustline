@@ -315,6 +315,8 @@ struct Side {
     /// Parties it sent out, by what for, and how many of them turned back.
     sent: Vec<(String, u32)>,
     delivered: f32,
+    /// Dug out of the ground under its first camp.
+    dug: f32,
     /// Vehicles and people it took from others out on the land.
     seized: u32,
     caught: u32,
@@ -691,6 +693,7 @@ fn play(way: &Way, on: &Match, seed: u64) -> Played {
         (side.born, side.left) = (tribe.born, tribe.left);
         side.taken_in = tribe.taken_in;
         side.ran = tribe.ran;
+        side.dug = dustline_sim::building::SEAM - world.bases[i].seam;
         (side.saved, side.bled) = (tribe.saved, tribe.bled);
         side.nursed = heirs.iter().filter(|p| p.nursed > 4.0).count() as u32;
         side.gloom /= people[i].max(1.0);

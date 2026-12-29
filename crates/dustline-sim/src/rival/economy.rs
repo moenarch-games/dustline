@@ -93,8 +93,9 @@ impl Mind {
         let has = |usual: usize, count: usize| if usual > 0 { count } else { 0 };
         let stock = base.stock[Resource::Scrap];
         let mut wheels = world.vehicles.iter().filter(|v| v.tribe == tribe);
-        let hauls =
-            wheels.any(|v| v.kind.hauls()) && !self.sites_for(world, tribe, home).is_empty();
+        let hauls = doctrine.trucks > 0
+            && wheels.any(|v| v.kind.hauls())
+            && !self.sites_for(world, tribe, home).is_empty();
         // Whoever hauls nothing sinks a mine while there is still scrap for one.
         let poor = !hauls && beside < DWINDLING;
         let foe = view.nearest_camp(base.at);
