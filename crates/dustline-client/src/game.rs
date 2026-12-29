@@ -821,6 +821,7 @@ impl Game {
         let mut events = self.play.world.take_events();
         events.retain(|event| reports::is_noticed(&self.play.world, event));
         self.motion.read(&self.play.world);
+        self.stage.recoil.advance(self.play.world.tick);
         self.shots = self.shots * 9 / 10;
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -829,6 +830,7 @@ impl Game {
         for event in &events {
             match *event {
                 Event::Shot {
+                    shooter,
                     from,
                     to,
                     heavy,
@@ -836,6 +838,11 @@ impl Game {
                     against,
                     ..
                 } => {
+                    if let Some(unit) = shooter
+                        && !self.stage.recoil.accept(unit, from, by == US)
+                    {
+                        continue;
+                    }
                     self.shots += 10;
                     #[cfg(not(target_arch = "wasm32"))]
                     if by != US && against != US {
@@ -976,6 +983,9 @@ impl Game {
         let marks = self.marks(share);
         let ghost = self.ghost();
         let eyes = Eyes(Some(US));
+        self.stage
+            .recoil
+            .sample(share, self.settings.share(Setting::Recoil));
         self.stage.look_from(self.camera.eye().0, eyes);
         self.stage.show(
             &mut gpu.world,
@@ -1039,7 +1049,8 @@ impl Game {
         if let Some(sounds) = &mut self.sounds {
             sounds.pump(eye, self.camera.right());
         }
-        let mut scene = scene(eye, forward, self.camera.distance());
+        let raised = eye + Vec3::Y * self.stage.recoil.camera(eye);
+        let mut scene = scene(raised, forward, self.camera.distance());
         let steps = std::mem::take(&mut self.particle_steps);
         let items = if self.bare { &[] } else { self.hud.items() };
         gpu.render(&mut scene, items, steps)

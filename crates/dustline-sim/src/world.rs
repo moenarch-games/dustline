@@ -179,6 +179,8 @@ pub struct Tribe {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
     Shot {
+        /// Accepted gunfire identifies its source. A close blow has no firearm response.
+        shooter: Option<Unit>,
         from: Vec3,
         to: Vec3,
         hit: bool,
