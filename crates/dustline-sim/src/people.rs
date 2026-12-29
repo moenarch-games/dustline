@@ -114,17 +114,19 @@ impl Profession {
                 "Takes dead machines and wrecks apart for scrap, which nobody else can; carries three times as much, and goes twice as far"
             }
             Self::Driver => "Drives vehicles; without drivers nothing moves",
-            Self::Mechanic => "Builds fast, makes vehicles and mends them",
+            Self::Mechanic => {
+                "Builds fast, makes vehicles and mends them, and makes plates: a good one from less scrap"
+            }
             Self::Scout => "Explores by themselves; sees far, is hard to see, counts exactly",
             Self::Soldier => "Fights on the move and at every distance, and alone can take a camp",
             Self::Marksman => {
                 "Shoots far and through plates, but slowly, badly on the move and badly up close"
             }
             Self::Medic => {
-                "Saves the badly wounded, of an enemy who fled too, who are ours then; heals the sick in an infirmary"
+                "Saves the badly wounded, also of an enemy who fled, and puts fighters back on their feet; heals the sick in an infirmary"
             }
             Self::Nurse => {
-                "Makes births safer; children grow up almost twice as fast with a nurse in a nursery"
+                "Makes births safer and frees mothers sooner; children in a nursery grow up almost twice as fast and take after the better parent"
             }
         }
     }

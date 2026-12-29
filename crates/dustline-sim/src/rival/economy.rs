@@ -93,8 +93,8 @@ impl Mind {
         let has = |usual: usize, count: usize| if usual > 0 { count } else { 0 };
         let stock = base.stock[Resource::Scrap];
         let mut wheels = world.vehicles.iter().filter(|v| v.tribe == tribe);
-        let hauls = wheels.any(|v| v.kind.hauls())
-            && !self.sites_for(world, tribe, home).is_empty();
+        let hauls =
+            wheels.any(|v| v.kind.hauls()) && !self.sites_for(world, tribe, home).is_empty();
         let poor = stock < SHORT && beside < DREGS && !hauls;
         let foe = view.nearest_camp(base.at);
         let close = foe.is_some_and(|camp| camp.at.distance(base.at) < CLOSE);

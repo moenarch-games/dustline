@@ -98,7 +98,7 @@ this milestone and open to correction.
 - **Q4** Which professions are there? *Answered by D8.m5:* about ten; which ones is Q13.m5. People without one
   gather, carry and help to build.
 - **Q5** What does a change of profession cost? *Interim:* a first training takes 24 to 44 seconds and
-  no scrap. A second one takes four times as long, costs 10 scrap, the whole skill is lost and the
+  no scrap, but for the gear of those who bear arms (Q3.m7). A second one takes four times as long, costs 10 scrap, the whole skill is lost and the
   person's morale suffers for days. *Recommendation:* keep it. It hurts but can save a tribe that lost
   its last farmer.
 - **Q6** Which buildings are there, and at what price? *Interim:* camp, shelter, greenhouse,
@@ -154,15 +154,14 @@ this milestone and open to correction.
 
   | Attribute | What it changes | Counts for | Women | Men | Spread |
   | --- | --- | --- | --- | --- | --- |
-  | Strength | how fast somebody gathers and how much they carry, loading trucks, building, blows at arm's length; the strong eat more | hands, miners, scavengers, drivers, mechanics | 90 | 112 | 16 |
-  | Toughness | how much they take before they fall, healing, falling ill, how soon they tire, how safely a mother gives birth | soldiers, farmers | 105 | 97 | 16 |
-  | Swiftness | how fast they walk and run | hands, scavengers, medics, scouts | 97 | 103 | 12 |
-  | Steadiness | shooting, making vehicles | soldiers, marksmen, mechanics | 102 | 98 | 16 |
-  | Care | treating the hurt, growing food | nurses, farmers, medics | 107 | 94 | 16 |
-  | Wits | how far they see, also at the wheel, and how fast they learn a trade and get better at it | scouts, drivers, marksmen, nurses | 102 | 99 | 16 |
+  | Strength | how fast somebody gathers and how much they carry, loading trucks, building, blows at arm's length; the strong eat more | hands, miners, scavengers, drivers, mechanics | 90 | 112 | 20 |
+  | Toughness | how much they take before they fall, healing, falling ill, how soon they tire, how safely a mother gives birth | soldiers, farmers | 105 | 97 | 20 |
+  | Swiftness | how fast they walk and run | hands, scavengers, medics, scouts | 97 | 103 | 15 |
+  | Steadiness | shooting, making vehicles | soldiers, marksmen, mechanics | 102 | 98 | 20 |
+  | Care | treating the hurt, growing food | nurses, farmers, medics | 107 | 94 | 20 |
+  | Wits | how far they see, also at the wheel, and how fast they learn a trade and get better at it | scouts, drivers, marksmen, nurses | 102 | 99 | 20 |
 
-  The spread was 10 to 12 and is wider so that it matters who is taught what: a leader who taught the worst
-  suited won as often as one who taught the best.
+  The spread was 10 to 12, then 12 to 16, and is wider so that it matters who is taught what, see Q1.m7.
 - **Q2.m3** How does the player put people where they count? *Interim:* the + beside a profession lists
   who could learn it, the most suited first, with the attributes that count; the player picks.
   *Recommendation:* keep it; a button that picks for the player would take the decision away.
@@ -172,7 +171,7 @@ this milestone and open to correction.
     after a while and stay together until one dies or leaves. The player can bring two together sooner, see
     Q12.m5. Six couples start the match, two of them expecting.
   - *Conception:* 110 s on average for a couple that is at home, fed and unhurt, while the base has
-    food, water and a free bed for the child, morale of at least half, and no shots near the camp for 25 s.
+    food, water and a bed for every grown person, morale of at least half, and no shots near the camp for 25 s.
     After a shelter or a camp has fallen nobody dares for 170 s. The leader can ask everybody to wait.
   - *Pregnancy:* 150 s. In the second half she does no heavy work, does not fight and walks slower;
     a wound can cost the child (10%, later 25%), and so can a long march late on.
@@ -180,7 +179,7 @@ this milestone and open to correction.
     too; hunger, wounds and being far from home raise it. The mother then bleeds and a medic can still
     save her; a third of such children do not live. She is spared for 60 s afterwards.
   - *Childhood:* a year lasts 22 s. Infants are kept indoors for three years; children eat and drink
-    less but need a bed, lend a hand with small loads from ten on and are grown at sixteen, after about six
+    less and sleep beside their parents (Q5.m7), lend a hand with small loads from ten on and are grown at sixteen, after about six
     minutes, if they were fed. Then they learn a profession.
   - *Inheritance:* see Q12.m5.
 
@@ -311,7 +310,7 @@ this milestone and open to correction.
   the news says so. Thornwell's couples trust in their well until the ground is empty too. Before, up to one in ten
   matches between two led tribes was undecided after 90 minutes; now none is after 120. *Recommendation:* keep it; it is
   what the settlers of such a land would do, and it is felt only late.
-- **Q1.m5** How is a tribe conquered? *Interim:* a camp yields to three soldiers of one tribe who stand in it for
+- **Q1.m5** How is a tribe conquered? *Interim:* a camp yields to three soldiers of one tribe (marksmen do not count, Q3.m7) who stand in it for
   15 seconds while nobody there can fight any more. It is theirs then, with its buildings, its store, the
   vehicles beside it and everybody near it who does not fight; with a tribe's last camp goes everybody of
   that tribe who does not. Fighters who are away fight on, and may win the camp back.
@@ -405,7 +404,7 @@ this milestone and open to correction.
   drives the truck to the captor's camp with its load. Those who are taken count as conquered (D5.m5): they are kept in at first and
   may run. Who gives no quarter shoots instead and takes nobody. *Recommendation:* keep it; it is one rule for
   hauling, gathering, scouting and raiding, and the answer to it, an escort, was there already.
-- **Q2.m6** What is scrap for once the camp stands? *Interim:* plates. A soldier or marksman at a camp puts a set on for 10 scrap
+- **Q2.m6** What is scrap for once the camp stands? *Interim:* plates. A soldier or marksman at a camp puts a set on for about 10 scrap (Q2.m7)
   while the tribe has a workshop somewhere; it stops two fifths of a hit for as long as they live, but nothing of a marksman's round
   or a gun on wheels. Without plates the leader wins 5 of 100 fewer, which may be chance (nine
   either way), and on medium and large land scrap still piles up from the twentieth minute on. *Recommendation:* keep it, and

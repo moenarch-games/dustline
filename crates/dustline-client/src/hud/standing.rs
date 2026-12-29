@@ -148,8 +148,8 @@ impl Hud {
             place,
             key,
             &[
-                "With quarter our people spare who does not fight, and are not shot at by them. Three soldiers who",
-                "stand in a camp for 15 s while nobody there can fight take it: people, buildings and stores.",
+                "With quarter our people spare who does not fight, and are not shot at by them. Three soldiers",
+                "(marksmen do not count) take a camp where nobody can fight in 15 s: people, buildings and stores.",
                 "The more of theirs died, the longer they miss their own, and without food they leave.",
                 "Out on the land whoever none of their fighters is near gives up to ours, with truck and load.",
                 "Without quarter everybody and everything is shot at, all of them fight, and only children come to us.",
