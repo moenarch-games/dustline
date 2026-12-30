@@ -205,6 +205,15 @@ const PLANS: &[Plan] = &[
         booty: Booty::Camp,
         ..plan("camp alone", |_| {})
     },
+    // What a hard enemy does otherwise than an ordinary one, one thing at a time taken back.
+    plan("a quarter armed", |d| d.soldiers = 0.24),
+    plan("strikes late", |d| {
+        d.strike_size = 20;
+        d.advantage = 1.7;
+    }),
+    plan("one scout", |d| d.scouts = 1),
+    plan("no escorts", |d| d.escorts = false),
+    plan("slow", |d| d.tempo = 2),
     // Raids and guards, and leaves every camp alone.
     plan("no strikes", |d| {
         d.strike_size = usize::MAX;
