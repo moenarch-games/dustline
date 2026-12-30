@@ -1146,7 +1146,11 @@ impl Hud {
             }
         }
         for (i, setting) in Setting::ALL.into_iter().enumerate() {
-            let place = at + Vec2::new(24.0 + 262.0 * i as f32, 404.0) * s;
+            let place = at
+                + Vec2::new(
+                    24.0 + (panel.x / s - 48.0) / Setting::ALL.len() as f32 * i as f32,
+                    404.0,
+                ) * s;
             self.text(setting.title(), place, 14.0, FADED, Side::Left);
             let key = Vec2::splat(28.0 * s);
             let less = place + Vec2::new(0.0, 14.0 * s);

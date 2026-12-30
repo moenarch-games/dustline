@@ -428,7 +428,7 @@ impl World {
                 * hand;
             let (at, tribe) = (person.spot(), person.tribe);
             let chance = chance * self.nerve(tribe, at);
-            if self.shoot(tribe, at, aim, weapon, chance, None) {
+            if self.shoot(tribe, at, aim, weapon, chance, Unit::Person(person.id)) {
                 let person = &mut self.people[i];
                 person.reload = weapon.pause;
                 person.practise(8.0);
@@ -473,8 +473,7 @@ impl World {
                 * gunner.vigour()
                 * gunner.attributes[Attribute::Steadiness]
                 * self.nerve(tribe, at);
-            let kind = vehicle.kind;
-            if self.shoot(tribe, at, aim, gun, chance, Some(kind)) {
+            if self.shoot(tribe, at, aim, gun, chance, Unit::Vehicle(vehicle.id)) {
                 self.vehicles[i].reload = gun.pause;
             }
         }
@@ -519,8 +518,12 @@ impl World {
         aim: Target,
         weapon: Weapon,
         chance: f32,
-        from: Option<VehicleKind>,
+        source: Unit,
     ) -> bool {
+        let from = match source {
+            Unit::Person(_) => None,
+            Unit::Vehicle(id) => Some(self.vehicles[id.index()].kind),
+        };
         let heavy = from.is_some();
         // Whoever was aimed at may have been taken in since.
         if self.target_tribe(aim) == Some(tribe) {
@@ -573,6 +576,7 @@ impl World {
         let against = self.target_tribe(aim).unwrap_or(tribe);
         self.flash(against, at);
         self.events.push(Event::Shot {
+            shooter: (weapon.range > BLOW.range).then_some(source),
             from: muzzle,
             to: end,
             hit,
@@ -728,5 +732,44 @@ impl World {
             self.bases[base.index()].lost = true;
         }
         self.events.push(Event::Destroyed(Target::Building(id)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{BaseId, Setup};
+
+    #[test]
+    fn only_a_clear_discharge_names_a_firing_unit() {
+        let mut world = World::new(&Setup::duel(2));
+        let camp = world.bases[0].at;
+        let us = TribeId(0);
+        let at = camp - Vec2::X * 7.;
+        let unit = Unit::Person(world.recruit(us, BaseId(0), at));
+        let enemy = |world: &mut World, position| {
+            Target::Person(world.recruit(TribeId(1), BaseId(1), position))
+        };
+        let behind = enemy(&mut world, camp + Vec2::X * 7.);
+        let near = enemy(&mut world, at + Vec2::Y * 1.7);
+        let _ = world.take_events();
+        assert!(!world.is_clear(at, behind));
+        assert!(!world.shoot(us, at, behind, RIFLE, 1., unit));
+        assert!(
+            !world
+                .take_events()
+                .iter()
+                .any(|e| matches!(e, Event::Shot { .. }))
+        );
+        assert!(world.shoot(us, at, near, RIFLE, 0., unit));
+        let shots = world.take_events();
+        assert!(
+            matches!(shots.as_slice(),[Event::Shot{shooter:Some(who),hit:false,..}] if *who==unit)
+        );
+        assert!(world.shoot(us, at, near, BLOW, 0., unit));
+        assert!(matches!(
+            world.take_events().as_slice(),
+            [Event::Shot { shooter: None, .. }]
+        ));
     }
 }
