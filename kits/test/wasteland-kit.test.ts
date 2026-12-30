@@ -8,7 +8,7 @@ import path from "node:path";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { verifyAssetBundleTar } from "asset-tooling/asset-bundle-pack.ts";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "asset-tooling/asset-bundle.ts";
-import { WASTELAND_DESCRIPTOR_ATTACHMENT, WASTELAND_MATERIAL, WASTELAND_BUILDINGS, WASTELAND_CLANS, WASTELAND_LEAST_SPARED, WASTELAND_PIECE_NAMES, WASTELAND_PIECES, WASTELAND_KIT, buildWastelandKit, createWastelandSpec, wastelandClips, wastelandKey } from "../wasteland-kit.ts";
+import { BUDGET, WASTELAND_DESCRIPTOR_ATTACHMENT, WASTELAND_MATERIAL, WASTELAND_BUILDINGS, WASTELAND_CLANS, WASTELAND_LEAST_SPARED, WASTELAND_PIECE_NAMES, WASTELAND_PIECES, WASTELAND_KIT, buildWastelandKit, createWastelandSpec, wastelandClips, wastelandKey } from "../wasteland-kit.ts";
 import { kitBudget, kitBudgetViolations, kitCost } from "asset-tooling/game-kit.ts";
 
 test("a wasteland spec runs the packaged recipe for exactly one piece and level", () => {
