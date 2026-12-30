@@ -369,9 +369,10 @@ this milestone and open to correction.
   woman. The panel says what somebody has from whom. *Find a partner*, for whoever is single, lists who would have
   them and what their children would be like on average; left alone, singles find each other by chance. Nobody is
   brought together who mourns somebody close, is close kin or might still run away (D5.m5). Better leaders do the same.
-  Measured on 2026-12-27 (small land, 20 matches for each way of playing): in a match of about 40 minutes descent moves the
-  average of a tribe's values by about 5 in 100, and leaders who introduce people win no more often (45 %) than leaders who
-  leave it to chance (50 %). It shapes single people, not yet who wins.
+  Where nurses look after the children they take more after the better parent (Q5.m7).
+  Measured on 2026-12-29: in a match of about 40 minutes the average of a tribe's values moves by 11 in 100, before by 6, and those
+  born to a tribe are now 1 to 4 in 100 better at what they are best at than its founders, before no better. Bringing people together on
+  purpose is still worth nothing that can be measured (1 of 100, give or take 8, 160 matches).
   *Recommendation:* keep the rule as it is told here; it can be said in a sentence, and two people good at the same thing have children
   who are better at it than most. If descent is to decide more, let the player choose who has children first while beds
   are short; making children differ more from each other would only add chance.
@@ -389,15 +390,27 @@ this milestone and open to correction.
   twice as far away, between hands and trucks; the marksman outranges a soldier and is worth little on the move or up
   close; the nurse works in a nursery and helps at births, which was the medic's. They wear the garb of the six there are in
   other colours, and mine and nursery use two buildings there are, until the owner has settled which ten there are.
-  Without scouts a leader who weighs what is worth going out for wins 19 of 100 matches fewer, without hauling far fewer still.
-  For the medic, the nurse, the scavenger and the marksman no use can be measured: without one of them the same leader wins
-  between 4 fewer and 1 more (small land against *normal*, 120 matches each on seeds nothing was tuned on; a figure may be off by
-  ten). Before Q1.m6 to Q3.m6 a leader without a medic, scavengers or marksmen won 7 to 8 more (200 matches), so they no longer
-  cost anything. For that the scavenger carries three times as much as a hand and alone takes dead machines
-  apart, the nurse's children grow up 70 instead of 30 % faster, and the medic saves enemies too. The mine still pays only with
-  people who were taken.
-  *Recommendation:* play with these ten before changing them again; a person may use them better than a script. If they still
-  do not matter then, join the marksman to the soldier and the nurse to the medic rather than raise numbers further.
+  What each is worth to a leader that weighs what is worth going out for, as matches lost in 100 without it, against *normal* on seeds
+  nothing was tuned on (1001 to 1400; small: 400 matches, medium and large: 240; a figure may be off by 6 on small land, by 8 on the others):
+
+  | Without | Small, before | now | Medium, before | now | Large, before | now | Where it pays |
+  | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+  | farmers | 33 | 32 | | | | | always; Kestrels, who are few, miss them half as much |
+  | scouts | 21 | 19 | | | | | wherever there is fog; on a clear day nothing |
+  | drivers | 26 | 10 | | | | | where the camp hauls; Lanternfolk and Kestrels hardly miss them on small land |
+  | mechanics | 2 | 4 | 16 | 7 | 7 | 7 | Rustmarch above all, who lose 30 without; the others can do without |
+  | soldiers | −15 | 22 | −6 | 12 | −15 | 8 | wherever camps are to be taken; before, marksmen did it better |
+  | nurses | −7 | 12 | 2 | 10 | −9 | 0 | small and medium land |
+  | medics | −1 | 6 | 10 | 3 | 3 | 0 | small land, where few fight and each counts |
+  | marksmen | 0 | 1 | 10 | 6 | −6 | −1 | medium land, barely |
+  | scavengers | −4 | −6 | −1 | −3 | −3 | −1 | without trucks: 16 on small land, 15 on medium; before 2 and 4. With trucks they rather cost |
+  | miners | 0 | 1 | 0 | −1 | 0 | −5 | without trucks: 16 on small land, 8 on medium |
+
+  Medic, marksman and scavenger were looked at again on seeds 1401 to 1800: 8 (give or take 4) for the medic on small land, 5 (give or
+  take 5) for the marksman on medium land. A tribe without trucks wins less often than one that hauls, with miners and scavengers too: 28 instead of 45 of 100
+  on small land. It is a way to play, or what is left when the trucks are lost; no leader chooses it by itself.
+  *Recommendation:* keep the ten. The marksman is still the weakest: before raising a number, see whether a person who posts them behind walls or on
+  high ground, as no leader does, gets more out of them. Let leaders that haul teach fewer scavengers.
 - **Q1.m6** What does a raid bring home? *Interim:* people, vehicles and what they carry, not only shots. Whoever does not
   fight and is reached far from their camp (90 m) by an armed enemy who gives quarter gives up, unless one of their own who can
   fight is within 48 m. On foot one has to come within 6 m, 10 m to a slow vehicle, with a manned gun 15 m. The driver
@@ -406,8 +419,8 @@ this milestone and open to correction.
   hauling, gathering, scouting and raiding, and the answer to it, an escort, was there already.
 - **Q2.m6** What is scrap for once the camp stands? *Interim:* plates. A soldier or marksman at a camp puts a set on for about 10 scrap (Q2.m7)
   while the tribe has a workshop somewhere; it stops two fifths of a hit for as long as they live, but nothing of a marksman's round
-  or a gun on wheels. Without plates the leader wins 5 of 100 fewer, which may be chance (nine
-  either way), and on medium and large land scrap still piles up from the twentieth minute on. *Recommendation:* keep it, and
+  or a gun on wheels. Before Q2.m7 and Q3.m7 a leader without plates won 5 of 100 fewer, which may be
+  chance, and scrap piled up; after 30 minutes 96 (small land) to 236 (medium) lie in store now, before 131 to 383. *Recommendation:* keep it, and
   play with it; it gives marksmen and buggies somebody to be good against.
 - **Q3.m6** Who may take the wounded? *Interim:* a medic saves the wounded of an enemy too where nobody of theirs can fight
   within 30 m, and those are the medic's tribe's then. Whoever falls bleeds for 80 seconds instead of 50. *Recommendation:* keep

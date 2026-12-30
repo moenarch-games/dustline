@@ -66,7 +66,8 @@ its people have had enough and leave, or when no other generation can follow. Th
   (shoots, makes vehicles), care (heals, farms) and wits (sees far, learns). Men and women differ in them, evenly, and
   individuals more than that. A little makes a lot: whoever has a tenth more of what counts gets a third more
   done. Nobody can do two things at once, so somebody who would do everything well is worth keeping for what few can do. Farmers first,
-  then a mechanic, a driver and soldiers; whom else you need depends on the match. A second profession costs about four times the time, and scrap.
+  then a mechanic, a driver and soldiers; whom else you need depends on the match: a tribe
+  that does not haul lives on its miners and scavengers, one with trucks hardly misses them. A second profession costs about four times the time, and scrap.
 
   | | What only they do | What counts | Where |
   | --- | --- | --- | --- |
