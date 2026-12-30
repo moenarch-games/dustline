@@ -21,8 +21,8 @@ permissions:
   contents: read
 
 concurrency:
-  # What is started by hand on the same branch may play something else meanwhile.
-  group: balance-${{ github.ref }}-${{ inputs.plays }}-${{ inputs.parts }}
+  # What is started by hand plays on beside whatever else is measured on the same branch.
+  group: balance-${{ github.ref }}-${{ github.event_name == 'push' || github.run_id }}
   cancel-in-progress: true
 
 jobs:
