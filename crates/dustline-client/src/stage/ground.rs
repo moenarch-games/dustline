@@ -1,12 +1,19 @@
 //! The land as a mesh: the simulation's height samples, and the dunes around the map, which are
-//! only there to be seen.
+//! only there to be seen, and the layers it is painted with.
 
-use crate::shape::Shaper;
+use super::field::{Field, LAYERS};
+use super::wear::Wear;
 use dustline_sim::Land;
 use dustline_sim::land::CELL;
 use noise_kernels::{Permutation, simplex2};
 use render_engine::glam::{Vec2, Vec3};
+use render_engine::layered::{
+    Cavity, Cover, LayerChannel, LayerLibrary, LayerMasks, LayerProjection, LayeredSurface,
+    Overlay, SurfaceLayer,
+};
+use render_engine::material::{HexRotation, HexTiling, StandardMaterial, Stochastic};
 use render_engine::mesh::MeshData;
+use render_engine::world::World;
 
 /// Cells beyond each edge of the map, each wider than the last.
 const SKIRT: u32 = 22;
@@ -20,14 +27,94 @@ fn line(land: &Land, i: u32) -> f32 {
     within + (i - i.clamp(0.0, inner as f32)).signum() * over * (4.0 + 1.5 * over)
 }
 
+/// The ground's colour until its layers have come.
+pub const SAND: Vec3 = Vec3::new(0.52, 0.355, 0.2);
+
+/// The layers of the field's ground as two arrays of textures and how they cover each other.
+pub fn layers(world: &mut World, field: &Field) -> LayeredSurface {
+    let colors: Vec<_> = field.ground.iter().map(|l| l.color.clone()).collect();
+    let normals: Vec<_> = field.ground.iter().map(|l| l.normal.clone()).collect();
+    let library = LayerLibrary {
+        colors: world.add_texture_array(&colors),
+        normals: Some(world.add_texture_array(&normals)),
+    };
+    let layer = |index: usize| {
+        // The wind blew the ripples of the sand one way, and the cracks of a road are
+        // long.
+        let rotation = if matches!(LAYERS[index], "sand" | "asphalt") {
+            HexRotation::None
+        } else {
+            HexRotation::Free
+        };
+        SurfaceLayer {
+            normal: Some(index as u32),
+            normal_strength: 1.35,
+            perceptual_roughness: if LAYERS[index] == "asphalt" {
+                0.86
+            } else {
+                0.97
+            },
+            stochastic: Stochastic::Hex(HexTiling {
+                seed: index as u32 + 1,
+                rotation,
+                ..HexTiling::default()
+            }),
+            ..SurfaceLayer::new(index as u32, field.ground[index].metres)
+        }
+    };
+    let sand = LayeredSurface {
+        projection: LayerProjection::World,
+        sharpness: 8.0,
+        cavity: Some(Cavity {
+            mask: LayerChannel::G1,
+            strength: 0.8,
+            color: Vec3::new(0.40, 0.34, 0.30),
+        }),
+        ..LayeredSurface::new(library, layer(0))
+    };
+    // See [`super::wear`] for what each channel holds.
+    let paint = Overlay {
+        layer: layer(0),
+        cover: Cover::mask(LayerChannel::A1),
+    };
+    let covers = [
+        LayerChannel::R,
+        LayerChannel::G,
+        LayerChannel::B,
+        LayerChannel::A,
+        LayerChannel::B1,
+        LayerChannel::R1,
+    ];
+    let mut covers = covers.into_iter().enumerate().map(|(i, channel)| Overlay {
+        layer: layer(i + 1),
+        cover: Cover::mask(channel),
+    });
+    // What is left of the lines on a road is as pale as sand, and lies under what burnt there.
+    let ground = covers.by_ref().take(5).fold(sand, LayeredSurface::with);
+    covers.fold(ground.with(paint), LayeredSurface::with)
+}
+
+pub fn material(layers: LayeredSurface, wear: &Wear) -> StandardMaterial {
+    StandardMaterial {
+        layered: Some(LayeredSurface {
+            masks: LayerMasks::Texture {
+                second: Some(wear.marks),
+            },
+            ..layers
+        }),
+        surface_mask_texture: Some(wear.land),
+        ..super::plain(Vec3::ONE, 1.0)
+    }
+}
+
 /// How high the haze over what nobody sees lies above the ground.
 const HAZE: f32 = 0.12;
 
-/// The ground once more, a little higher, for the haze; its texture covers the map once.
+/// The ground once more, a little higher, for the haze. Like the masks of the ground, its texture
+/// covers the map once.
 pub fn haze(land: &Land) -> MeshData {
     let mut haze = mesh(land);
-    for (at, uv) in haze.positions.iter_mut().zip(&mut haze.uvs) {
-        *uv = Vec2::new(at.x, at.z) / land.size() + 0.5;
+    for at in &mut haze.positions {
         at.y += HAZE;
     }
     haze
@@ -44,32 +131,47 @@ pub fn mesh(land: &Land) -> MeshData {
         let over = (at.distance(inside) / 150.0).min(1.0);
         land.height(inside) + over * over.sqrt() * (24.0 + 22.0 * noise(at, 190.0))
     };
-    let mut ground = Shaper::new(9.0);
     let cells = land.side() as u32 - 1 + 2 * SKIRT;
-    let within = Vec2::splat(land.size() / 2.0 - 2.0);
     // The same diagonal as the simulation's heightfield, so that feet stay on the ground.
-    ground.sheet(cells, cells, |column, row| {
+    sheet(cells, |column, row| {
         let at = Vec2::new(line(land, column), line(land, row));
-        let steep = land.gradient(at.clamp(-within, within), 3.0).length();
-        let patch = 0.5 + 0.3 * noise(at, 60.0) + 0.2 * noise(at, 17.0);
-        let sand = Vec3::new(0.50, 0.31, 0.155).lerp(Vec3::new(0.64, 0.45, 0.255), patch);
-        let rock = Vec3::new(0.30, 0.17, 0.10);
-        let mut color = sand.lerp(rock, (steep * 1.9 - 0.25).clamp(0.0, 0.9));
-        // Trodden ground around the camps, oil and ash around the sites.
-        let mut stain = |middle: Vec2, reach: f32, tone: Vec3, most: f32| {
-            let off = at.distance(middle) / reach + 0.35 * noise(at, 11.0);
-            color = color.lerp(tone, (1.25 - off).clamp(0.0, 1.0) * most);
-        };
-        for (start, site) in &land.places.starts {
-            stain(*start, 26.0, Vec3::new(0.27, 0.185, 0.115), 0.7);
-            stain(*site, 14.0, Vec3::new(0.16, 0.115, 0.085), 0.75);
+        // The layers of the ground have their own colours; this makes some of it paler or redder.
+        let patch = 0.5 + 0.3 * noise(at, 90.0) + 0.2 * noise(at, 24.0);
+        let warm = 0.5 + 0.5 * noise(at + 700.0, 130.0);
+        let color = Vec3::new(0.90, 0.84, 0.80).lerp(Vec3::new(1.10, 1.08, 1.04), patch)
+            * Vec3::new(1.0, 1.0, 1.06).lerp(Vec3::new(1.03, 0.96, 0.87), warm);
+        let uv = at / land.size() + 0.5;
+        (Vec3::new(at.x, height(at), at.y), uv, color)
+    })
+}
+
+/// A square of `cells` by `cells` quads whose corners `at` places and colours (column, row).
+fn sheet(cells: u32, at: impl Fn(u32, u32) -> (Vec3, Vec2, Vec3)) -> MeshData {
+    let mut mesh = MeshData::default();
+    for (row, column) in (0..=cells).flat_map(|row| (0..=cells).map(move |column| (row, column))) {
+        let (position, uv, color) = at(column, row);
+        mesh.positions.push(position);
+        mesh.uvs.push(uv);
+        mesh.colors.push(color.extend(1.0));
+    }
+    for (row, column) in (0..cells).flat_map(|row| (0..cells).map(move |column| (row, column))) {
+        let p = row * (cells + 1) + column;
+        let q = p + cells + 1;
+        mesh.indices.extend([p, q, p + 1, p + 1, q, q + 1]);
+    }
+    mesh.normals = vec![Vec3::ZERO; mesh.positions.len()];
+    for triangle in mesh.indices.chunks(3) {
+        let [a, b, c] = [triangle[0], triangle[1], triangle[2]].map(|i| i as usize);
+        let positions = &mesh.positions;
+        let normal = (positions[b] - positions[a]).cross(positions[c] - positions[a]);
+        for i in [a, b, c] {
+            mesh.normals[i] += normal;
         }
-        for (site, _) in &land.places.contested {
-            stain(*site, 25.0, Vec3::new(0.13, 0.10, 0.08), 0.85);
-        }
-        (Vec3::new(at.x, height(at), at.y), at, color)
-    });
-    ground.finish()
+    }
+    for normal in &mut mesh.normals {
+        *normal = normal.normalize_or(Vec3::Y);
+    }
+    mesh
 }
 
 #[cfg(test)]
