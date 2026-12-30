@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::Command;
 use crate::ids::TribeId;
-use crate::people::Person;
+use crate::people::{Person, Profession};
 use crate::setup::Difficulty;
 use crate::world::World;
 pub use bent::Bent;
@@ -70,6 +70,11 @@ pub struct Doctrine {
     pub trusts: f32,
     /// Whether it introduces those to each other whose children would be good at something.
     pub matches: bool,
+    /// Whether how many of a trade it teaches follows from what the match asks for, and not from the numbers
+    /// above alone.
+    pub reads: bool,
+    /// A trade it teaches nobody, to see what that trade is worth.
+    pub shuns: Option<Profession>,
 }
 
 impl Doctrine {
@@ -101,6 +106,8 @@ impl Doctrine {
         escorts: false,
         trusts: 0.15,
         matches: false,
+        reads: false,
+        shuns: None,
     };
 
     /// Slow to decide, few soldiers, raids at random and waits long before it dares. It makes little of the
@@ -138,6 +145,7 @@ impl Doctrine {
         scouts: 2,
         escorts: true,
         matches: true,
+        reads: true,
         ..Self::RAIDERS
     };
 
@@ -195,6 +203,8 @@ pub struct Mind {
     thoughts: u32,
     parties: Vec<Party>,
     rumours: Vec<Rumour>,
+    /// Whether it has met an enemy's gun on wheels.
+    met_guns: bool,
     /// The second of the match before which nobody is sent out.
     rests_until: f32,
 }
@@ -231,6 +241,7 @@ impl Mind {
             thoughts: 0,
             parties: Vec::new(),
             rumours: Vec::new(),
+            met_guns: false,
             rests_until: doctrine.raids.map_or(0.0, |(first, _)| first),
         }
     }
@@ -243,6 +254,7 @@ impl Mind {
 
     /// The commands `tribe` gives now. To be asked every [`THINKS_EVERY`] ticks.
     pub fn think(&mut self, world: &World, tribe: TribeId) -> Vec<Command> {
+        // Restored below: what the clan and the match make of it is found anew each time.
         let doctrine = self.doctrine;
         self.doctrine = doctrine.suited(world.clan(tribe));
         let orders = self.decide(world, tribe);
@@ -252,6 +264,7 @@ impl Mind {
 
     fn decide(&mut self, world: &World, tribe: TribeId) -> Vec<Command> {
         let mut orders = Vec::new();
+        self.look_for_guns(world, tribe);
         self.thoughts += 1;
         if !self.thoughts.is_multiple_of(self.doctrine.tempo.max(1)) {
             return orders;
@@ -261,6 +274,7 @@ impl Mind {
             .max_by_key(|base| (world.residents(base.id).count(), std::cmp::Reverse(base.id)))
             .map(|base| base.id);
         if let Some(home) = home {
+            self.doctrine = self.read(world, tribe, home);
             self.train(world, tribe, home, &mut orders);
             self.teach_the_young(world, home, &mut orders);
             self.let_out(world, tribe, &mut orders);

@@ -9,6 +9,7 @@ use super::{Bent, DESPERATE, Mind, is_frail, is_fresh};
 use crate::body::Sex;
 use crate::building::Base;
 use crate::command::{Command, Order, Source};
+use crate::conquest::HOLDERS;
 use crate::ids::{BaseId, PersonId, TribeId, Unit};
 use crate::people::{Person, Profession, Task};
 use crate::sight::{HOME, Memory, power};
@@ -110,6 +111,7 @@ impl Mind {
         }
         self.listen(world, tribe);
         self.show_mercy(world, tribe, orders);
+        self.call_back(world, tribe, orders);
         let strikes = |party: &Party| matches!(party.aim, Aim::Strike(_));
         if had_sortie && !self.parties.iter().any(sorties) {
             self.stand_down(world, tribe, orders);
@@ -154,6 +156,26 @@ impl Mind {
         }
     }
 
+    /// Whom a medic brought back on their feet goes on with the others, or home if nobody is out.
+    fn call_back(&mut self, world: &World, tribe: TribeId, orders: &mut Vec<Command>) {
+        let known: Vec<PersonId> = self.parties.iter().flat_map(|p| p.people.clone()).collect();
+        let astray = world.folk(tribe).filter(|p| {
+            p.is_soldier() && p.is_up() && goal(p.order).is_some() && !known.contains(&p.id)
+        });
+        let astray: Vec<PersonId> = astray.map(|p| p.id).collect();
+        if astray.is_empty() {
+            return;
+        }
+        let mut out = self.parties.iter_mut();
+        match out.find(|p| matches!(p.aim, Aim::Strike(_) | Aim::Raid(..))) {
+            Some(party) => party.people.extend(astray),
+            None => orders.push(Command::Order {
+                units: units(&astray),
+                order: Order::Home,
+            }),
+        }
+    }
+
     /// Takes note of who hauls from where and whose soldiers were seen there.
     fn listen(&mut self, world: &World, tribe: TribeId) {
         let now = world.seconds();
@@ -185,7 +207,10 @@ impl Mind {
 
     /// Spares whom it can take in, as long as it can feed more.
     fn show_mercy(&self, world: &World, tribe: TribeId, orders: &mut Vec<Command>) {
-        let give = world.folk(tribe).count() < PLENTY;
+        let holds = |p: &&Person| p.profession == Profession::Soldier && p.is_soldier();
+        let give = world.folk(tribe).count() < PLENTY
+            && (world.folk(tribe).filter(holds).count() >= HOLDERS
+                || self.doctrine.soldiers <= 0.0);
         if world.tribes[tribe.index()].quarter != give {
             orders.push(Command::Quarter { give });
         }
@@ -547,7 +572,7 @@ impl Mind {
         let people: Vec<PersonId> = sent.iter().map(|p| p.id).collect();
         let first = Unit::Person(people[0]);
         self.send(people, at, Aim::Strike(foe), orders);
-        Self::bring_medic(world, tribe, first, orders);
+        Self::bring_medics(world, tribe, (first, sent.len()), orders);
         // On a long way they would arrive parched.
         let wagon = world.vehicles_of(tribe).filter(|v| {
             at.distance(home.at) > FAR
@@ -574,8 +599,13 @@ impl Mind {
         true
     }
 
-    /// Has a medic go with those who follow `first`.
-    fn bring_medic(world: &World, tribe: TribeId, first: Unit, orders: &mut Vec<Command>) {
+    /// Has medics go with the `sent` who follow `first`, one for every ten.
+    fn bring_medics(
+        world: &World,
+        tribe: TribeId,
+        (first, sent): (Unit, usize),
+        orders: &mut Vec<Command>,
+    ) {
         let ready = |p: &&Person| {
             p.profession == Profession::Medic
                 && p.training.is_none()
@@ -584,9 +614,11 @@ impl Mind {
                 && p.order.is_none()
                 && p.thirst < 0.6
         };
-        if let Some(medic) = world.folk(tribe).find(ready) {
+        let medics = world.folk(tribe).filter(ready).take(sent.div_ceil(10));
+        let medics: Vec<Unit> = medics.map(|p| Unit::Person(p.id)).collect();
+        if !medics.is_empty() {
             orders.push(Command::Order {
-                units: vec![Unit::Person(medic.id)],
+                units: medics,
                 order: Order::Escort { unit: first },
             });
         }
@@ -654,7 +686,7 @@ impl Mind {
             let people: Vec<PersonId> = raiders.iter().map(|p| p.id).collect();
             let first = Unit::Person(people[0]);
             self.send(people, at, Aim::Raid(site, until), orders);
-            Self::bring_medic(world, tribe, first, orders);
+            Self::bring_medics(world, tribe, (first, size), orders);
             // Nobody outruns a gun on wheels.
             let guns = world.vehicles_of(tribe).filter(|v| {
                 v.is_manned() && v.fuel > 0.4 * TANK && v.spot().distance(home.at) < HOME

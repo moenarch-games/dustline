@@ -83,13 +83,18 @@ pub const BLOW: Weapon = Weapon {
     aim: 0.7,
     pierces: false,
 };
+/// Within this a marksman hits less than half as often.
+const UNWIELDY: f32 = 16.0;
 /// A guard post adds to the range and takes from the chance to be hit.
 const POST_RANGE: f32 = 12.0;
 const EYRIE_RANGE: f32 = 16.0;
 const POST_COVER: f32 = 0.35;
-/// What plates let through of a shot that does not pierce them, and the scrap a set costs.
+/// What plates let through of a shot that does not pierce them, and the scrap an ordinary mechanic makes
+/// a set from.
 const PLATED: f32 = 0.6;
 pub const PLATES: f32 = 10.0;
+/// Scrap in the gear of somebody who bore arms.
+pub const GEAR: f32 = 6.0;
 /// How far somebody on foot, and a gun on wheels, goes after who can be caught.
 const PURSUIT: f32 = 32.0;
 const CHASE: f32 = 60.0;
@@ -402,10 +407,19 @@ impl World {
             } else {
                 0.45
             };
-            let sure = if close {
-                1.0
+            // A long rifle is unwieldy up close.
+            let near = self
+                .target_spot(aim)
+                .is_some_and(|at| at.distance(person.spot()) < UNWIELDY);
+            let steady = if person.profession == Profession::Marksman && near && !close {
+                0.4 * steady
             } else {
-                person.attributes[Attribute::Steadiness]
+                steady
+            };
+            let sure = match person.profession {
+                _ if close => 1.0,
+                trade if trade.is_armed() => person.attributes.gift(trade),
+                _ => person.attributes[Attribute::Steadiness],
             };
             let hand = (0.6 + 0.5 * person.morale) * person.vigour() * sure;
             let chance = (weapon.aim
@@ -521,6 +535,14 @@ impl World {
         if distance > weapon.range || !self.is_clear(at, aim) {
             return false;
         }
+        // A marksman does not shoot at a gun on wheels but at whoever mans it.
+        let gunner = match aim {
+            Target::Vehicle(id) if !heavy && weapon.pierces => {
+                let vehicle = &self.vehicles[id.index()];
+                vehicle.is_manned().then(|| vehicle.riders[0])
+            }
+            _ => None,
+        };
         let far = distance / weapon.range;
         let mut chance = chance * (1.0 - 0.5 * far * far);
         match aim {
@@ -540,6 +562,7 @@ impl World {
                     chance *= 0.5;
                 }
             }
+            Target::Vehicle(_) if gunner.is_some() => {}
             Target::Vehicle(_) => chance = (chance * 1.4).min(0.95),
             Target::Building(_) => chance = 1.0,
         }
@@ -570,7 +593,10 @@ impl World {
                     let through = if plated { PLATED } else { 1.0 };
                     self.hurt(Unit::Person(id), damage * through, tribe);
                 }
-                Target::Vehicle(id) => self.hurt(Unit::Vehicle(id), damage * 0.7, tribe),
+                Target::Vehicle(id) => match gunner {
+                    Some(gunner) => self.hurt(Unit::Person(gunner), damage, tribe),
+                    None => self.hurt(Unit::Vehicle(id), damage * 0.7, tribe),
+                },
                 Target::Building(id) => {
                     let walls = self.ways(against).walls;
                     let breach = if from == Some(VehicleKind::Ram) {
@@ -609,6 +635,10 @@ impl World {
                     return;
                 }
                 self.tribes[by.index()].kills += 1;
+                // Whoever falls at a gun falls out beside it.
+                if matches!(self.people[i].place, Place::Aboard(_)) {
+                    self.get_out(i);
+                }
                 let person = &mut self.people[i];
                 person.load = None;
                 person.aim = None;

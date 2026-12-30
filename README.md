@@ -59,27 +59,31 @@ raids early and often and guards what it hauls, but gets nothing for free. They 
 so they fight among themselves too. A tribe is out when it is conquered, when its camps and its fighters are gone, when
 its people have had enough and leave, or when no other generation can follow. The last one left wins.
 
-- **Teach** people with the + beside a profession: it lists who suits it. Six values say what
+- **Teach** people with the + beside a profession: it lists who could learn it, how much each would get done
+  (×1.3 is a third more than usual), what they would be better at, whom they take it from, and what the profession
+  is good for here and now. Six values say what
   somebody is made for: strength (gathers, carries, builds), toughness (takes wounds, tires late), swiftness (walks), steadiness
   (shoots, makes vehicles), care (heals, farms) and wits (sees far, learns). Men and women differ in them, evenly, and
-  individuals more than that. Farmers first, then a mechanic, a driver, a
-  scavenger, soldiers, a nurse and a medic. A second profession costs about four times the time, and scrap.
+  individuals more than that. A little makes a lot: whoever has a tenth more of what counts gets a third more
+  done. Nobody can do two things at once, so somebody who would do everything well is worth keeping for what few can do. Farmers first,
+  then a mechanic, a driver and soldiers; whom else you need depends on the match: a tribe
+  that does not haul lives on its miners and scavengers, one with trucks hardly misses them. A second profession costs about four times the time, and scrap.
 
   | | What only they do | What counts | Where |
   | --- | --- | --- | --- |
   | Farmer | grows food in a greenhouse, for about six | care, toughness | in the camp |
-  | Miner | digs scrap or fuel in a mine, whatever is shorter, until nothing is left under the camp | strength, toughness | in the camp |
-  | Scavenger | gathers scrap and fuel twice as fast, brings three times as much, goes twice as far for it, and alone takes dead machines apart | strength, swiftness | out on the land |
+  | Miner | digs scrap or fuel in a mine, whatever is shorter, until nothing is left under the camp, without anybody going out | strength, toughness | in the camp |
+  | Scavenger | gathers scrap and fuel twice as fast, brings three times as much, goes twice as far for it, and alone takes dead machines and what a battle left apart | strength, swiftness | out on the land |
   | Driver | drives | strength, wits | out on the land |
-  | Mechanic | builds fast, makes and mends vehicles | steadiness, strength | in the camp |
+  | Mechanic | builds fast, makes and mends vehicles, makes plates: a good one from less scrap | steadiness, strength | in the camp |
   | Scout | explores, sees far, is hard to see, counts exactly | wits, swiftness | out on the land |
-  | Soldier | fights on the move and at every distance | steadiness, toughness | where they are sent |
-  | Marksman | shoots farthest and hardest, through plates too, but slowly, and badly on the move or up close | steadiness, wits | where they are sent |
-  | Medic | saves who is badly wounded, and wins over the wounded an enemy left behind; heals in the infirmary | care, swiftness | in the camp |
-  | Nurse | looks after eight children in a nursery, who grow up almost twice as fast; helps at births | care, wits | in the camp |
+  | Soldier | fights on the move and at every distance, and alone can take a camp; 10 scrap for the rifle | steadiness, toughness | where they are sent |
+  | Marksman | shoots farthest and hardest, through plates too, and hits who mans a gun on wheels, but shoots slowly, and badly on the move or up close; 25 scrap for the rifle | steadiness, wits | where they are sent |
+  | Medic | saves who is badly wounded and puts fighters back on their feet, a good one so that they fight on; wins over the wounded an enemy left behind; heals in the infirmary | care, swiftness | in the camp |
+  | Nurse | looks after eight children in a nursery, who grow up almost twice as fast and take after the better parent; mothers are up and have the next child sooner; helps at births | care, wits | in the camp |
 
 - **Think of the next generation**: the tribe grows by its own children. Couples have them while there
-  is food, water, a free bed, peace and good morale. An expecting woman is spared heavy work in the end, a nurse and an
+  is food, water, a free bed, peace and good morale; children sleep beside them and need no bed of their own. An expecting woman is spared heavy work in the end, a nurse and an
   infirmary make the birth safer, and a child eats for six minutes before it can learn anything.
   Children take after their mother or their father in each value: *Find a partner*, for whoever is single, shows what
   the children of two would be made for. Every
@@ -102,13 +106,14 @@ its people have had enough and leave, or when no other generation can follow. Th
   anybody.
 - **Bring a medic**: whoever falls bleeds for 80 seconds. Where the enemy has nobody left who can fight, your medic saves
   their wounded too, and those are yours.
-- **Plates**: once you have a workshop, soldiers in a camp can put on plates for 10 scrap each (*Plates*), which stop two fifths of
-  every hit, but not a marksman's round or a gun on wheels. The same scrap makes trucks and walls.
+- **Plates**: once you have a workshop and a mechanic, soldiers in a camp can put on plates (*Plates*), which stop two fifths of
+  every hit, but not a marksman's round or a gun on wheels. A set costs 5 to 20 scrap, the less the better your best mechanic is. The
+  same scrap makes rifles, trucks and walls. What the fallen carried stays on the field for scavengers.
 - **March**: people carry a day's food and water. A truck told to escort them (T) loads both and feeds them on the way.
 - **Fight**: raiders come after about five minutes, for your truck and whoever is out alone as much as for your
   camp; the news says whom they are at. Medics save the badly wounded. Whoever is sent somewhere guards the place (G), and
   by turns goes home to eat, sleep and heal. When a fight is lost, fall back (B).
-- **Conquer or destroy**: three of your soldiers who stand in a camp for 15 seconds while nobody there can fight
+- **Conquer or destroy**: three of your soldiers (marksmen do not count) who stand in a camp for 15 seconds while nobody there can fight
   take it, with its people, buildings and stores. At first they would run away, the likelier the more of theirs fell, but only from *open*
   work, out on the land: gathering, driving, scouting, fighting away from home. Nobody runs from *closed* work in the camp and its
   buildings. Whoever is taken is kept in until you let them out, so have greenhouses, a mine, an infirmary or a nursery for them,

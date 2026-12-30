@@ -385,7 +385,8 @@ struct Eye {
 pub fn power(person: &Person) -> f32 {
     if person.is_soldier() && person.is_up() {
         let plates = if person.plated { 1.25 } else { 1.0 };
-        plates * (0.7 + 0.8 * person.skill) * (person.health / 100.0).max(0.3)
+        let body = person.attributes.gift(person.profession);
+        plates * body * (0.7 + 0.8 * person.skill) * (person.health / 100.0).max(0.3)
     } else {
         0.0
     }

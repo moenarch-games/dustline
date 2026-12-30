@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::body::{Attribute, Attributes, Sex};
 use crate::building::{Base, Building, BuildingKind, SEAM};
 use crate::clan::{Clan, Ways};
-use crate::combat::{HOMELAND, PLATES};
+use crate::combat::{GEAR, HOMELAND, PLATES};
 use crate::command::{Command, Order, Refusal, Source};
 use crate::family::{Carrying, GROWN};
 use crate::goods::{Resource, Stock};
@@ -41,8 +41,12 @@ pub const CROWD: usize = 150;
 pub const BASE_REACH: f32 = 55.0;
 /// How far people carry goods to a camp on foot.
 pub const CARRY_REACH: f32 = 80.0;
+/// How far from a camp scavengers go.
+pub const FORAY: f32 = 2.0 * CARRY_REACH;
 /// Scrap in a dead machine.
-pub const HULL: f32 = 45.0;
+pub const HULL: f32 = 100.0;
+/// How near the next of the fallen lies for the same heap.
+const HEAP: f32 = 9.0;
 /// Food grown for each unit of water.
 pub const FOOD_PER_WATER: f32 = 2.5;
 /// Food a farmer without skill grows in a second.
@@ -171,6 +175,9 @@ pub struct Tribe {
     pub taken_in: u32,
     /// Whom it had taken in and who ran away.
     pub ran: u32,
+    /// Its own people medics saved, and those who bled to death for want of one.
+    pub saved: u32,
+    pub bled: u32,
     /// The water still in the ground, for a deep well.
     pub groundwater: f32,
 }
@@ -190,6 +197,11 @@ pub enum Event {
     },
     Down(PersonId),
     Died(PersonId),
+    /// A medic kept one of their own people from bleeding to death.
+    Saved {
+        person: PersonId,
+        by: PersonId,
+    },
     Left(PersonId),
     Joined(PersonId),
     /// A child was born.
@@ -354,6 +366,8 @@ impl World {
             born: 0,
             taken_in: 0,
             ran: 0,
+            saved: 0,
+            bled: 0,
             groundwater: GROUNDWATER,
         });
         let base = self.add_base(id, at, ways.supplies);
@@ -526,6 +540,7 @@ impl World {
             kept: false,
             parents: None,
             gifts: None,
+            nursed: 0.0,
             partner: None,
             carrying: None,
             recovery: 0.0,
@@ -637,6 +652,12 @@ impl World {
         !trade.is_armed() || clan.ways().bear_arms.contains(&sex)
     }
 
+    /// Whether the customs of their people let `person` learn `trade`.
+    #[must_use]
+    pub fn allows_trade(&self, person: &Person, trade: Profession) -> bool {
+        self.allows(self.clan(person.tribe), person.sex, trade)
+    }
+
     /// Whether `person` could learn `to` now, as far as it is up to them and their people.
     ///
     /// # Errors
@@ -663,15 +684,25 @@ impl World {
     #[must_use]
     pub fn may_wear_plates(&self, person: &Person) -> bool {
         let base = &self.bases[person.base.index()];
-        let workshop = |b: &Building| b.kind == BuildingKind::Workshop && b.is_ready();
         person.is_up()
             && person.is_soldier()
             && !person.plated
             && !base.lost
             && person.spot().distance(base.at) < HOMELAND
-            && self
-                .bases_of(person.tribe)
-                .any(|base| self.buildings_of(base.id).any(workshop))
+            && self.plates_cost(person.tribe).is_some()
+    }
+
+    /// The scrap a set of plates costs `tribe`: the best mechanic at a workshop makes it, and the
+    /// better the hands the less they waste. Without one there are none.
+    #[must_use]
+    pub fn plates_cost(&self, tribe: TribeId) -> Option<f32> {
+        let workshop = |b: &Building| b.kind == BuildingKind::Workshop && b.is_ready();
+        self.folk(tribe)
+            .filter(|p| p.profession == Profession::Mechanic && p.is_up())
+            .filter(|p| self.buildings_of(p.base).any(workshop))
+            .map(Person::mastery)
+            .max_by(f32::total_cmp)
+            .map(|able| (PLATES / able).clamp(0.5 * PLATES, 2.0 * PLATES))
     }
 
     /// What `tribe` pays for a vehicle.
@@ -762,6 +793,12 @@ impl World {
             .filter(|b| b.is_ready())
             .map(|b| b.kind.spec().beds)
             .sum()
+    }
+
+    /// How many beds those who live at `base` need: children sleep beside their parents.
+    #[must_use]
+    pub fn sleepers(&self, base: BaseId) -> usize {
+        self.residents(base).filter(|p| p.is_grown()).count()
     }
 
     /// Who works in or is on the way to a place of `building`.
@@ -1242,12 +1279,13 @@ impl World {
                 if wearers.is_empty() {
                     return Err(Refusal::NoWorkshop);
                 }
+                let price = self.plates_cost(tribe).unwrap_or(PLATES);
                 let mut served = false;
                 for id in wearers {
                     let person = &mut self.people[id.index()];
                     let stock = &mut self.bases[person.base.index()].stock;
-                    if stock[Resource::Scrap] >= PLATES {
-                        stock[Resource::Scrap] -= PLATES;
+                    if stock[Resource::Scrap] >= price {
+                        stock[Resource::Scrap] -= price;
                         person.plated = true;
                         served = true;
                     }
@@ -1535,6 +1573,7 @@ impl World {
         }
         if let Some(left) = person.down {
             if left <= TICK {
+                self.tribes[person.tribe.index()].bled += 1;
                 self.die(i, Cause::Wounds);
             } else {
                 self.people[i].down = Some(left - TICK);
@@ -1550,7 +1589,7 @@ impl World {
             {
                 let there = self.staff(building).filter(|p| p.velocity == Vec2::ZERO);
                 there
-                    .map(|p| p.attributes[Attribute::Care])
+                    .map(|p| p.attributes.gift(Profession::Medic))
                     .fold(0.0, f32::max)
             }
             _ => 0.0,
@@ -1669,11 +1708,29 @@ impl World {
         let (id, tribe) = (person.id, person.tribe);
         self.physics.remove(Unit::Person(id));
         self.mourn(i);
+        self.leave_gear(i);
         let weight = self.ways(tribe).grief;
         let tribe = &mut self.tribes[tribe.index()];
         tribe.dead += 1;
         tribe.grief = (tribe.grief + 0.025 * weight).min(0.2 * weight);
         self.events.push(Event::Died(id));
+    }
+
+    /// What the fallen bore is scrap for scavengers: in one heap with what lies there already.
+    fn leave_gear(&mut self, i: usize) {
+        let person = &self.people[i];
+        if !person.profession.is_armed() {
+            return;
+        }
+        let gear = GEAR + if person.plated { PLATES } else { 0.0 };
+        let at = person.spot();
+        let near = |d: &&mut Deposit| d.is_wreck() && d.amount > 0.0 && d.at.distance(at) < HEAP;
+        if let Some(heap) = self.deposits.iter_mut().find(near) {
+            heap.amount += gear;
+            heap.full = heap.full.max(heap.amount);
+        } else {
+            self.add_deposit(Resource::Scrap, at, gear, None);
+        }
     }
 
     pub(crate) fn leave(&mut self, i: usize) {
@@ -1870,7 +1927,7 @@ impl World {
         self.bases_of(tribe)
             .find(|base| {
                 let here = self.residents(base.id).count();
-                here < self.beds(base.id)
+                self.sleepers(base.id) < self.beds(base.id)
                     && base.stock[Resource::Food] > here as f32 * 0.8
                     && base.stock[Resource::Water] > here as f32 * 0.8
             })
@@ -1890,6 +1947,7 @@ impl World {
             h.real(p.years);
             h.real(p.carrying.map_or(-1.0, |c| c.done));
             h.real(p.recovery + p.loss + p.uprooted);
+            h.real(p.nursed);
             h.word(u64::from(p.kept) | u64::from(p.plated) << 1);
             Attribute::ALL.iter().for_each(|a| h.real(p.attributes[*a]));
             for value in [

@@ -14,6 +14,8 @@ use crate::world::TICK;
 
 /// What somebody of usual strength carries on foot.
 pub const LOAD: f32 = 7.0;
+/// How many times as much a scavenger does.
+pub const SCAVENGED: f32 = 3.0;
 
 /// Seconds of a day, by which needs are counted.
 pub const DAY: f32 = 170.0;
@@ -112,19 +114,19 @@ impl Profession {
                 "Takes dead machines and wrecks apart for scrap, which nobody else can; carries three times as much, and goes twice as far"
             }
             Self::Driver => "Drives vehicles; without drivers nothing moves",
-            Self::Mechanic => "Builds fast, makes vehicles and mends them",
-            Self::Scout => "Explores by themselves; sees far, is hard to see, counts exactly",
-            Self::Soldier => {
-                "Fights on the move and at every distance; without soldiers a base falls"
+            Self::Mechanic => {
+                "Builds fast, makes vehicles and mends them, and makes plates: a good one from less scrap"
             }
+            Self::Scout => "Explores by themselves; sees far, is hard to see, counts exactly",
+            Self::Soldier => "Fights on the move and at every distance, and alone can take a camp",
             Self::Marksman => {
                 "Shoots far and through plates, but slowly, badly on the move and badly up close"
             }
             Self::Medic => {
-                "Saves the badly wounded, of an enemy who fled too, who are ours then; heals the sick in an infirmary"
+                "Saves the badly wounded, also of an enemy who fled, and puts fighters back on their feet; heals the sick in an infirmary"
             }
             Self::Nurse => {
-                "Makes births safer; children grow up almost twice as fast with a nurse in a nursery"
+                "Makes births safer and frees mothers sooner; children in a nursery grow up almost twice as fast and take after the better parent"
             }
         }
     }
@@ -142,8 +144,10 @@ impl Profession {
             Self::Farmer | Self::Miner | Self::Scavenger => (24.0, 0.0),
             Self::Driver => (28.0, 0.0),
             Self::Scout | Self::Nurse => (30.0, 0.0),
-            Self::Mechanic | Self::Soldier => (36.0, 0.0),
-            Self::Marksman | Self::Medic => (44.0, 0.0),
+            Self::Mechanic => (36.0, 0.0),
+            Self::Soldier => (36.0, 10.0),
+            Self::Marksman => (44.0, 25.0),
+            Self::Medic => (44.0, 0.0),
         }
     }
 }
@@ -383,6 +387,8 @@ pub struct Person {
     pub parents: Option<[PersonId; 2]>,
     /// Which of the two each attribute is from.
     pub gifts: Option<[Gift; Attribute::ALL.len()]>,
+    /// The years of childhood spent in a nurse's care.
+    pub nursed: f32,
     pub partner: Option<PersonId>,
     /// The child she expects.
     pub carrying: Option<Carrying>,
@@ -500,6 +506,12 @@ impl Person {
         self.profession == Profession::Scout && self.training.is_none()
     }
 
+    /// Whether a nurse looked after them for a good part of their childhood.
+    #[must_use]
+    pub fn is_nursed(&self) -> bool {
+        self.nursed > 0.25 * crate::family::GROWN
+    }
+
     /// Whether they are asleep.
     #[must_use]
     pub fn is_resting(&self) -> bool {
@@ -516,11 +528,16 @@ impl Person {
         body * hurt * sick * (0.55 + 0.6 * self.morale).min(1.0)
     }
 
-    /// How fast they work at something their profession taught them, if `attribute` counts for
-    /// `weight` of it.
+    /// How fast they work at what their profession taught them.
     #[must_use]
-    pub fn craft(&self, attribute: Attribute, weight: f32) -> f32 {
-        self.vigour() * (0.8 + 0.8 * self.skill) * self.attributes.share(attribute, weight)
+    pub fn craft(&self) -> f32 {
+        self.vigour() * self.mastery()
+    }
+
+    /// How good they are at their trade, rested and fed: what they learnt, and what they were born with.
+    #[must_use]
+    pub fn mastery(&self) -> f32 {
+        (0.8 + 0.8 * self.skill) * self.attributes.gift(self.profession)
     }
 
     /// How much they carry on foot.
@@ -531,7 +548,11 @@ impl Person {
             () if self.is_spared() => 0.5,
             () => 1.0,
         };
-        LOAD * self.attributes[Attribute::Strength] * share
+        let able = match self.profession {
+            Profession::Scavenger => SCAVENGED * self.attributes.gift(Profession::Scavenger),
+            _ => self.attributes[Attribute::Strength],
+        };
+        LOAD * able * share
     }
 
     /// What a blow or a shot takes off them is divided by it.

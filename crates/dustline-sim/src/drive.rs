@@ -2,13 +2,12 @@
 
 use glam::Vec2;
 
-use crate::body::Attribute;
 use crate::command::{Order, Route, Source};
 use crate::goods::Resource;
 use crate::ids::{BaseId, Unit, VehicleId};
 use crate::land::heading;
 use crate::nav::Mover;
-use crate::people::{DAY, Place, Task};
+use crate::people::{DAY, Place, Profession, Task};
 use crate::physics::VEHICLE_RADIUS;
 use crate::sight::Known;
 use crate::vehicle::{Halt, Leg, TANK, TURNING_RADIUS, Vehicle, VehicleKind};
@@ -467,8 +466,8 @@ impl World {
     /// What the driver of `i` loads in a tick.
     fn loading(&self, i: usize) -> f32 {
         let driver = self.vehicles[i].driver.map(|id| &self.people[id.index()]);
-        let strong = driver.map_or(1.0, |p| p.attributes.share(Attribute::Strength, 0.6));
-        LOADING * TICK * strong
+        let able = driver.map_or(1.0, |p| p.attributes.gift(Profession::Driver));
+        LOADING * TICK * able
     }
 
     fn is_docked(&self, i: usize, base: BaseId) -> bool {

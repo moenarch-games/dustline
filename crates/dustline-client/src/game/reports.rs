@@ -3,7 +3,7 @@
 use super::US;
 use crate::hud::News;
 use crate::words;
-use dustline_sim::people::Fate;
+use dustline_sim::people::{Cause, Fate};
 use dustline_sim::world::Defeat;
 use dustline_sim::{
     BaseId, Event, FogOfWar, Known, Order, Person, Profession, Resource, Sex, TICKS_PER_SECOND,
@@ -74,6 +74,7 @@ pub fn is_noticed(world: &World, event: &Event) -> bool {
         } => by == US || against == US || [from, to].iter().any(|at| known(Vec2::new(at.x, at.z))),
         Event::Down(id)
         | Event::Died(id)
+        | Event::Saved { person: id, .. }
         | Event::Left(id)
         | Event::Joined(id)
         | Event::Born(id)
@@ -229,8 +230,27 @@ impl Reports {
                         Fate::Dead(cause) => words::cause(cause),
                         _ => "died",
                     };
-                    let text = format!("{} {how}", person.name);
+                    let alone = person.fate == Fate::Dead(Cause::Wounds)
+                        && person.down.is_some_and(|left| left < 1.0);
+                    let alone = if alone {
+                        words::unattended(world, person)
+                    } else {
+                        ""
+                    };
+                    let text = format!("{} {how}{alone}", person.name);
                     self.say(text, true, Some(person.spot()));
+                }
+            }
+            Event::Saved { person: id, by } => {
+                if let Some(person) = person(id) {
+                    let medic = &world.people[by.index()].name;
+                    let fit = if person.is_wounded() {
+                        ""
+                    } else {
+                        ", who is back on their feet"
+                    };
+                    let text = format!("{medic} saved {}{fit}", person.name);
+                    self.say(text, false, Some(person.spot()));
                 }
             }
             Event::Left(id) => {
@@ -267,7 +287,13 @@ impl Reports {
             }
             Event::Grown(id) => {
                 if let Some(person) = person(id) {
-                    let text = format!("{} is grown up and can learn", person.name);
+                    let best = words::callings(person, None);
+                    let raised = if person.is_nursed() {
+                        ", raised by a nurse"
+                    } else {
+                        ""
+                    };
+                    let text = format!("{} is grown up{raised}: {best}", person.name);
                     self.say(text, false, Some(person.spot()));
                 }
             }

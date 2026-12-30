@@ -527,7 +527,11 @@ impl Hud {
             self.text(text, Vec2::new(x, y), size, *ink, Side::Left);
             x += advance(text, (size * s).round()) + 10.0 * s;
         }
-        let ink = if beds < count { GOLD } else { FADED };
+        let ink = if beds < world.sleepers(shown.base) {
+            GOLD
+        } else {
+            FADED
+        };
         self.text(&places, Vec2::new(right, y), size, ink, Side::Right);
         y += 22.0 * s;
         self.births(shown, &people, Vec2::new(at.x, y), wide);
@@ -661,7 +665,7 @@ impl Hud {
         let base = &shown.world.bases[shown.base.index()];
         let cared = match trade {
             Profession::Nurse if people.iter().any(|p| !p.is_grown()) => {
-                Some((base.reared, "reared"))
+                Some((base.reared.abs(), "reared"))
             }
             _ => None,
         };
@@ -693,8 +697,13 @@ impl Hud {
             );
             let clan = shown.world.clan(shown.us);
             let terms = dustline_sim::people::terms(Profession::Hand, 0.0, trade);
+            let gear = if terms.scrap > 0.0 {
+                format!(" and {:.0} scrap for the rifle", terms.scrap)
+            } else {
+                String::new()
+            };
             let cost = format!(
-                "Choose who learns it: {:.0} s for a first one",
+                "Choose who learns it: {:.0} s for a first one{gear}",
                 terms.seconds * clan.ways().schooling
             );
             let mut lines = vec![

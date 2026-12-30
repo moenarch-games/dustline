@@ -37,7 +37,7 @@ impl Hud {
         let all = candidates(shown, trade);
         let row = 25.0 * s;
         let rows = all.len().clamp(1, ROWS);
-        let panel = Vec2::new(598.0 * s, 98.0 * s + row * rows as f32);
+        let panel = Vec2::new(690.0 * s, 114.0 * s + row * rows as f32);
         let at = Vec2::new((EDGE + 262.0 + 8.0) * s, 62.0 * s);
         self.panel(at, panel);
         self.rect(at, panel, 6.0, Vec4::new(0.012, 0.012, 0.013, 0.7));
@@ -56,7 +56,7 @@ impl Hud {
         );
         let counts = counts_for(trade);
         let text = format!(
-            "{} counts most, then {}. 100 is usual. {}",
+            "{} counts most, then {}: a tenth more of them gets a third more done. {}",
             counts[0].0.name(),
             counts[1].0.name().to_lowercase(),
             crate::words::lesson(shown.world.clan(shown.us), trade).unwrap_or(
@@ -73,7 +73,11 @@ impl Hud {
         );
         let place = at + Vec2::new(14.0, 44.0) * s;
         self.text(&text, place, 13.0, FADED, Side::Left);
-        // Attributes, how well suited, what it costs.
+        if let Some(text) = crate::words::need(shown.world, shown.us, shown.base, trade) {
+            let place = at + Vec2::new(14.0, 61.0) * s;
+            self.text(&text, place, 13.0, INK, Side::Left);
+        }
+        // Attributes, how much they would get done, what else they are made for, what it costs.
         let column = |i: usize| 236.0 + 40.0 * i as f32;
         for (i, attribute) in Attribute::ALL.into_iter().enumerate() {
             let ink = if counts.iter().any(|(a, _)| *a == attribute) {
@@ -82,22 +86,22 @@ impl Hud {
                 FADED
             };
             let name = attribute.short();
-            let place = at + Vec2::new(column(i), 72.0) * s;
+            let place = at + Vec2::new(column(i), 88.0) * s;
             self.text(name, place, 12.0, ink, Side::Right);
             let from = place - Vec2::new(34.0, 10.0) * s;
             let lines = [attribute.name(), attribute.purpose()];
             self.hint(from, Vec2::new(38.0, 20.0) * s, &lines);
         }
-        for (x, title) in [(490.0, "SUITED"), (584.0, "TAKES")] {
-            let place = at + Vec2::new(x, 72.0) * s;
+        for (x, title) in [(484.0, "DOES"), (600.0, "BETTER AS"), (676.0, "TAKES")] {
+            let place = at + Vec2::new(x, 88.0) * s;
             self.text(title, place, 11.0, FADED, Side::Right);
         }
         if all.is_empty() {
-            let place = at + Vec2::new(14.0 * s, 86.0 * s + row / 2.0);
+            let place = at + Vec2::new(14.0 * s, 102.0 * s + row / 2.0);
             self.text("Nobody can learn now.", place, 14.0, FADED, Side::Left);
         }
         for (i, person) in all.iter().take(ROWS).enumerate() {
-            let line = at + Vec2::new(6.0 * s, 84.0 * s + row * i as f32);
+            let line = at + Vec2::new(6.0 * s, 100.0 * s + row * i as f32);
             let wide = Vec2::new(panel.x - 12.0 * s, row - 2.0 * s);
             if self.is_over(line, wide) {
                 self.rect(line, wide, 3.0, LIT);
@@ -109,28 +113,55 @@ impl Hud {
             self.text(mark, put(20.0), 13.0, color, Side::Middle);
             let name = self.fitted(&person.name, 14.0, 104.0 * s);
             self.text(&name, put(34.0), 14.0, INK, Side::Left);
+            // Whoever was taken from their people might run, but not from closed work.
+            let runs = crate::words::flight(person);
             let now = match person.profession {
                 _ if person.carrying.is_some() => "expecting",
+                _ if runs.is_some() && !trade.is_closed() => "may run",
+                _ if runs.is_some() => "captive",
                 _ if !person.is_grown() => "a child",
                 Profession::Hand => "",
                 known => known.name(),
             };
-            self.text(now, put(142.0), 12.0, FADED, Side::Left);
+            let ink = if now == "may run" { GOLD } else { FADED };
+            self.text(now, put(142.0), 12.0, ink, Side::Left);
+            if let Some(runs) = runs {
+                let lines = [runs.as_str(), crate::words::holds(trade)];
+                self.hint(line, Vec2::new(198.0 * s, wide.y), &lines);
+            }
             for (i, attribute) in Attribute::ALL.into_iter().enumerate() {
                 let value = person.attributes[attribute];
                 let used = counts.iter().any(|(a, _)| *a == attribute);
                 let ink = if used { INK } else { FADED };
                 self.text(&figure(value), put(column(i)), 14.0, ink, Side::Right);
             }
-            let suit = person.attributes.suit(trade);
-            let ink = if suit > 1.05 { GOLD } else { INK };
-            self.text(&figure(suit), put(490.0), 15.0, ink, Side::Right);
+            let gift = person.attributes.gift(trade);
+            let ink = if gift > 1.1 { GOLD } else { INK };
+            let does = crate::words::gift(person, trade);
+            self.text(&does, put(484.0), 15.0, ink, Side::Right);
+            // What the tribe gives up by teaching them this.
+            let better = Profession::TRADES
+                .into_iter()
+                .filter(|other| shown.world.allows_trade(person, *other))
+                .max_by(|a, b| {
+                    let gift = |t: &Profession| person.attributes.gift(*t);
+                    gift(a).total_cmp(&gift(b))
+                })
+                .filter(|other| person.attributes.gift(*other) > gift + 0.05);
+            if let Some(other) = better {
+                let text = format!(
+                    "{} {}",
+                    other.name().to_lowercase(),
+                    crate::words::gift(person, other)
+                );
+                self.text(&text, put(600.0), 12.0, FADED, Side::Right);
+            }
             let terms = shown.world.terms(person.id, trade);
             let mut cost = format!("{:.0} s", terms.seconds);
             if terms.scrap > 0.0 {
                 cost += &format!(", {:.0} scrap", terms.scrap);
             }
-            self.text(&cost, put(584.0), 12.0, FADED, Side::Right);
+            self.text(&cost, put(676.0), 12.0, FADED, Side::Right);
         }
         if all.len() > ROWS {
             let more = format!("and {} more", all.len() - ROWS);

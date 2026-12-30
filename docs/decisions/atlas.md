@@ -104,7 +104,7 @@ this milestone and open to correction.
 - **Q4** Which professions are there? *Answered by D8.m5:* about ten; which ones is Q13.m5. People without one
   gather, carry and help to build.
 - **Q5** What does a change of profession cost? *Interim:* a first training takes 24 to 44 seconds and
-  no scrap. A second one takes four times as long, costs 10 scrap, the whole skill is lost and the
+  no scrap, but for the gear of those who bear arms (Q3.m7). A second one takes four times as long, costs 10 scrap, the whole skill is lost and the
   person's morale suffers for days. *Recommendation:* keep it. It hurts but can save a tribe that lost
   its last farmer.
 - **Q6** Which buildings are there, and at what price? *Interim:* camp, shelter, greenhouse,
@@ -161,15 +161,14 @@ this milestone and open to correction.
 
   | Attribute | What it changes | Counts for | Women | Men | Spread |
   | --- | --- | --- | --- | --- | --- |
-  | Strength | how fast somebody gathers and how much they carry, loading trucks, building, blows at arm's length; the strong eat more | hands, miners, scavengers, drivers, mechanics | 90 | 112 | 16 |
-  | Toughness | how much they take before they fall, healing, falling ill, how soon they tire, how safely a mother gives birth | soldiers, farmers | 105 | 97 | 16 |
-  | Swiftness | how fast they walk and run | hands, scavengers, medics, scouts | 97 | 103 | 12 |
-  | Steadiness | shooting, making vehicles | soldiers, marksmen, mechanics | 102 | 98 | 16 |
-  | Care | treating the hurt, growing food | nurses, farmers, medics | 107 | 94 | 16 |
-  | Wits | how far they see, also at the wheel, and how fast they learn a trade and get better at it | scouts, drivers, marksmen, nurses | 102 | 99 | 16 |
+  | Strength | how fast somebody gathers and how much they carry, loading trucks, building, blows at arm's length; the strong eat more | hands, miners, scavengers, drivers, mechanics | 90 | 112 | 20 |
+  | Toughness | how much they take before they fall, healing, falling ill, how soon they tire, how safely a mother gives birth | soldiers, farmers | 105 | 97 | 20 |
+  | Swiftness | how fast they walk and run | hands, scavengers, medics, scouts | 97 | 103 | 15 |
+  | Steadiness | shooting, making vehicles | soldiers, marksmen, mechanics | 102 | 98 | 20 |
+  | Care | treating the hurt, growing food | nurses, farmers, medics | 107 | 94 | 20 |
+  | Wits | how far they see, also at the wheel, and how fast they learn a trade and get better at it | scouts, drivers, marksmen, nurses | 102 | 99 | 20 |
 
-  The spread was 10 to 12 and is wider so that it matters who is taught what: a leader who taught the worst
-  suited won as often as one who taught the best.
+  The spread was 10 to 12, then 12 to 16, and is wider so that it matters who is taught what, see Q1.m7.
 - **Q2.m3** How does the player put people where they count? *Interim:* the + beside a profession lists
   who could learn it, the most suited first, with the attributes that count; the player picks.
   *Recommendation:* keep it; a button that picks for the player would take the decision away.
@@ -179,7 +178,7 @@ this milestone and open to correction.
     after a while and stay together until one dies or leaves. The player can bring two together sooner, see
     Q12.m5. Six couples start the match, two of them expecting.
   - *Conception:* 110 s on average for a couple that is at home, fed and unhurt, while the base has
-    food, water and a free bed for the child, morale of at least half, and no shots near the camp for 25 s.
+    food, water and a bed for every grown person, morale of at least half, and no shots near the camp for 25 s.
     After a shelter or a camp has fallen nobody dares for 170 s. The leader can ask everybody to wait.
   - *Pregnancy:* 150 s. In the second half she does no heavy work, does not fight and walks slower;
     a wound can cost the child (10%, later 25%), and so can a long march late on.
@@ -187,7 +186,7 @@ this milestone and open to correction.
     too; hunger, wounds and being far from home raise it. The mother then bleeds and a medic can still
     save her; a third of such children do not live. She is spared for 60 s afterwards.
   - *Childhood:* a year lasts 22 s. Infants are kept indoors for three years; children eat and drink
-    less but need a bed, lend a hand with small loads from ten on and are grown at sixteen, after about six
+    less and sleep beside their parents (Q5.m7), lend a hand with small loads from ten on and are grown at sixteen, after about six
     minutes, if they were fed. Then they learn a profession.
   - *Inheritance:* see Q12.m5.
 
@@ -318,7 +317,7 @@ this milestone and open to correction.
   the news says so. Thornwell's couples trust in their well until the ground is empty too. Before, up to one in ten
   matches between two led tribes was undecided after 90 minutes; now none is after 120. *Recommendation:* keep it; it is
   what the settlers of such a land would do, and it is felt only late.
-- **Q1.m5** How is a tribe conquered? *Interim:* a camp yields to three soldiers of one tribe who stand in it for
+- **Q1.m5** How is a tribe conquered? *Interim:* a camp yields to three soldiers of one tribe (marksmen do not count, Q3.m7) who stand in it for
   15 seconds while nobody there can fight any more. It is theirs then, with its buildings, its store, the
   vehicles beside it and everybody near it who does not fight; with a tribe's last camp goes everybody of
   that tribe who does not. Fighters who are away fight on, and may win the camp back.
@@ -377,9 +376,10 @@ this milestone and open to correction.
   woman. The panel says what somebody has from whom. *Find a partner*, for whoever is single, lists who would have
   them and what their children would be like on average; left alone, singles find each other by chance. Nobody is
   brought together who mourns somebody close, is close kin or might still run away (D5.m5). Better leaders do the same.
-  Measured on 2026-12-27 (small land, 20 matches for each way of playing): in a match of about 40 minutes descent moves the
-  average of a tribe's values by about 5 in 100, and leaders who introduce people win no more often (45 %) than leaders who
-  leave it to chance (50 %). It shapes single people, not yet who wins.
+  Where nurses look after the children they take more after the better parent (Q5.m7).
+  Measured on 2026-12-29: in a match of about 40 minutes the average of a tribe's values moves by 11 in 100, before by 6, and those
+  born to a tribe are now 1 to 4 in 100 better at what they are best at than its founders, before no better. Bringing people together on
+  purpose is still worth nothing that can be measured (1 of 100, give or take 8, 160 matches).
   *Recommendation:* keep the rule as it is told here; it can be said in a sentence, and two people good at the same thing have children
   who are better at it than most. If descent is to decide more, let the player choose who has children first while beds
   are short; making children differ more from each other would only add chance.
@@ -397,25 +397,37 @@ this milestone and open to correction.
   twice as far away, between hands and trucks; the marksman outranges a soldier and is worth little on the move or up
   close; the nurse works in a nursery and helps at births, which was the medic's. They wear the garb of the six there are in
   other colours, and mine and nursery use two buildings there are, until the owner has settled which ten there are.
-  Without scouts a leader who weighs what is worth going out for wins 19 of 100 matches fewer, without hauling far fewer still.
-  For the medic, the nurse, the scavenger and the marksman no use can be measured: without one of them the same leader wins
-  between 4 fewer and 1 more (small land against *normal*, 120 matches each on seeds nothing was tuned on; a figure may be off by
-  ten). Before Q1.m6 to Q3.m6 a leader without a medic, scavengers or marksmen won 7 to 8 more (200 matches), so they no longer
-  cost anything. For that the scavenger carries three times as much as a hand and alone takes dead machines
-  apart, the nurse's children grow up 70 instead of 30 % faster, and the medic saves enemies too. The mine still pays only with
-  people who were taken.
-  *Recommendation:* play with these ten before changing them again; a person may use them better than a script. If they still
-  do not matter then, join the marksman to the soldier and the nurse to the medic rather than raise numbers further.
+  What each is worth to a leader that weighs what is worth going out for, as matches lost in 100 without it, against *normal* on seeds
+  nothing was tuned on (1001 to 1400; small: 400 matches, medium and large: 240; a figure may be off by 6 on small land, by 8 on the others):
+
+  | Without | Small, before | now | Medium, before | now | Large, before | now | Where it pays |
+  | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+  | farmers | 33 | 32 | | | | | always; Kestrels, who are few, miss them half as much |
+  | scouts | 21 | 19 | | | | | wherever there is fog; on a clear day nothing |
+  | drivers | 26 | 10 | | | | | where the camp hauls; Lanternfolk and Kestrels hardly miss them on small land |
+  | mechanics | 2 | 4 | 16 | 7 | 7 | 7 | Rustmarch above all, who lose 30 without; the others can do without |
+  | soldiers | −15 | 22 | −6 | 12 | −15 | 8 | wherever camps are to be taken; before, marksmen did it better |
+  | nurses | −7 | 12 | 2 | 10 | −9 | 0 | small and medium land |
+  | medics | −1 | 6 | 10 | 3 | 3 | 0 | small land, where few fight and each counts |
+  | marksmen | 0 | 1 | 10 | 6 | −6 | −1 | medium land, barely |
+  | scavengers | −4 | −6 | −1 | −3 | −3 | −1 | without trucks: 16 on small land, 15 on medium; before 2 and 4. With trucks they rather cost |
+  | miners | 0 | 1 | 0 | −1 | 0 | −5 | without trucks: 16 on small land, 8 on medium |
+
+  Medic, marksman and scavenger were looked at again on seeds 1401 to 1800: 8 (give or take 4) for the medic on small land, 5 (give or
+  take 5) for the marksman on medium land. A tribe without trucks wins less often than one that hauls, with miners and scavengers too: 28 instead of 45 of 100
+  on small land. It is a way to play, or what is left when the trucks are lost; no leader chooses it by itself.
+  *Recommendation:* keep the ten. The marksman is still the weakest: before raising a number, see whether a person who posts them behind walls or on
+  high ground, as no leader does, gets more out of them. Let leaders that haul teach fewer scavengers.
 - **Q1.m6** What does a raid bring home? *Interim:* people, vehicles and what they carry, not only shots. Whoever does not
   fight and is reached far from their camp (90 m) by an armed enemy who gives quarter gives up, unless one of their own who can
   fight is within 48 m. On foot one has to come within 6 m, 10 m to a slow vehicle, with a manned gun 15 m. The driver
   drives the truck to the captor's camp with its load. Those who are taken count as conquered (D5.m5): they are kept in at first and
   may run. Who gives no quarter shoots instead and takes nobody. *Recommendation:* keep it; it is one rule for
   hauling, gathering, scouting and raiding, and the answer to it, an escort, was there already.
-- **Q2.m6** What is scrap for once the camp stands? *Interim:* plates. A soldier or marksman at a camp puts a set on for 10 scrap
+- **Q2.m6** What is scrap for once the camp stands? *Interim:* plates. A soldier or marksman at a camp puts a set on for about 10 scrap (Q2.m7)
   while the tribe has a workshop somewhere; it stops two fifths of a hit for as long as they live, but nothing of a marksman's round
-  or a gun on wheels. Without plates the leader wins 5 of 100 fewer, which may be chance (nine
-  either way), and on medium and large land scrap still piles up from the twentieth minute on. *Recommendation:* keep it, and
+  or a gun on wheels. Before Q2.m7 and Q3.m7 a leader without plates won 5 of 100 fewer, which may be
+  chance, and scrap piled up; after 30 minutes 96 (small land) to 236 (medium) lie in store now, before 131 to 383. *Recommendation:* keep it, and
   play with it; it gives marksmen and buggies somebody to be good against.
 - **Q3.m6** Who may take the wounded? *Interim:* a medic saves the wounded of an enemy too where nobody of theirs can fight
   within 30 m, and those are the medic's tribe's then. Whoever falls bleeds for 80 seconds instead of 50. *Recommendation:* keep
@@ -438,3 +450,33 @@ this milestone and open to correction.
 
   Before, raids were worth nothing on small land and cost 6 to 10 on the others. On medium land they still are not worth it.
   *Recommendation:* keep it, and play on medium land before tuning it.
+- **Q1.m7** How much does it matter who does a job? *Interim:* a lot. What somebody gets done in a trade grows with the third
+  power of how well they are made for it, so a tenth more of what counts gives a third more done; and people differ more
+  (Q1.m3). The panel says it as a number (×1.3), beside what they would be better at and whom the choice takes away: whether she
+  expects or nurses a child, or that he is a driver now. Before, a tribe that placed people without looking won as often as one that
+  looked (1 of 100 fewer, give or take 4); now it wins 10 fewer, one that gives everybody the work they are worst at 18 fewer (3 before), and one that
+  goes by sex alone 11 fewer on small land (880 matches each, 400 for the last, on seeds nothing was tuned on). *Recommendation:* keep it. If it should decide less, let it grow with the square; do not make people more alike.
+- **Q2.m7** What does the mechanic's skill buy? *Interim:* cheaper plates. They are made in a workshop, a set for 10 scrap with ordinary
+  hands, 5 with the best and 20 with the worst, and without a mechanic there are none. *Recommendation:* keep it.
+- **Q3.m7** What sets a soldier and a marksman apart? *Interim:* three things. Only soldiers can take a camp, so a tribe of marksmen
+  conquers nobody. A marksman hits the gunner of a gun on wheels, but less than half as often within 16 m. And the rifles cost scrap, 10 for a
+  soldier and 25 for a marksman, where they were free. *Recommendation:* keep it; the price alone did not make a difference,
+  who can take a camp did.
+- **Q4.m7** What does a medic do for a fight? *Interim:* gives fighters back. Whom a good medic saves is well enough to fight on and does what they
+  were told to; and who is wounded but still stands is patched up on the spot. Medics go along, one for every ten. The news says who saved
+  whom, and of whoever bled to death whether no medic was near or there is none. *Recommendation:* keep it.
+- **Q5.m7** What does a nurse change but how fast children grow? *Interim:* two things. Where nurses look after all children, mothers are
+  up twice as soon and have the next child twice as soon. And a child takes more after the better of its parents in each value,
+  the more of its childhood it was looked after. For that to count children need no bed of their own: beds kept couples from having children for
+  more than half of a match, whatever else a tribe did, and the owner sees women as what limits births, not huts.
+  *Recommendation:* keep it.
+- **Q6.m7** What is there for scavengers once the wrecks nearby are gone? *Interim:* the battlefield. Whoever bore arms leaves 6 scrap where they
+  fell, and a machine that was shot leaves 100, before 45. *Recommendation:* keep it; it is a reason to hold the field after a
+  fight, as in Q3.m6.
+- **Q7.m7** How does a leader choose what to teach? *Interim:* a hard one reads the match: medics for those under arms, nurses for the children,
+  scavengers for the wrecks in reach, marksmen once it met guns on wheels and few where camps are near each other, miners
+  where nobody hauls. It teaches who is best made for it compared with what else they could do. Easy and ordinary ones
+  go by fixed numbers. *Recommendation:* keep it; it is how the numbers in Q13.m5 were measured, and a hard enemy plays better by it.
+- **Q8.m7** What is a mine for? *Interim:* scrap without anybody going out. Miners dig twice as fast as they did, and a camp still has
+  500 in the ground. Without trucks a tribe wins 16 of 100 more on small land with three miners than without any, 8 on medium;
+  one that hauls does not miss them. *Recommendation:* keep it: a mine is what a tribe lives on that does not go out, and work for those who might run.

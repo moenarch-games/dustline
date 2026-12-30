@@ -96,7 +96,9 @@ pub fn advice(world: &World, us: TribeId, base: BaseId) -> Option<&'static str> 
             "A mechanic builds three times as fast: teach one"
         } else if stock[Resource::Water] < 25.0 && !stands(BuildingKind::Condenser) {
             "Water runs low: build a condenser"
-        } else if world.beds(base) < people && !unbuilt(world, base, BuildingKind::Shelter) {
+        } else if world.beds(base) < world.sleepers(base)
+            && !unbuilt(world, base, BuildingKind::Shelter)
+        {
             "Not everybody has a bed: build a shelter"
         } else if let (Some(kind), true) = (own, count(Profession::Farmer) >= 3) {
             match kind {
@@ -499,7 +501,8 @@ impl Hud {
         ];
         let bare = |id: &&PersonId| world.may_wear_plates(&world.people[id.index()]);
         let bare = people.iter().filter(bare).count();
-        let plates = format!("Plates: {:.0} scrap", bare.max(1) as f32 * PLATES);
+        let price = world.plates_cost(shown.us).unwrap_or(PLATES);
+        let plates = format!("Plates: {:.0} scrap", bare.max(1) as f32 * price);
         if people
             .iter()
             .any(|id| world.people[id.index()].is_soldier() && !world.people[id.index()].plated)
@@ -508,7 +511,7 @@ impl Hud {
                 &plates,
                 Button::Plate,
                 bare > 0,
-                "Made in a workshop. They stop much of a rifle shot; long rifles and guns on wheels go through.",
+                "A mechanic with a workshop makes them, a better one from less scrap. They stop much of a rifle shot; long rifles and guns on wheels go through.",
             ));
         }
         if let [one] = people.as_slice()

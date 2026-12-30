@@ -179,7 +179,7 @@ fn nobody_outruns_a_gun_on_wheels() {
     assert!(!caught(false));
 }
 
-/// Eight with plates beat eight without, and a camp without a workshop makes none.
+/// Eight with plates beat eight without.
 #[test]
 fn plates_win_an_even_fight() {
     let mut up = [0; 2];
@@ -203,8 +203,9 @@ fn plates_win_an_even_fight() {
     assert!(up[0] > up[1] + 8, "{up:?}");
 }
 
+/// A mechanic with a workshop makes plates, a better one from less scrap.
 #[test]
-fn plates_are_made_in_a_workshop() {
+fn mechanics_make_plates_in_a_workshop() {
     let mut world = quiet();
     let camp = world.bases[0].at;
     let soldier = posted(&mut world, US, Profession::Soldier, camp + Vec2::X * 9.0);
@@ -216,12 +217,19 @@ fn plates_are_made_in_a_workshop() {
     assert_eq!(answer, Err(dustline_sim::Refusal::NoWorkshop));
     let post = world.buildings.iter_mut().find(|b| b.base == BaseId(0));
     post.unwrap().kind = dustline_sim::BuildingKind::Workshop;
+    let answer = world.apply(US, &order);
+    assert_eq!(answer, Err(dustline_sim::Refusal::NoWorkshop), "by nobody");
+    let mechanic = posted(&mut world, US, Profession::Mechanic, camp - Vec2::X * 9.0);
+    let usual = dustline_sim::Attributes::usual(dustline_sim::Sex::Man);
+    world.people[mechanic.index()].attributes = usual;
+    world.people[mechanic.index()].skill = 0.0;
+    let poor = world.plates_cost(US).unwrap();
+    world.people[mechanic.index()].skill = 1.0;
+    let price = world.plates_cost(US).unwrap();
+    assert!(price < 0.6 * poor, "{price} against {poor}");
     world.apply(US, &order).unwrap();
     assert!(world.people[soldier.index()].plated);
-    assert_eq!(
-        world.bases[0].stock[Resource::Scrap],
-        20.0 - dustline_sim::combat::PLATES
-    );
+    assert_eq!(world.bases[0].stock[Resource::Scrap], 20.0 - price);
 }
 
 /// A truck that goes along with soldiers feeds them far from home, until it is empty.
