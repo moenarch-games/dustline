@@ -380,7 +380,7 @@ pub fn need(
         )),
         Profession::Nurse => {
             let children = world.residents(base).filter(|p| !p.is_grown()).count();
-            let cared = world.bases[base.index()].reared * 100.0;
+            let cared = world.bases[base.index()].reared.abs() * 100.0;
             (children > 0)
                 .then(|| format!("{children} children here, {cared:.0}% of them looked after."))
         }

@@ -665,7 +665,7 @@ impl Hud {
         let base = &shown.world.bases[shown.base.index()];
         let cared = match trade {
             Profession::Nurse if people.iter().any(|p| !p.is_grown()) => {
-                Some((base.reared, "reared"))
+                Some((base.reared.abs(), "reared"))
             }
             _ => None,
         };

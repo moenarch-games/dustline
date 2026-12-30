@@ -434,7 +434,8 @@ this milestone and open to correction.
   power of how well they are made for it, so a tenth more of what counts gives a third more done; and people differ more
   (Q1.m3). The panel says it as a number (×1.3), beside what they would be better at and whom the choice takes away: whether she
   expects or nurses a child, or that he is a driver now. Before, a tribe that placed people without looking won as often as one that
-  looked (@BEFORE); now it wins @AFTER. *Recommendation:* keep it. If it should decide less, let it grow with the square; do not make people more alike.
+  looked (1 of 100 fewer, give or take 4); now it wins 10 fewer, one that gives everybody the work they are worst at 18 fewer (3 before), and one that
+  goes by sex alone 11 fewer on small land (880 matches each, 400 for the last, on seeds nothing was tuned on). *Recommendation:* keep it. If it should decide less, let it grow with the square; do not make people more alike.
 - **Q2.m7** What does the mechanic's skill buy? *Interim:* cheaper plates. They are made in a workshop, a set for 10 scrap with ordinary
   hands, 5 with the best and 20 with the worst, and without a mechanic there are none. *Recommendation:* keep it.
 - **Q3.m7** What sets a soldier and a marksman apart? *Interim:* three things. Only soldiers can take a camp, so a tribe of marksmen
@@ -457,4 +458,5 @@ this milestone and open to correction.
   where nobody hauls. It teaches who is best made for it compared with what else they could do. Easy and ordinary ones
   go by fixed numbers. *Recommendation:* keep it; it is how the numbers in Q13.m5 were measured, and a hard enemy plays better by it.
 - **Q8.m7** What is a mine for? *Interim:* scrap without anybody going out. Miners dig twice as fast as they did, and a camp still has
-  500 in the ground. @MINER
+  500 in the ground. Without trucks a tribe wins 16 of 100 more on small land with three miners than without any, 8 on medium;
+  one that hauls does not miss them. *Recommendation:* keep it: a mine is what a tribe lives on that does not go out, and work for those who might run.
