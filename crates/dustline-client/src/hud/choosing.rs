@@ -116,9 +116,9 @@ impl Hud {
             // Whoever was taken from their people might run, but not from closed work.
             let runs = crate::words::flight(person);
             let now = match person.profession {
+                _ if person.carrying.is_some() => "expecting",
                 _ if runs.is_some() && !trade.is_closed() => "may run",
                 _ if runs.is_some() => "captive",
-                _ if person.carrying.is_some() => "expecting",
                 _ if !person.is_grown() => "a child",
                 Profession::Hand => "",
                 known => known.name(),
