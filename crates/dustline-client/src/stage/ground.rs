@@ -30,8 +30,9 @@ fn line(land: &Land, i: u32) -> f32 {
 /// The ground's colour until its layers have come.
 pub const SAND: Vec3 = Vec3::new(0.52, 0.355, 0.2);
 
-/// The layers of the field's ground as two arrays of textures and how they cover each other.
-pub fn layers(world: &mut World, field: &Field) -> LayeredSurface {
+/// The layers of the field's ground as two arrays of textures and how they cover each other. A
+/// `reduced` ground lets them repeat as they are, for half the work.
+pub fn layers(world: &mut World, field: &Field, reduced: bool) -> LayeredSurface {
     let colors: Vec<_> = field.ground.iter().map(|l| l.color.clone()).collect();
     let normals: Vec<_> = field.ground.iter().map(|l| l.normal.clone()).collect();
     let library = LayerLibrary {
@@ -54,11 +55,15 @@ pub fn layers(world: &mut World, field: &Field) -> LayeredSurface {
             } else {
                 0.97
             },
-            stochastic: Stochastic::Hex(HexTiling {
-                seed: index as u32 + 1,
-                rotation,
-                ..HexTiling::default()
-            }),
+            stochastic: if reduced {
+                Stochastic::None
+            } else {
+                Stochastic::Hex(HexTiling {
+                    seed: index as u32 + 1,
+                    rotation,
+                    ..HexTiling::default()
+                })
+            },
             ..SurfaceLayer::new(index as u32, field.ground[index].metres)
         }
     };

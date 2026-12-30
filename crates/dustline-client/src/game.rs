@@ -266,7 +266,9 @@ impl Game {
     ///
     /// If they lack what the game cannot do without.
     pub fn stock(&mut self, gpu: &mut Gpu, kits: Kits) -> Result<(), String> {
-        self.stage.stock(&mut gpu.world, &self.play.world, kits)
+        let reduced = gpu.renderer() == "webgl2";
+        self.stage
+            .stock(&mut gpu.world, &self.play.world, kits, reduced)
     }
 
     /// A user gesture happened: the browser lets sound start.

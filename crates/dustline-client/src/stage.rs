@@ -173,9 +173,15 @@ impl Stage {
         }
     }
 
-    /// Takes the models of everything from the kits from now on.
-    pub fn stock(&mut self, world: &mut World, sim: &Sim, kits: Kits) -> Result<(), String> {
-        let layers = ground::layers(world, &kits.field);
+    /// Takes the models of everything from the kits from now on; `reduced` for a slow renderer.
+    pub fn stock(
+        &mut self,
+        world: &mut World,
+        sim: &Sim,
+        kits: Kits,
+        reduced: bool,
+    ) -> Result<(), String> {
+        let layers = ground::layers(world, &kits.field, reduced);
         let cast = Cast::new(world, sim, kits.models, kits.field)?;
         world.set_material(self.land.1, &ground::material(layers, &cast.wear));
         self.cast = Some(cast);
