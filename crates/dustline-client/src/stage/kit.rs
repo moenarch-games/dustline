@@ -1,5 +1,5 @@
-//! The wasteland kit: a pinned release of moritzbrantner/asset-tooling (`assets/wasteland-kit.pin.json`,
-//! `scripts/fetch-kit.sh`), read into meshes. Its models are trees of rigid nodes in up to three
+//! The wasteland kit (`assets/kits/wasteland-kit`, made by `kits/wasteland-kit.ts`), read into meshes.
+//! Its models are trees of rigid nodes in up to three
 //! layers and levels of detail. A survivor's limbs become the joints of a skinned mesh in which every
 //! corner hangs on one of them, so that a figure in any pose is one instance of the same mesh.
 

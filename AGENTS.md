@@ -16,7 +16,7 @@ A real-time strategy game about a tribe of survivors, for desktop and browser. T
 - `land::Land` is the only thing the rest of the game knows about the terrain and the scenery on it. rust-kernels' noise makes it; nothing outside `land.rs` names the generator.
 - The simulation is deterministic: no clock, no ambient randomness (`hash::Chance` is the only source), `libm` for transcendental functions (`crates/dustline-sim/clippy.toml` refuses the standard library's). `scripts/cross-build-hashes.sh` checks that native and `wasm32` agree bit for bit.
 - Reusable physics, rendering, audio, input and settings belong in their own repositories, pinned by commit in `Cargo.toml`. Report what they lack there; keep a workaround here small and name its issue.
-- Models, ground and movements are made in asset-tooling (`docs/wasteland-kit.md` and `docs/wasteland-field.md` there) and only pinned here: `assets/wasteland-kit.pin.json` and `assets/wasteland-field.pin.json`, fetched by `scripts/fetch-kit.sh`. No art is made or kept in this repository. `DUSTLINE_KIT=DIR` and `DUSTLINE_FIELD=DIR` show an unreleased build of them. Without them there is nothing to show: a match waits until they have come.
+- Models, ground and movements are made in Blender by the recipes in `kits/` (`kits/README.md` says how to change one) and committed in `assets/kits/`; asset-tooling is the tool that runs the recipes. `DUSTLINE_KIT=DIR` and `DUSTLINE_FIELD=DIR` show another build of them. Without them there is nothing to show: a match waits until they have come.
 - `docs/decisions/atlas.md` separates the owner's decisions from open questions. Do not record your own choice as decided.
 
 ## Checks

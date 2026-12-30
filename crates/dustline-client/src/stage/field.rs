@@ -1,5 +1,4 @@
-//! The wasteland field: a pinned release of moritzbrantner/asset-tooling
-//! (`assets/wasteland-field.pin.json`, `scripts/fetch-kit.sh`) with the layers of the ground, what
+//! The wasteland field (`assets/kits/wasteland-field`, made by `kits/wasteland-field.ts`) with the layers of the ground, what
 //! grows and lies on it, how the people of the wasteland kit move, a crow and a dog.
 
 use super::kit::{Clip, document};

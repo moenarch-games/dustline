@@ -1,0 +1,24 @@
+{
+  "recipe": {
+    "script": "adapters/blender/wasteland_kit.py",
+    "sha256": "987a1a11924cd33f62e211784380ff002c6400aba6611ac9a31cc07e76c9e7f5",
+    "atlas": {
+      "script": "adapters/blender/wasteland_atlas.py",
+      "sha256": "7b4d29cef244b4d34b5fa5d594a29974e17bc32b812d022ed2757d6c6957949d"
+    },
+    "common": {
+      "script": "adapters/blender/kit_common.py",
+      "sha256": "073bff957d67bc536a9225d12b30d0ec3b54d30bab00c41d9a8ed5bb6035292a"
+    },
+    "blenderVersion": "5.3.0"
+  },
+  "release": "wasteland-kit",
+  "descriptor": {
+    "schemaVersion": 1,
+    "kind": "wasteland-kit-descriptor",
+    "mediaType": "application/json",
+    "sha256": "51207e3e2359ddb59ada5c508947746544681133ec121d32f85f5fd7f15734b5",
+    "byteLength": 96565,
+    "metadata": {}
+  }
+}

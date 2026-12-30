@@ -70,6 +70,11 @@ The next six answer questions about D1.m5 to D3.m5 (owner, 2026-12-26).
   inheritance". Which six was not said, see Q1.m3.
 - **D10.m5** The risk that a conquered person runs away gets smaller as time passes since they were taken: "the risk fades with
   time." (2026-12-26). It answers whether it fades in Q3.m5; how fast was not said.
+- **D11.i24** (owner, 2026-12-30): The models live in this repository, with the recipes that build them. The owner had
+  said of Household: "I think we shouldn't commit models to asset-tooling anymore, because it will bloat the repo. We
+  should let the models be in household or create special kits and push them to moenarch-games, if we are dealing with
+  shared assets." Asked whether the existing kits that only one game uses should move into that game, the owner
+  answered "Yes". asset-tooling stays the tool.
 
 ### Applied from elsewhere
 
@@ -81,6 +86,7 @@ this milestone and open to correction.
   kit follows from that.
 - **A2** (2026-12-24): that kit lives in moritzbrantner/asset-tooling (#1366) and Dustline only pins a
   release of it, like the other games. The home was the requester's reading, not the owner's word.
+  Superseded by D11.i24.
 
 ## Questions
 

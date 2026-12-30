@@ -1,7 +1,0 @@
-{
-  "release": "wasteland-field",
-  "tar": "https://github.com/moritzbrantner/asset-tooling/releases/download/wasteland-field/wasteland-field.kit.tar",
-  "sha256": "bff58aff8a4b411e160cce60a543d53f224c5192cd02431082b24d110fa10439",
-  "manifestSha256": "1c830c47702437ea0ea85a0c9c96bde0f77440a1f7aca05f0a19127fc269111e",
-  "assetTooling": "582ea2187f1b40348af6cac6b8c9f70c1c4baf4a"
-}
