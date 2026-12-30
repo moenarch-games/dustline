@@ -134,7 +134,13 @@ pub struct Scene<'a> {
 }
 
 impl Cast {
-    pub fn new(world: &mut World, sim: &Sim, kit: Kit, mut field: Field) -> Result<Self, String> {
+    pub fn new(
+        world: &mut World,
+        sim: &Sim,
+        kit: Kit,
+        mut field: Field,
+        reduced: bool,
+    ) -> Result<Self, String> {
         let painted = world.add_material(&plain(Vec3::ONE, 0.9));
         let rock = &field.ground[3];
         let (color, relief) = (
@@ -155,7 +161,7 @@ impl Cast {
             ..plain(Vec3::new(1.35, 1.12, 0.95), 0.95)
         });
         let mut growth = Growth::default();
-        growth.stock(world, &field);
+        growth.stock(world, &field, reduced);
         let mut wildlife = Wildlife::default();
         wildlife.stock(world, &mut field);
         let mut this = Self {
@@ -406,7 +412,7 @@ impl Cast {
         let now = clock(sim, share);
         self.folk.begin(now);
         self.show_land(world, sim, eyes);
-        self.growth.show(world, sim, eyes, self.painted);
+        self.growth.show(world, sim, eyes, self.painted, self.eye);
         self.wildlife.show(world, sim, eyes, self.painted, now);
         for person in &sim.people {
             let shown = if person.is_here() {

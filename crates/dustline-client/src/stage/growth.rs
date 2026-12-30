@@ -20,6 +20,8 @@ const REFUSE: [&str; 7] = ["tyre", "sheet", "planks", "rubble", "drum", "pipe", 
 /// Square metres of land to a tuft, and to a few stones, where they may be.
 const TUFT: f32 = 20.0;
 const STONE: f32 = 70.0;
+/// Metres from the camera beyond which a slow renderer leaves it out.
+const NEAR: f32 = 95.0;
 /// In so many frames every piece is looked after once.
 const ROUNDS: usize = 12;
 
@@ -41,6 +43,8 @@ pub struct Growth {
     round: usize,
     /// How many buildings there were when it was last looked where they stand.
     buildings: usize,
+    /// For a slow renderer: only what is near the camera is there, and casts no shadow.
+    reduced: bool,
 }
 
 struct Sower<'a> {
@@ -216,7 +220,8 @@ impl Sower<'_> {
 }
 
 impl Growth {
-    pub fn stock(&mut self, world: &mut World, field: &Field) {
+    pub fn stock(&mut self, world: &mut World, field: &Field, reduced: bool) {
+        self.reduced = reduced;
         let kinds = GRASS.iter().chain(&THORN).chain(&STONES).chain(&REFUSE);
         for piece in kinds.copied().chain(["bones", "pole", "sign"]) {
             if let Some(mesh) = field.pieces.get(piece) {
@@ -252,7 +257,15 @@ impl Growth {
         self.round = ROUNDS;
     }
 
-    pub fn show(&mut self, world: &mut World, sim: &Sim, eyes: Eyes, material: MaterialId) {
+    /// Shows what `eyes` can see of it from `eye`.
+    pub fn show(
+        &mut self,
+        world: &mut World,
+        sim: &Sim,
+        eyes: Eyes,
+        material: MaterialId,
+        eye: Vec3,
+    ) {
         // Only what is known to stand: a bare place would give a building away.
         let known = |b: &&dustline_sim::Building| {
             !b.gone && eyes.see(sim, Target::Building(b.id)) || eyes.memory(sim, b.id).is_some()
@@ -269,7 +282,9 @@ impl Growth {
         self.round = if first { 0 } else { (self.round + 1) % ROUNDS };
         let (from, step) = if first { (0, 1) } else { (self.round, ROUNDS) };
         for grown in self.all.iter_mut().skip(from).step_by(step) {
-            let light = eyes.clear(sim, grown.at).filter(|_| !grown.covered);
+            let near = !self.reduced || eye.distance(grown.place.w_axis.truncate()) < NEAR;
+            let light = eyes.clear(sim, grown.at);
+            let light = light.filter(|_| near && !grown.covered);
             if light == grown.drawn.map(|(_, light)| light) {
                 continue;
             }
@@ -284,7 +299,7 @@ impl Growth {
             };
             let shown = render_engine::world::Instance {
                 shadow: ShadowCasting {
-                    sun_cascades: 2,
+                    sun_cascades: if self.reduced { 0 } else { 2 },
                     ..ShadowCasting::ALL
                 },
                 appearance: Appearance {

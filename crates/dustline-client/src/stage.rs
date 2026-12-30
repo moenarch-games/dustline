@@ -182,7 +182,7 @@ impl Stage {
         reduced: bool,
     ) -> Result<(), String> {
         let layers = ground::layers(world, &kits.field, reduced);
-        let cast = Cast::new(world, sim, kits.models, kits.field)?;
+        let cast = Cast::new(world, sim, kits.models, kits.field, reduced)?;
         world.set_material(self.land.1, &ground::material(layers, &cast.wear));
         self.cast = Some(cast);
         Ok(())
