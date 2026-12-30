@@ -15,14 +15,14 @@ use crate::gpu::Gpu;
 use crate::hud::{Button, Choice, Hud, News, Selection, Shown, Sort, Thing, is_idle};
 use crate::menu::{Left, Menu};
 use crate::settings::{Setting, Settings};
-use crate::stage::{Eyes, Ghost, Kit, Mark, Motion, Stage};
+use crate::stage::{Eyes, Ghost, Kits, Mark, Motion, Stage};
 use crate::store::{self, Kept};
 use dustline_sim::land::bearing;
 use dustline_sim::replay::Match;
 use dustline_sim::rival::{Doctrine, Mind, THINKS_EVERY};
 use dustline_sim::{
     BaseId, BuildingKind, Command, Event, Known, Order, PersonId, Refusal, Route, Setup, Source,
-    TICK, TribeId, Unit, VehicleId, VehicleKind,
+    TICK, Target, TribeId, Unit, VehicleId, VehicleKind,
 };
 use render_engine::glam::{Vec2, Vec3};
 use render_engine::grading::{ColorGrading, ColorGradingGlobal, ColorGradingSection};
@@ -110,8 +110,8 @@ pub struct Game {
     /// The frame's size, and physical pixels per layout pixel.
     size: Vec2,
     density: f32,
-    /// Ticks the particles have not seen yet.
-    particle_steps: u32,
+    /// Seconds of the match the particles have not seen yet.
+    unseen: f32,
     shots: u32,
     /// Shots between two enemies.
     #[cfg(not(target_arch = "wasm32"))]
@@ -232,7 +232,7 @@ impl Game {
             last_click: (0.0, None),
             size: Vec2::new(gpu.size().0 as f32, gpu.size().1 as f32),
             density: 1.0,
-            particle_steps: 0,
+            unseen: 0.0,
             shots: 0,
             #[cfg(not(target_arch = "wasm32"))]
             clash: 0,
@@ -254,9 +254,21 @@ impl Game {
         self.density = density;
     }
 
-    /// Shows everything with the models of `kit` from now on.
-    pub fn stock(&mut self, gpu: &mut Gpu, kit: Kit) {
-        self.stage.stock(&mut gpu.world, &self.play.world, kit);
+    /// Leaves the panels out from now on, for a picture.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn lay_bare(&mut self) {
+        self.bare = true;
+    }
+
+    /// Shows everything with the models of `kits`, and plays, from now on.
+    ///
+    /// # Errors
+    ///
+    /// If they lack what the game cannot do without.
+    pub fn stock(&mut self, gpu: &mut Gpu, kits: Kits) -> Result<(), String> {
+        let reduced = gpu.renderer() == "webgl2";
+        self.stage
+            .stock(&mut gpu.world, &self.play.world, kits, reduced)
     }
 
     /// A user gesture happened: the browser lets sound start.
@@ -273,6 +285,7 @@ impl Game {
         self.motion = Motion::default();
         self.motion.read(&self.play.world);
         self.stage.restart(&mut gpu.world, &self.play.world);
+        self.effects.restart();
         self.camera = camera_at(&self.play);
         let home = self.play.world.bases_of(US).next();
         self.base = home.map_or(BaseId(0), |base| base.id);
@@ -850,7 +863,22 @@ impl Game {
                     }
                     #[cfg(target_arch = "wasm32")]
                     let _ = (by, against);
-                    self.stage.shot(from, to, heavy);
+                    if shooter.is_some() {
+                        let from = crate::effects::muzzle(from, to, heavy);
+                        self.stage.shot(from, to, heavy);
+                    }
+                }
+                Event::Destroyed(target) => {
+                    let world = &self.play.world;
+                    let (at, reach) = match target {
+                        Target::Building(id) => {
+                            let building = &world.buildings[id.index()];
+                            (building.at, building.kind.spec().half.x + 1.5)
+                        }
+                        Target::Vehicle(id) => (world.vehicles[id.index()].spot(), 3.6),
+                        Target::Person(_) => continue,
+                    };
+                    self.stage.char(&mut gpu.world, at, reach);
                 }
                 Event::Founded(id) if self.play.world.bases[id.index()].tribe == US => {
                     self.base = id;
@@ -919,8 +947,9 @@ impl Game {
             self.save();
         }
         let mut ticks = 0;
-        if !self.paused && !self.help_open {
+        if !self.paused && !self.help_open && self.stage.has_kit() {
             self.owed += seconds * f32::from(self.speed);
+            self.unseen += seconds * f32::from(self.speed);
             while self.owed >= TICK {
                 if ticks == MOST_TICKS {
                     self.owed = 0.0;
@@ -931,7 +960,6 @@ impl Game {
                 ticks += 1;
             }
         }
-        self.particle_steps = (self.particle_steps + ticks).min(MOST_PARTICLE_STEPS);
         self.stage.pass(seconds);
         self.reports.pass(seconds);
         self.refusal = self
@@ -1051,7 +1079,13 @@ impl Game {
         }
         let raised = eye + Vec3::Y * self.stage.recoil.camera(eye);
         let mut scene = scene(raised, forward, self.camera.distance());
-        let steps = std::mem::take(&mut self.particle_steps);
+        // What flies about goes on in every frame, not only with a tick of the match.
+        let unseen = std::mem::take(&mut self.unseen);
+        let steps = (unseen / TICK - 0.01).ceil().max(0.0) as u32;
+        let steps = (
+            steps.min(MOST_PARTICLE_STEPS),
+            (unseen / steps.max(1) as f32).min(TICK),
+        );
         let items = if self.bare { &[] } else { self.hud.items() };
         gpu.render(&mut scene, items, steps)
     }
@@ -1179,7 +1213,7 @@ impl Game {
         let stock = world.bases[self.base.index()].stock;
         serde_json::json!({
             "renderer": renderer,
-            "models": if self.stage.has_kit() { "kit" } else { "plain" },
+            "models": if self.stage.has_kit() { "kit" } else { "none" },
             "seed": world.setup.seed,
             "setup": self.menu.as_ref().map_or(&world.setup, |menu| &menu.setup),
             "menu": self.menu.as_ref().map(|menu| match &menu.left {
@@ -1268,7 +1302,9 @@ fn scene(eye: Vec3, forward: Vec3, distance: f32) -> Scene {
             shadows: Some(SunShadows {
                 first_cascade_far_bound: (distance * 1.1).clamp(30.0, 120.0),
                 max_distance: (distance * 3.0).clamp(140.0, 420.0),
-                min_caster_texels: 1.0,
+                // The engine takes skinned figures for casters without a size and would leave them out
+                // (moritzbrantner/render-engine#708).
+                min_caster_texels: 0.0,
                 ..SunShadows::default()
             }),
         }),

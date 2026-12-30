@@ -127,7 +127,8 @@ this milestone and open to correction.
   *Recommendation:* keep it until there is a way to bring fuel to a stranded vehicle.
 - **Q12** Which look does the game have? *Interim:* the wasteland kit of
   moritzbrantner/asset-tooling#1366: people told by head, hands and silhouette, vehicles and buildings of containers, sheet metal and tarpaulin, clean light only where
-  something still works. A tribe is told by the colour of its roofs, shoulders and bonnets.
+  something still works. A tribe is told by the colour of its roofs, shoulders and bonnets. The ground, what grows on it
+  and how everybody moves come from its `wasteland-field`.
   *Recommendation:* look at the kit's review pictures and say what is wrong with the direction
   before more of it is made.
 - **Q1.i12** Which tribes are there? *Interim:* five, Lanternfolk, Rustmarch, Saltwalkers, Thornwell and

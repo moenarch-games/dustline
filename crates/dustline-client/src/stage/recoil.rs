@@ -45,6 +45,10 @@ impl Recoil {
         self.share = share.clamp(0., 1.);
         self.amount = amount.clamp(0., 1.);
     }
+    /// How much of it the player wants to see.
+    pub fn amount(&self) -> f32 {
+        self.amount
+    }
     fn envelope(&self, impulse: &Impulse, duration: f32) -> f32 {
         let age = ((self.tick - impulse.tick) as f32 + self.share) * TICK;
         self.amount * (1. - age / duration).max(0.).powi(2)

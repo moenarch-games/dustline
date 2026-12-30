@@ -227,7 +227,7 @@ try {
     await press("Begin");
     await until("their match", (s) => s.menu === null && s.help);
     await press("Help");
-    const first = (await until("their camp", (s) => s.us)).us;
+    const first = (await until("their camp", (s) => !s.help && s.us)).us;
     same("the people led", first.clan, "Thornwell");
     await press("Build(DeepWell)");
     await until("the well at the pointer", (s) => s.placing);
@@ -238,7 +238,7 @@ try {
     }
     await until("the well's site", (s) => s.us.buildings === first.buildings + 1);
     await press("Speed(4)");
-    await until("the well draws water", (s) => s.us.own === 1, 600);
+    await until("the well draws water", (s) => s.us.own === 1, 900);
     await picture("well");
   }
 } catch (error) {

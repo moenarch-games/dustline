@@ -6,6 +6,7 @@ mod app;
 mod audio;
 mod camera;
 mod controls;
+mod dice;
 mod effects;
 mod game;
 mod gpu;
@@ -15,10 +16,8 @@ mod menu;
 #[cfg(not(target_arch = "wasm32"))]
 mod offscreen;
 mod settings;
-mod shape;
 mod stage;
 mod store;
-mod texture;
 mod ui;
 #[cfg(target_arch = "wasm32")]
 mod web;
