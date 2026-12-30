@@ -113,13 +113,22 @@ impl Hud {
             self.text(mark, put(20.0), 13.0, color, Side::Middle);
             let name = self.fitted(&person.name, 14.0, 104.0 * s);
             self.text(&name, put(34.0), 14.0, INK, Side::Left);
+            // Whoever was taken from their people might run, but not from closed work.
+            let runs = crate::words::flight(person);
             let now = match person.profession {
+                _ if runs.is_some() && !trade.is_closed() => "may run",
+                _ if runs.is_some() => "captive",
                 _ if person.carrying.is_some() => "expecting",
                 _ if !person.is_grown() => "a child",
                 Profession::Hand => "",
                 known => known.name(),
             };
-            self.text(now, put(142.0), 12.0, FADED, Side::Left);
+            let ink = if now == "may run" { GOLD } else { FADED };
+            self.text(now, put(142.0), 12.0, ink, Side::Left);
+            if let Some(runs) = runs {
+                let lines = [runs.as_str(), crate::words::holds(trade)];
+                self.hint(line, Vec2::new(198.0 * s, wide.y), &lines);
+            }
             for (i, attribute) in Attribute::ALL.into_iter().enumerate() {
                 let value = person.attributes[attribute];
                 let used = counts.iter().any(|(a, _)| *a == attribute);
