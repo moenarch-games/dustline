@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the page into web/dist: the client for wasm32, bound by the wasm-bindgen CLI that matches
 # Cargo.lock (installed into a cache if the global one is another version), the WebGL 2 fallback
-# (scripts/fetch-webgl.sh), the models (scripts/fetch-kit.sh) and the HUD's font.
+# (scripts/fetch-webgl.sh), the models (assets/kits) and the HUD's font.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -32,9 +32,8 @@ rm -rf web/dist
   target/wasm32-unknown-unknown/release/dustline_client.wasm
 cp web/index.html web/dist/
 scripts/fetch-webgl.sh
-scripts/fetch-kit.sh
-for release in wasteland-kit wasteland-field; do
-  cp "target/$release/kit.tar" "web/dist/$release.tar"
+for kit in wasteland-kit wasteland-field; do
+  tar --format=ustar -C "assets/kits/$kit" -cf "web/dist/$kit.tar" .
 done
 mkdir -p web/dist/fonts
 cp crates/dustline-client/assets/fonts/* web/dist/fonts/

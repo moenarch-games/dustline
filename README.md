@@ -148,10 +148,8 @@ input-bindings and settings.
 
 - `cargo run --release -p dustline-client -- [--seed N] [--land small|medium|large] [--clan kestrels] [--rivals easy,normal-thornwell,hard] [--fog unknown|mapped|off] [--autoplay]` opens the game. Linux needs
   `libasound2-dev`. With `--autoplay` a script leads your tribe.
-- `scripts/fetch-kit.sh` fetches the models: the releases `wasteland-kit` (people, vehicles, camps) and
-  `wasteland-field` (the ground, what grows on it, how everybody moves) of
-  [asset-tooling](https://github.com/moritzbrantner/asset-tooling) that `assets/wasteland-kit.pin.json` and
-  `assets/wasteland-field.pin.json` name. The game does not start without them.
+- The models are in `assets/kits/`: people, vehicles and camps, the ground, what grows on it and how everybody
+  moves. [`kits/`](kits/README.md) says how they are made in Blender and changed.
 - `cargo run --release -p dustline-client -- --frames 8000 --seed 5 --autoplay --look base --screenshot base.png`
   plays without a window and writes a picture; `--bare` leaves the panels out, `--every N` writes every N-th
   frame, and `--look person:N` follows somebody
