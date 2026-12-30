@@ -34,6 +34,29 @@ enum Placing {
     BySex,
 }
 
+/// Where whoever was taken from their people is put to work.
+#[derive(Clone, Copy, PartialEq)]
+enum Captives {
+    /// Where the leader puts them.
+    Led,
+    /// Out on the land, all of them: they learn no trade of the camp.
+    Out,
+    /// Anywhere, without looking who they are or whether they might run.
+    Anywhere,
+}
+
+/// What is left of the first camp it takes, to see what that is worth: the same match goes on with
+/// less.
+#[derive(Clone, Copy, PartialEq)]
+enum Booty {
+    All,
+    Nothing,
+    /// The people come along, the camp is gone.
+    People,
+    /// The camp stands, and nobody comes with it but the children.
+    Camp,
+}
+
 /// A way of playing: the careful leader but for one thing.
 #[derive(Clone, Copy)]
 struct Plan {
@@ -42,6 +65,8 @@ struct Plan {
     children: bool,
     placing: Placing,
     quarter: bool,
+    captives: Captives,
+    booty: Booty,
     /// Of whom it loses three after five minutes.
     loses: Option<Sex>,
 }
@@ -53,6 +78,8 @@ const fn plan(name: &'static str, change: fn(&mut Doctrine)) -> Plan {
         children: true,
         placing: Placing::Best,
         quarter: true,
+        captives: Captives::Led,
+        booty: Booty::All,
         loses: None,
     }
 }
@@ -153,6 +180,37 @@ const PLANS: &[Plan] = &[
     }),
     plan("keeps captives in", |d| {
         d.trusts = 0.0;
+    }),
+    Plan {
+        captives: Captives::Out,
+        ..plan("captives outside", |d| {
+            d.trusts = 10.0;
+        })
+    },
+    Plan {
+        captives: Captives::Anywhere,
+        ..plan("captives anywhere", |d| {
+            d.trusts = 10.0;
+        })
+    },
+    Plan {
+        booty: Booty::Nothing,
+        ..plan("no booty", |_| {})
+    },
+    Plan {
+        booty: Booty::People,
+        ..plan("people alone", |_| {})
+    },
+    Plan {
+        booty: Booty::Camp,
+        ..plan("camp alone", |_| {})
+    },
+    // Raids and guards, and leaves every camp alone.
+    plan("no strikes", |d| {
+        d.strike_size = usize::MAX;
+    }),
+    plan("drifts", |d| {
+        *d = Doctrine::DRIFTERS;
     }),
     plan("by the book", |d| d.reads = false),
     plan("no farmers", |d| d.shuns = Some(Profession::Farmer)),
@@ -291,6 +349,51 @@ impl Fallen {
     }
 }
 
+/// Somebody who was taken from their people.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Captive {
+    id: u32,
+    when: f32,
+    /// Whether with a camp, and not out on the land.
+    camp: bool,
+    grown: bool,
+    trade: String,
+    risk: f32,
+    /// Seconds of the time in which they might run that they spent at closed work, out in the open,
+    /// and with nothing to do.
+    closed: u32,
+    open: u32,
+    idle: u32,
+    /// When they ran, and whether to their own people.
+    ran: Option<(f32, bool)>,
+    /// When they died.
+    died: Option<f32>,
+}
+
+/// A camp it took.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Taken {
+    when: f32,
+    /// Its own people then, and the grown and the children who came with it.
+    folk: usize,
+    grown: usize,
+    women: usize,
+    children: usize,
+    buildings: usize,
+    /// Water, food, fuel and scrap in the store that came with it, and in its own.
+    store: [f32; 4],
+    own: [f32; 4],
+    /// Tribes that are still to be beaten, and whether that was the last camp of this one.
+    left: usize,
+    last: bool,
+    /// Metres from its own first camp.
+    far: f32,
+    /// When it was lost again.
+    lost: Option<f32>,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Side {
@@ -328,6 +431,10 @@ struct Side {
     /// Those of them who ran away.
     ran: u32,
     taken_camps: u32,
+    captives: Vec<Captive>,
+    took: Vec<Taken>,
+    /// Its people after every five minutes.
+    folk: Vec<usize>,
     /// What kept its first camp from having children, in seconds.
     held: Vec<(String, u32)>,
     /// How many it had of each trade in all.
@@ -428,6 +535,93 @@ fn placed(world: &World, best: PersonId, to: Profession, placing: Placing) -> Pe
     one.map_or(best, |p| p.id)
 }
 
+/// Who learns `to` instead of `best`, where those who were taken are all put out on the land or
+/// anywhere; `None` if nobody does.
+fn resettled(
+    world: &World,
+    best: PersonId,
+    to: Profession,
+    captives: Captives,
+) -> Option<PersonId> {
+    let one = &world.people[best.index()];
+    if captives == Captives::Led || !one.is_grown() {
+        return Some(best);
+    }
+    let free = |p: &&Person| {
+        p.is_up()
+            && p.is_grown()
+            && p.profession == Profession::Hand
+            && p.order.is_none()
+            && world.may_learn(p, to).is_ok()
+    };
+    let hands: Vec<&Person> = world.residents(one.base).filter(free).collect();
+    if captives == Captives::Out {
+        let own = hands.iter().filter(|p| p.uprooted <= 0.0);
+        let best_of = own.max_by(|a, b| {
+            let suit = |p: &Person| p.attributes.suit(to);
+            suit(a).total_cmp(&suit(b))
+        });
+        return match one.uprooted > 0.0 && to.is_closed() {
+            true => best_of.map(|p| p.id),
+            false => Some(best),
+        };
+    }
+    // As many of them as there are among the hands, whoever they are.
+    let taken: Vec<&&Person> = hands.iter().filter(|p| p.uprooted > 0.0).collect();
+    let draw = (world.tick / THINKS_EVERY + world.setup.seed).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    let draw = (draw >> 33) as usize;
+    match taken.is_empty() || draw % hands.len() >= taken.len() {
+        true => Some(best),
+        false => Some(taken[draw / 7 % taken.len()].id),
+    }
+}
+
+/// What is known of `who` as the last one who took them.
+fn last(captives: &mut [Captive], who: PersonId) -> Option<&mut Captive> {
+    captives.iter_mut().rev().find(|c| c.id == who.0)
+}
+
+/// What came with `base`, which was `of`'s.
+fn taken(world: &World, base: dustline_sim::BaseId, of: TribeId) -> Taken {
+    let camp = &world.bases[base.index()];
+    let stock = |base: &dustline_sim::Base| Resource::ALL.map(|good| base.stock[good]);
+    let first = world.bases_of(camp.tribe).find(|b| b.id != base);
+    let new = |p: &&Person| p.base == base && p.origin == of;
+    let folk = || world.folk(camp.tribe);
+    Taken {
+        when: world.seconds(),
+        folk: folk().filter(|p| !new(p)).count(),
+        grown: folk().filter(new).filter(|p| p.is_grown()).count(),
+        women: { folk().filter(new) }
+            .filter(|p| p.is_grown() && p.sex == Sex::Woman)
+            .count(),
+        children: folk().filter(new).filter(|p| !p.is_grown()).count(),
+        buildings: world.buildings_of(base).count(),
+        store: stock(camp),
+        own: first.map_or([0.0; 4], stock),
+        left: world.rivals_of(camp.tribe).count(),
+        last: world.bases_of(of).next().is_none(),
+        far: first.map_or(0.0, |b| b.at.distance(camp.at)),
+        lost: None,
+    }
+}
+
+/// Leaves only `booty` of what came with `base`.
+fn spoil(world: &mut World, base: dustline_sim::BaseId, booty: Booty) {
+    if matches!(booty, Booty::Nothing | Booty::Camp) {
+        let tribe = world.bases[base.index()].tribe;
+        let new = world.residents(base).filter(|p| p.origin != tribe);
+        let new = new.filter(|p| booty == Booty::Nothing || p.is_grown());
+        let new: Vec<PersonId> = new.map(|p| p.id).collect();
+        for person in new {
+            world.send_away(person);
+        }
+    }
+    if matches!(booty, Booty::Nothing | Booty::People) {
+        world.clear_away(base);
+    }
+}
+
 /// How well suited somebody is to what they are best at.
 fn talent(person: &Person) -> f32 {
     let suits = Profession::TRADES.map(|trade| person.attributes.suit(trade));
@@ -483,6 +677,11 @@ fn play(way: &Way, on: &Match, seed: u64) -> Played {
         .find(|placing| *placing != Placing::Best)
         .unwrap_or(Placing::Best);
     let loses = way.plans.iter().find_map(|p| p.loses);
+    let captives = way.plans.iter().map(|p| p.captives);
+    let captives = { captives }.find(|c| *c != Captives::Led);
+    let captives = captives.unwrap_or(Captives::Led);
+    let booty = way.plans.iter().map(|p| p.booty);
+    let booty = { booty }.find(|b| *b != Booty::All).unwrap_or(Booty::All);
     let merciful = way.plans.iter().all(|p| p.quarter);
     let mut mind = Mind::new(way.doctrine());
     // Whoever goes without a trade does so from the first day.
@@ -521,6 +720,10 @@ fn play(way: &Way, on: &Match, seed: u64) -> Played {
             for mut command in mind.think(&world, us) {
                 if let Command::Train { people, to } = &mut command {
                     *people = vec![placed(&world, people[0], *to, placing)];
+                    match resettled(&world, people[0], *to, captives) {
+                        Some(one) => *people = vec![one],
+                        None => continue,
+                    }
                 }
                 // One who gives no quarter never does.
                 if merciful || !matches!(command, Command::Quarter { .. }) {
@@ -590,11 +793,60 @@ fn play(way: &Way, on: &Match, seed: u64) -> Played {
                     lost.add(&world, vehicle.tribe, vehicle.spot());
                 }
                 Event::Caught { target, by, .. } => match target {
-                    Target::Vehicle(_) => sides[by.index()].seized += 1,
-                    _ => sides[by.index()].caught += 1,
+                    Target::Vehicle(_) => {
+                        sides[by.index()].seized += 1;
+                        // Its crew was taken with it, just now.
+                        let now = world.seconds();
+                        let crew = sides[by.index()].captives.iter_mut();
+                        for captive in crew.filter(|c| c.when == now) {
+                            captive.camp = false;
+                        }
+                    }
+                    Target::Person(id) => {
+                        sides[by.index()].caught += 1;
+                        if let Some(captive) = last(&mut sides[by.index()].captives, id) {
+                            captive.camp = false;
+                        }
+                    }
+                    Target::Building(_) => {}
                 },
-                Event::Yielded { base, .. } => {
-                    sides[world.bases[base.index()].tribe.index()].taken_camps += 1;
+                Event::Yielded { base, of, .. } => {
+                    let by = world.bases[base.index()].tribe;
+                    let took = taken(&world, base, of);
+                    let side = &mut sides[by.index()];
+                    side.taken_camps += 1;
+                    side.took.push(took);
+                    if by == us && side.taken_camps == 1 {
+                        spoil(&mut world, base, booty);
+                    }
+                }
+                Event::TakenIn { person, by } => {
+                    let person = &world.people[person.index()];
+                    if person.uprooted > 0.0 {
+                        sides[by.index()].captives.push(Captive {
+                            id: person.id.0,
+                            when: world.seconds(),
+                            grown: person.is_grown(),
+                            trade: person.profession.name().into(),
+                            risk: person.uprooted,
+                            camp: true,
+                            ..Captive::default()
+                        });
+                    }
+                }
+                Event::Ran { person, from } => {
+                    let home = world.people[person.index()].is_here();
+                    let now = world.seconds();
+                    if let Some(captive) = last(&mut sides[from.index()].captives, person) {
+                        captive.ran = Some((now, home));
+                    }
+                }
+                Event::Died(id) => {
+                    let of = world.people[id.index()].tribe;
+                    let now = world.seconds();
+                    if let Some(captive) = last(&mut sides[of.index()].captives, id) {
+                        captive.died = Some(now);
+                    }
                 }
                 Event::Defeated { tribe, .. } => {
                     let how = world.tribes[tribe.index()].defeat;
@@ -614,6 +866,17 @@ fn play(way: &Way, on: &Match, seed: u64) -> Played {
             sides[i].gloom += f32::from(u8::from(person.morale < 0.5));
             let want = person.hunger >= 1.0 || person.thirst >= 1.0;
             sides[i].want += f32::from(u8::from(want));
+            if person.uprooted > 0.0
+                && person.is_up()
+                && person.is_grown()
+                && let Some(captive) = last(&mut sides[i].captives, person.id)
+            {
+                match person.task {
+                    _ if world.is_in_the_open(person) => captive.open += 1,
+                    Task::Idle => captive.idle += 1,
+                    _ => captive.closed += 1,
+                }
+            }
             if person.is_up() && person.is_grown() {
                 grown[i] += 1.0;
                 let idles = person.task == Task::Idle && person.order.is_none();
@@ -637,6 +900,17 @@ fn play(way: &Way, on: &Match, seed: u64) -> Played {
         }
         for (i, side) in sides.iter_mut().enumerate() {
             let tribe = &world.tribes[i];
+            if (world.seconds() as u32).is_multiple_of(300) {
+                side.folk.push(world.folk(tribe.id).count());
+            }
+            for took in side.took.iter_mut().filter(|t| t.lost.is_none()) {
+                let has = |b: &dustline_sim::Base| !b.lost && b.tribe == tribe.id;
+                let camps = world.bases.iter().filter(|b| has(b)).count();
+                // Where it is matters less than that there is none but the first any more.
+                if camps < 2 {
+                    took.lost = Some(world.seconds());
+                }
+            }
             if let Some(home) = world.bases_of(tribe.id).next() {
                 let held = world.hindrance(home.id);
                 note(

@@ -17,8 +17,8 @@ use crate::clan::Clan;
 use crate::combat::HOMELAND;
 use crate::command::Order;
 use crate::custody::UPROOTED;
-use crate::ids::{BaseId, BuildingId, TribeId, Unit};
-use crate::people::{PATIENCE, Person, Profession, Task};
+use crate::ids::{BaseId, BuildingId, PersonId, TribeId, Unit};
+use crate::people::{PATIENCE, Person, Place, Profession, Task};
 use crate::vehicle::{Vehicle, VehicleKind};
 use crate::world::{Event, World};
 
@@ -160,6 +160,26 @@ impl World {
             of,
             people,
         });
+    }
+
+    /// Has somebody leave for good, for measurements and tests.
+    pub fn send_away(&mut self, person: PersonId) {
+        self.leave(person.index());
+    }
+
+    /// Takes the camp `base` off the land with all that is in it, for measurements and tests. Who lives
+    /// there goes to another camp.
+    pub fn clear_away(&mut self, base: BaseId) {
+        let there = self.buildings_of(base).map(|b| b.id);
+        for building in there.collect::<Vec<_>>() {
+            for i in 0..self.people.len() {
+                if self.people[i].place == Place::Inside(building) {
+                    self.get_out(i);
+                    self.people[i].task = Task::Idle;
+                }
+            }
+            self.wreck_building(building.index());
+        }
     }
 
     /// Everybody hears whose `buildings` of `of` are now; `of` itself knows where it lived.
