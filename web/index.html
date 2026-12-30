@@ -57,10 +57,25 @@
       body[data-ready]:not([data-failed]) #note {
         display: none;
       }
+      /* The match waits for its models; the menu does not. */
+      #models {
+        position: fixed;
+        inset: auto 0 1.5rem;
+        z-index: 1;
+        display: none;
+        margin: 0;
+        text-align: center;
+        text-shadow: 0 1px 3px #000;
+        pointer-events: none;
+      }
+      body[data-ready]:not([data-stocked]):not([data-failed]) #models {
+        display: block;
+      }
     </style>
   </head>
   <body>
     <p id="note" role="status">Crossing the dust…</p>
+    <p id="models" role="status">The people and their camps are on their way…</p>
     <noscript>Dustline needs JavaScript and WebAssembly.</noscript>
     <script type="module">
       import init from "./dustline_client.js";

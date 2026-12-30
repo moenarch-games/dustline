@@ -1,0 +1,37 @@
+{
+  "release": "wasteland-field",
+  "descriptor": {
+    "schemaVersion": 1,
+    "kind": "wasteland-field-descriptor",
+    "mediaType": "application/json",
+    "sha256": "74d1eec4053ab387d4d303b5ef830aac9134377e92fa5978ec450bbe13d18441",
+    "byteLength": 23485,
+    "metadata": {}
+  },
+  "blenderVersion": "5.3.0",
+  "recipe": {
+    "adapters/blender/wasteland_field.py": "9aabb5ea0037110c78651f77e10cb0216b4d0c9c7b6c0f41eb99182d0175bb55",
+    "adapters/blender/raid_settlement_shapes.py": "57fa635efb2f6b72d420456d18a823baeee3d0492f7d268506d3412214fc424e"
+  },
+  "sources": {
+    "poly-haven.aerial-beach-01-diff-1k-jpg": "5b849983d08fda1c6d28b95b55851c2227697598721b25ff2b85e57cf8b04fc4",
+    "poly-haven.aerial-beach-01-nor-gl-1k-jpg": "0133712fbe5de7389948150a6900a687707b93df4e6652b531b6e317b49737b3",
+    "poly-haven.mud-cracked-dry-03-diff-1k-jpg": "b49e3d76bbb142c30ce938327f42ffdfd465429dd694fb5c2b731de08d7f6310",
+    "poly-haven.mud-cracked-dry-03-nor-gl-1k-jpg": "f9fc5aa9b9e9c5d67cc77f9f6e95bdddcc6abe97400300603721f1dff4171e69",
+    "poly-haven.dry-ground-rocks-diff-1k-jpg": "491ac5be54859171730c620ad768a615f600b81ce00d83bbeab8a7aed7b199d8",
+    "poly-haven.dry-ground-rocks-nor-gl-1k-jpg": "0bba49a710d0d1f7497ac7c72db2f0ed622ed07397539ce2d5ba756bf5fb3051",
+    "poly-haven.rock-boulder-cracked-diff-1k-jpg": "e88c9e50109c7f610bc380a00b9bdac5954c392bb02134dedeea3358da57276a",
+    "poly-haven.rock-boulder-cracked-nor-gl-1k-jpg": "022000a37cb91457de2e0c738baebbc1b0b8eb864ba99321d07c248d5c0741bc",
+    "poly-haven.dirt-aerial-03-diff-1k-jpg": "963ae022dcc8af3e2c3c7ba0e055b761e3855ecd7a224e0bbd9434bc22532b58",
+    "poly-haven.dirt-aerial-03-nor-gl-1k-jpg": "eba2aec73ace64160fe51f23b299fed7d619e600d1c0241c42d464dffb010c86",
+    "poly-haven.asphalt-02-diff-1k-jpg": "1aa5ce99f58a625c71d48cfc3e68b65ca85ccb00f39e045c0a928608a0ea25ed",
+    "poly-haven.asphalt-02-nor-gl-1k-jpg": "42a1c381b53204e83a982db2864479a30bc127bbdeebb1006f8ee51bff099df3",
+    "poly-haven.burned-ground-01-diff-1k-jpg": "be83310cad64d23539e628f14525af651a03646f5a1cc6029bd19a9446ea72f9",
+    "poly-haven.burned-ground-01-nor-gl-1k-jpg": "86125af02b64b05b0079dd6fa08ffae11878a3f9f50326a265e94c7a64cba865"
+  },
+  "releases": {
+    "wasteland-kit": "e80147af6f71112e95c26a2c0115337b425c9f86a28766af00f5f69647ad4a29",
+    "humanoid-animations": "026877f51f0f226adf7a73a40755314af05053181fa5a991a070062907f1b3d6",
+    "animal-animations": "01edb1c8e6c138508cb2a5875eda9869e62d34d513a5de28f82f93a8ea00f89c"
+  }
+}

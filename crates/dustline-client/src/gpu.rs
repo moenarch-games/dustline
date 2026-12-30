@@ -4,14 +4,15 @@
 use crate::ui::{Atlas, Item};
 use render_engine::glam::Mat4;
 use render_engine::grading::ColorGrading;
-use render_engine::particles::Emitter;
+use render_engine::material::TextureData;
+use render_engine::particles::{Emitter, ParticleTexture, TextureMapping};
 use render_engine::renderer::{
     AmbientOcclusion, AmbientOcclusionDepth, AmbientOcclusionQuality, Msaa, Renderer, Viewport,
     Warmup,
 };
 use render_engine::scene::Scene;
 use render_engine::wgpu;
-use render_engine::world::{EmitterId, World};
+use render_engine::world::{EmitterId, TextureId, World};
 use render_engine_kits::texture::Encoding;
 use std::sync::Arc;
 use winit::window::Window;
@@ -52,6 +53,7 @@ pub struct Gpu {
     pub world: World,
     size: (u32, u32),
     emitters: Vec<EmitterId>,
+    puff: Option<TextureId>,
 }
 
 /// Contact shadows where people, vehicles and buildings stand.
@@ -129,7 +131,7 @@ impl Device {
         world: &mut World,
         scene: &mut Scene,
         ui: &[Item],
-        particle_steps: u32,
+        steps: (u32, f32),
     ) -> Result<(), String> {
         scene.overlay = self.ui.quads(world, ui, 1.0);
         let view_of = |texture: &wgpu::Texture| {
@@ -169,8 +171,8 @@ impl Device {
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         self.renderer.prepare(&mut self.viewport, world, scene, &[]);
-        for _ in 0..particle_steps {
-            world.step_particles(&mut encoder, dustline_sim::TICK, None);
+        for _ in 0..steps.0 {
+            world.step_particles(&mut encoder, steps.1, None);
         }
         self.renderer
             .encode(&mut encoder, &self.viewport, world, &view, None);
@@ -260,6 +262,7 @@ impl Gpu {
             world,
             size,
             emitters: Vec::new(),
+            puff: None,
         }
     }
 
@@ -278,6 +281,7 @@ impl Gpu {
             world,
             size: (size.width.max(1), size.height.max(1)),
             emitters: Vec::new(),
+            puff: None,
         })
     }
 
@@ -393,13 +397,32 @@ impl Gpu {
         }
     }
 
-    /// Adds a burst-only emitter; its number is for [`Self::burst`].
-    pub fn add_emitter(&mut self, emitter: &Emitter) -> usize {
+    /// The picture that soft particles are cut out by.
+    pub fn set_puff(&mut self, puff: &TextureData) {
         #[cfg(target_arch = "wasm32")]
         if matches!(self.output, Output::WebGl(_)) {
-            return webgl::emitter(emitter) as usize;
+            return webgl::puff(puff.width, &puff.levels[0]);
         }
-        self.emitters.push(self.world.add_emitter(emitter));
+        self.puff = Some(self.world.add_texture(puff));
+    }
+
+    /// Adds a burst-only emitter, of `soft` particles or of plain round ones; its number is for
+    /// [`Self::burst`].
+    pub fn add_emitter(&mut self, emitter: &Emitter, soft: bool) -> usize {
+        #[cfg(target_arch = "wasm32")]
+        if matches!(self.output, Output::WebGl(_)) {
+            return webgl::emitter(emitter, soft) as usize;
+        }
+        let texture = self.puff.filter(|_| soft).map(|texture| ParticleTexture {
+            texture,
+            mapping: TextureMapping::Modulate,
+            flipbook: None,
+        });
+        let emitter = Emitter {
+            texture,
+            ..emitter.clone()
+        };
+        self.emitters.push(self.world.add_emitter(&emitter));
         self.emitters.len() - 1
     }
 
@@ -416,20 +439,18 @@ impl Gpu {
         }
     }
 
-    /// Draws `scene` with `ui` over it, first stepping the particles `particle_steps`
-    /// simulation ticks.
+    /// Draws `scene` with `ui` over it, first letting the particles go on `steps.0` times for
+    /// `steps.1` seconds.
     pub fn render(
         &mut self,
         scene: &mut Scene,
         ui: &[Item],
-        particle_steps: u32,
+        steps: (u32, f32),
     ) -> Result<(), String> {
         match &mut self.output {
-            Output::Device(gpu) => gpu.render(&mut self.world, scene, ui, particle_steps),
+            Output::Device(gpu) => gpu.render(&mut self.world, scene, ui, steps),
             #[cfg(target_arch = "wasm32")]
-            Output::WebGl(hud) => {
-                webgl::render(hud, &mut self.world, scene, ui, self.size, particle_steps)
-            }
+            Output::WebGl(hud) => webgl::render(hud, &mut self.world, scene, ui, self.size, steps),
         }
     }
 

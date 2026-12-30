@@ -16,6 +16,7 @@ extern "C" {
     pub async fn start(canvas: JsValue) -> Result<JsValue, JsValue>;
     pub fn grade(temperature: f32, saturation: f32, contrast: f32);
     fn add_emitter(description: &str) -> u32;
+    pub fn puff(side: u32, pixels: &[u8]);
     pub fn burst(id: u32, count: u32, transform: &[f32]);
     #[wasm_bindgen(catch)]
     fn draw(
@@ -42,7 +43,7 @@ fn mapped<T>(value: Value<T>, encode: impl Fn(T) -> Json) -> Json {
 }
 
 /// Describes a burst-only emitter to three-lighting's `ParticleEmitter`.
-pub fn emitter(e: &Emitter) -> u32 {
+pub fn emitter(e: &Emitter, soft: bool) -> u32 {
     let scalar = |value| mapped(value, |v: f32| json!(v));
     let vector = |value| mapped(value, |v: render_engine::glam::Vec3| json!(v.to_array()));
     let init: Vec<_> = e
@@ -84,7 +85,7 @@ pub fn emitter(e: &Emitter) -> u32 {
     });
     add_emitter(
         &json!({
-            "capacity": e.capacity, "seed": e.seed, "init": init, "active": e.active,
+            "soft": soft, "capacity": e.capacity, "seed": e.seed, "init": init, "active": e.active,
             "spawner": {"count": e.spawner.count, "spawnDuration": e.spawner.spawn_duration, "period": e.spawner.period, "cycles": e.spawner.cycles},
             "accel": e.accel.to_array(), "roundness": e.roundness, "depthFade": e.depth_fade,
             "orient": if e.orient == Orient::AlongVelocity { "alongVelocity" } else { "cameraPlane" },
@@ -106,7 +107,7 @@ pub fn render(
     scene: &Scene,
     ui: &[Item],
     size: (u32, u32),
-    steps: u32,
+    (steps, seconds): (u32, f32),
 ) -> Result<(), String> {
     let changes = world.mirror_changes(&[]);
     // Ten floats an item: a negative tag is a glyph's character, zero a filled rectangle.
@@ -144,7 +145,7 @@ pub fn render(
         size.0,
         size.1,
         steps,
-        dustline_sim::TICK,
+        seconds,
     )
     .map_err(error)
 }

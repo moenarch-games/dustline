@@ -17,12 +17,18 @@ pub struct Args {
     /// Where the last frame goes, and with `--every N` every N-th one, numbered.
     screenshot: Option<PathBuf>,
     every: Option<u32>,
+    /// The first tick there is a picture of with `--every`.
+    from: u32,
+    /// Go on for so many ticks once what was waited for has come, with pictures of them alone.
+    linger: Option<u32>,
     /// Stop earlier, when shots are fired.
     until_fight: bool,
     /// Or only when two enemy tribes fire at each other.
     until_clash: bool,
     /// Until what only the player's people have is in use.
     until_own: bool,
+    /// A picture without the panels.
+    bare: bool,
     look: Option<String>,
     distance: Option<f32>,
     /// Degrees the camera is turned, and how steeply it looks down.
@@ -36,8 +42,8 @@ pub struct Args {
 
 const USAGE: &str = "usage: dustline-client [--seed N] [--land small|medium|large] \
     [--clan TRIBE] [--rivals easy|normal|hard[-TRIBE],...] [--fog unknown|mapped|off] [--autoplay] \
-    [--frames TICKS [--until-fight|--until-clash|--until-own] [--screenshot FILE [--every N]] \
-    [--look peoples|own|base|middle|fight|clash|enemy|scout|X,Y] \
+    [--frames TICKS [--until-fight|--until-clash|--until-own] [--screenshot FILE [--every N [--from TICK] [--linger TICKS]]] \
+    [--look peoples|own|base|middle|site|fight|clash|enemy|scout|person:N|X,Y] [--bare] \
     [--distance M] [--turn DEGREES] [--pitch DEGREES] \
     [--open menu|people|choose|help|soldier|soldiers|scout|mother|child|truck|workshop|camp|own|neighbour]... [--size WxH]]";
 
@@ -50,6 +56,10 @@ impl Args {
             match name.as_str() {
                 "--autoplay" => {
                     autoplay = true;
+                    continue;
+                }
+                "--bare" => {
+                    parsed.bare = true;
                     continue;
                 }
                 "--until-fight" => {
@@ -75,6 +85,8 @@ impl Args {
                     setup.push((name[2..].to_owned(), value))
                 }
                 "--every" => parsed.every = Some(number()?.max(1)),
+                "--from" => parsed.from = number()?,
+                "--linger" => parsed.linger = Some(number()?),
                 "--screenshot" => parsed.screenshot = Some(value.into()),
                 "--look" => parsed.look = Some(value),
                 "--distance" => parsed.distance = Some(real()?),
@@ -102,6 +114,11 @@ fn place(world: &World, look: &str) -> Option<Vec2> {
     match look {
         "base" => world.bases_of(US).next().map(|b| b.at),
         "middle" => Some(Vec2::ZERO),
+        "site" => world.land.places.contested.first().map(|(at, _)| *at),
+        one if one.starts_with("person:") => {
+            let id: usize = one[7..].parse().ok()?;
+            world.people.get(id).map(|p| p.spot())
+        }
         "scout" => world.folk(US).find(|p| p.is_scout()).map(|p| p.spot()),
         "own" => {
             // Where it is used, if it is anywhere.
@@ -159,28 +176,39 @@ pub fn run(args: &Args) -> Result<(), String> {
     let mut start = args.start.clone();
     start.setup.get_or_insert_with(|| Setup::duel(1));
     let mut game = Game::new(&mut gpu, None, start);
-    match crate::kit::read(gpu.encoding()) {
-        Ok(kit) => game.stock(&mut gpu, kit),
-        Err(why) => crate::log(&why),
-    }
+    let kits = crate::kit::read(gpu.encoding())?;
+    game.stock(&mut gpu, kits)?;
     gpu.warm_up();
     let frames = args.frames.unwrap_or(1).max(1);
     let mut turned = false;
+    // The tick after which nothing more is played, once what was waited for has come.
+    let mut end = None;
+    let mut fought = None;
     for frame in 1..=frames {
         // A hair over a tick, so that every frame plays exactly one. Only pictures are drawn:
         // a software GPU takes seconds for a frame.
         let seconds = TICK * 1.000_01;
         game.play(&mut gpu, seconds);
-        let last = frame == frames
-            || args.until_fight && game.is_fight_on()
-            || args.until_clash && game.is_clash_on()
-            || args.until_own && frame % 10 == 0 && is_own_in_use(game.world());
-        if !last && args.every.is_none_or(|every| frame % every != 0) {
+        if end.is_none()
+            && (args.until_fight && game.is_fight_on()
+                || args.until_clash && game.is_clash_on()
+                || args.until_own && frame % 10 == 0 && is_own_in_use(game.world()))
+        {
+            end = Some(frame + args.linger.unwrap_or(0));
+        }
+        let last = frame == frames || end == Some(frame);
+        let shows = frame >= args.from && (args.linger.is_none() || end.is_some());
+        let turn_of = args.every.is_some_and(|every| frame % every == 0);
+        if !last && !(shows && turn_of) {
             continue;
         }
         if let Some(look) = &args.look {
             let at = if look == "peoples" {
                 Some(game.parade())
+            } else if matches!(look.as_str(), "fight" | "clash") {
+                // The picture stays where the fight began.
+                fought = fought.or_else(|| place(game.world(), look));
+                fought
             } else {
                 place(game.world(), look)
             };
@@ -189,6 +217,9 @@ pub fn run(args: &Args) -> Result<(), String> {
             turned = true;
             let pitch = args.pitch.unwrap_or(0.92);
             game.pose(at, args.distance.unwrap_or(60.0), turn, pitch);
+        }
+        if args.bare {
+            game.lay_bare();
         }
         for panel in &args.open {
             game.open(panel);

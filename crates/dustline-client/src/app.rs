@@ -5,7 +5,7 @@ use crate::Start;
 use crate::audio::Sounds;
 use crate::game::{Drag, Game};
 use crate::gpu::Gpu;
-use crate::stage::Kit;
+use crate::stage::Kits;
 use render_engine::glam::Vec2;
 use std::sync::Arc;
 use web_time::Instant;
@@ -21,7 +21,7 @@ pub enum Ready {
     Gpu(Box<Result<Gpu, String>>),
     /// The models, or why there are none.
     #[cfg(target_arch = "wasm32")]
-    Kit(Box<Result<Kit, String>>),
+    Kits(Box<Result<Kits, String>>),
 }
 
 /// Browsers report a wheel notch as about this many pixels.
@@ -85,16 +85,19 @@ impl App {
             .map_or(1.0, |window| window.scale_factor() as f32)
     }
 
-    /// Shows the models of the kit, or keeps the plain ones without it.
-    fn stock(&mut self, kit: Result<Kit, String>) {
+    /// Shows the models of the kits; there is no game without them.
+    fn stock(&mut self, event_loop: &ActiveEventLoop, kits: Result<Kits, String>) {
         let Some((gpu, game)) = &mut self.playing else {
             return;
         };
-        match kit {
-            Ok(kit) => game.stock(gpu, kit),
-            Err(why) => crate::log(&format!("{why}; playing with plain models")),
+        if let Err(why) = kits.and_then(|kits| game.stock(gpu, kits)) {
+            crate::fail(&why);
+            event_loop.exit();
+            return;
         }
         gpu.warm_up();
+        #[cfg(target_arch = "wasm32")]
+        crate::web::stocked();
     }
 
     fn draw(&mut self, event_loop: &ActiveEventLoop) {
@@ -255,8 +258,8 @@ impl ApplicationHandler<Ready> for App {
         let gpu = match ready {
             Ready::Gpu(gpu) => *gpu,
             #[cfg(target_arch = "wasm32")]
-            Ready::Kit(kit) => {
-                self.stock(*kit);
+            Ready::Kits(kits) => {
+                self.stock(event_loop, *kits);
                 return;
             }
         };
@@ -271,19 +274,19 @@ impl ApplicationHandler<Ready> for App {
         let game = Game::new(&mut gpu, Some(Sounds::new()), self.start.clone());
         #[cfg(target_arch = "wasm32")]
         {
-            // The match starts with the plain models; the kit takes their place when it is here.
+            // The land and the panels are there at once; the match waits for the models.
             let (proxy, encoding) = (self.proxy.clone(), gpu.encoding());
             wasm_bindgen_futures::spawn_local(async move {
-                let kit = Box::new(crate::kit::fetch(encoding).await);
-                let _ = proxy.send_event(Ready::Kit(kit));
+                let kits = Box::new(crate::kit::fetch(encoding).await);
+                let _ = proxy.send_event(Ready::Kits(kits));
             });
             gpu.warm_up();
         }
         self.playing = Some((gpu, game));
         #[cfg(not(target_arch = "wasm32"))]
         if let Some((gpu, _)) = &self.playing {
-            let kit = crate::kit::read(gpu.encoding());
-            self.stock(kit);
+            let kits = crate::kit::read(gpu.encoding());
+            self.stock(event_loop, kits);
         }
         #[cfg(target_arch = "wasm32")]
         crate::web::ready();

@@ -47,3 +47,10 @@ pub fn publish(state: &str) {
         let _ = js_sys::Reflect::set(&window, &"dustline".into(), &state.into());
     }
 }
+
+/// The models have come: the page stops saying that they are on their way.
+pub fn stocked() {
+    if let Some(body) = body() {
+        let _ = body.set_attribute("data-stocked", "");
+    }
+}

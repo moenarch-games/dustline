@@ -227,7 +227,7 @@ try {
     await press("Begin");
     await until("their match", (s) => s.menu === null && s.help);
     await press("Help");
-    const first = (await until("their camp", (s) => s.us)).us;
+    const first = (await until("their camp", (s) => !s.help && s.us)).us;
     same("the people led", first.clan, "Thornwell");
     await press("Build(DeepWell)");
     await until("the well at the pointer", (s) => s.placing);

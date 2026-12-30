@@ -36,8 +36,22 @@ export function grade(temperature, saturation, contrast) {
   lane.grade = { global: { temperature }, shadows: section, midtones: section, highlights: section };
 }
 
+// The picture soft particles are cut out by: a square of RGBA texels.
+export function puff(side, pixels) {
+  const { three } = lane;
+  lane.puff = Object.assign(new three.DataTexture(pixels.slice(), side, side), {
+    colorSpace: three.SRGBColorSpace,
+    minFilter: three.LinearMipmapLinearFilter,
+    magFilter: three.LinearFilter,
+    generateMipmaps: true,
+    needsUpdate: true,
+  });
+}
+
 export function add_emitter(description) {
-  const emitter = new lane.particles.ParticleEmitter(JSON.parse(description));
+  const { soft, ...said } = JSON.parse(description);
+  const texture = soft ? { texture: lane.puff, mapping: "modulate", flipbook: null } : null;
+  const emitter = new lane.particles.ParticleEmitter({ ...said, texture });
   lane.scene.add(emitter);
   return lane.emitters.push(emitter) - 1;
 }

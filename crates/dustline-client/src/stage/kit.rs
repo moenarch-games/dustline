@@ -1,7 +1,7 @@
-//! The wasteland kit: a pinned release of moritzbrantner/asset-tooling (`assets/wasteland-kit.pin.json`,
-//! `scripts/fetch-kit.sh`), read into meshes. Its models are trees of rigid nodes in up to three
-//! layers and levels of detail; a survivor's clips turn the limbs. A pose of one is baked into a
-//! mesh here, so that everybody in the same pose is one instanced draw without skinning.
+//! The wasteland kit (`assets/kits/wasteland-kit`, made by `kits/wasteland-kit.ts`), read into meshes.
+//! Its models are trees of rigid nodes in up to three
+//! layers and levels of detail. A survivor's limbs become the joints of a skinned mesh in which every
+//! corner hangs on one of them, so that a figure in any pose is one instance of the same mesh.
 
 use render_engine::glam::{Mat4, Quat, Vec2, Vec3, Vec4};
 use render_engine::material::{Sampler, StandardMaterial, TextureData};
@@ -44,13 +44,13 @@ impl Layers {
     }
 }
 
-struct Node {
-    name: String,
+pub struct Node {
+    pub name: String,
     parent: Option<usize>,
     at: Vec3,
     turn: Quat,
     size: Vec3,
-    mesh: Option<(Layer, MeshData)>,
+    pub mesh: Option<(Layer, MeshData)>,
 }
 
 /// What a clip does to one node, at these seconds.
@@ -65,9 +65,26 @@ struct Channel {
     track: Track,
 }
 
-struct Clip {
-    seconds: f32,
+pub struct Clip {
+    pub seconds: f32,
     channels: Vec<Channel>,
+}
+
+impl Clip {
+    /// Where a node is at `now` seconds, and how it is turned, as far as the clip says.
+    pub fn at(&self, node: &str, now: f32) -> (Option<Vec3>, Option<Quat>) {
+        let (mut at, mut turn) = (None, None);
+        for channel in self.channels.iter().filter(|c| c.node == node) {
+            let times = &channel.times;
+            match &channel.track {
+                Track::At(places) => at = Some(sample(times, places, now, Vec3::lerp)),
+                Track::Turn(turns) => {
+                    turn = Some(sample(times, turns, now, |a, b, t| a.slerp(b, t)));
+                }
+            }
+        }
+        (at, turn)
+    }
 }
 
 struct Level {
@@ -203,10 +220,6 @@ impl Kit {
         self.descriptor.get(piece).unwrap_or(&Json::Null)
     }
 
-    pub fn has(&self, piece: &str) -> bool {
-        self.pieces.contains_key(piece)
-    }
-
     /// The middle of the named node of `piece`, in the piece.
     pub fn origin(&self, piece: &str, node: &str) -> Option<Vec3> {
         let parts = self.about(piece)["parts"].as_array()?;
@@ -214,22 +227,60 @@ impl Kit {
         point(&part["origin"])
     }
 
-    /// The meshes of `garb` as `figure` wears it, caught at `share` of a clip: what is modelled on a
-    /// node of the garb goes where the figure's node of the same name is.
-    pub fn worn(
-        &self,
-        garb: &str,
-        level: usize,
-        figure: &str,
-        (clip, share): (&str, f32),
-    ) -> Option<Layers> {
-        let figure = self.pieces.get(figure)?;
-        let limbs = &figure.levels.first()?.nodes;
-        let clip = figure.clips.get(clip).map(|clip| (clip, share));
-        let limb_places = places(limbs, clip);
+    /// The clip a figure of this kit came with.
+    pub fn clip(&self, piece: &str, clip: &str) -> Option<&Clip> {
+        self.pieces.get(piece)?.clips.get(clip)
+    }
+
+    /// The meshes of `piece` at a level.
+    pub fn layers(&self, piece: &str, level: usize, take: Take) -> Option<Layers> {
+        let nodes = &self.pieces.get(piece)?.levels.get(level)?.nodes;
+        let mut root = Mat4::IDENTITY;
+        let mut layers = Layers::default();
+        for (node, place, taken) in take.of(nodes) {
+            if matches!(take, Take::Only(name) if name == node.name) {
+                root = place.inverse();
+            }
+            if let (Some((layer, mesh)), true) = (&node.mesh, taken) {
+                join(
+                    layers.of(*layer).get_or_insert_default(),
+                    mesh,
+                    root * place,
+                );
+            }
+        }
+        Some(layers)
+    }
+
+    /// The meshes of a figure at a level as it stands, every corner hung on one joint of [`LIMBS`].
+    pub fn limbs(&self, piece: &str, level: usize, take: Take) -> Option<Layers> {
+        let nodes = &self.pieces.get(piece)?.levels.get(level)?.nodes;
+        let mut layers = Layers::default();
+        let mut joints: Vec<usize> = Vec::with_capacity(nodes.len());
+        for (node, place, taken) in take.of(nodes) {
+            let above = node.parent.map_or(0, |parent| joints[parent]);
+            let joint = joint_of(&node.name).unwrap_or(above);
+            joints.push(joint);
+            if let (Some((layer, mesh)), true) = (&node.mesh, taken) {
+                hang(
+                    layers.of(*layer).get_or_insert_default(),
+                    mesh,
+                    place,
+                    joint,
+                );
+            }
+        }
+        Some(layers)
+    }
+
+    /// The meshes of `garb` as `figure` wears it, hung like [`Self::limbs`]: what is modelled on a
+    /// node of the garb goes where the figure's limb of the same name is.
+    pub fn worn(&self, garb: &str, level: usize, figure: &str) -> Option<Layers> {
+        let limbs = &self.pieces.get(figure)?.levels.first()?.nodes;
+        let limb_places = places(limbs);
         let nodes = &self.pieces.get(garb)?.levels.get(level)?.nodes;
         let mut layers = Layers::default();
-        let own = places(nodes, None);
+        let own = places(nodes);
         for (node, place) in nodes.iter().zip(&own) {
             let Some((layer, mesh)) = &node.mesh else {
                 continue;
@@ -244,72 +295,90 @@ impl Kit {
                 }
                 worn = here.parent.map(|parent| &nodes[parent]);
             };
-            let place = limb_places[limb] * joint.inverse() * *place;
-            join(layers.of(*layer).get_or_insert_default(), mesh, place);
+            hang(
+                layers.of(*layer).get_or_insert_default(),
+                mesh,
+                limb_places[limb] * joint.inverse() * *place,
+                joint_of(&limbs[limb].name).unwrap_or(0),
+            );
         }
         Some(layers)
     }
 
-    /// The meshes of `piece` at a level, caught at `share` of the clip `pose` names.
-    pub fn layers(
-        &self,
-        piece: &str,
-        level: usize,
-        take: Take,
-        pose: Option<(&str, f32)>,
-    ) -> Option<Layers> {
-        let piece = self.pieces.get(piece)?;
-        let nodes = &piece.levels.get(level)?.nodes;
-        let clip = pose.and_then(|(clip, share)| Some((piece.clips.get(clip)?, share)));
-        let mut taken: Vec<bool> = Vec::with_capacity(nodes.len());
-        let mut root = Mat4::IDENTITY;
-        let mut layers = Layers::default();
-        // Parents come before their children.
-        for (node, place) in nodes.iter().zip(places(nodes, clip)) {
-            let above = node.parent.map(|parent| taken[parent]);
-            taken.push(match take {
-                Take::All => true,
-                Take::Only(name) => {
-                    if node.name == name {
-                        root = place.inverse();
-                    }
-                    above == Some(true) || node.name == name
-                }
-                Take::Without(names) => {
-                    above != Some(false) && !names.contains(&node.name.as_str())
-                }
-            });
-            if let (Some((layer, mesh)), Some(true)) = (&node.mesh, taken.last()) {
-                join(
-                    layers.of(*layer).get_or_insert_default(),
-                    mesh,
-                    root * place,
-                );
+    /// Where the joints of [`LIMBS`] are in a standing `figure`.
+    pub fn joints(&self, figure: &str) -> Option<[Vec3; LIMBS.len()]> {
+        let nodes = &self.pieces.get(figure)?.levels.first()?.nodes;
+        let mut found = [None; LIMBS.len()];
+        for (node, place) in nodes.iter().zip(places(nodes)) {
+            if let Some(joint) = joint_of(&node.name) {
+                found[joint] = Some(place.w_axis.truncate());
             }
         }
-        Some(layers)
+        // What a figure does not hold would hang from the end of its forearm.
+        for (held, hand, arm) in [(11, 4, 3), (12, 6, 5)] {
+            if let (None, Some(hand), Some(arm)) = (found[held], found[hand], found[arm]) {
+                found[held] = Some(hand + (hand - arm) * 1.14 + Vec3::X * 0.028);
+            }
+        }
+        let whole = found.iter().all(Option::is_some);
+        whole.then(|| found.map(Option::unwrap_or_default))
     }
 }
 
-/// Where every node is, caught at a share of a clip. Parents come before their children.
-fn places(nodes: &[Node], clip: Option<(&Clip, f32)>) -> Vec<Mat4> {
+/// The joints of a survivor, each after the one it hangs on ([`ABOVE`]); the last two are what is held.
+pub const LIMBS: [&str; 13] = [
+    "hips", "chest", "head", "arm.l", "hand.l", "arm.r", "hand.r", "thigh.l", "shin.l", "thigh.r",
+    "shin.r", "held.l", "held.r",
+];
+pub const ABOVE: [Option<usize>; LIMBS.len()] = [
+    None,
+    Some(0),
+    Some(1),
+    Some(1),
+    Some(3),
+    Some(1),
+    Some(5),
+    Some(0),
+    Some(7),
+    Some(0),
+    Some(9),
+    Some(4),
+    Some(6),
+];
+
+fn joint_of(node: &str) -> Option<usize> {
+    match node {
+        "rifle" | "tool" => Some(12),
+        "glasses" => Some(11),
+        _ => LIMBS.iter().position(|limb| *limb == node),
+    }
+}
+
+impl Take<'_> {
+    /// Every node with its place and whether it is taken. Parents come before their children.
+    fn of(self, nodes: &[Node]) -> impl Iterator<Item = (&Node, Mat4, bool)> {
+        let mut taken: Vec<bool> = Vec::with_capacity(nodes.len());
+        nodes.iter().zip(places(nodes)).map(move |(node, place)| {
+            let above = node.parent.map(|parent| taken[parent]);
+            let is_taken = match self {
+                Take::All => true,
+                Take::Only(name) => above == Some(true) || node.name == name,
+                Take::Without(names) => {
+                    above != Some(false) && !names.contains(&node.name.as_str())
+                }
+            };
+            taken.push(is_taken);
+            (node, place, is_taken)
+        })
+    }
+}
+
+/// Where every node rests. Parents come before their children.
+fn places(nodes: &[Node]) -> Vec<Mat4> {
     let mut places: Vec<Mat4> = Vec::with_capacity(nodes.len());
     for node in nodes {
-        let (mut at, mut turn) = (node.at, node.turn);
-        if let Some((clip, share)) = clip {
-            let now = share * clip.seconds;
-            for channel in clip.channels.iter().filter(|c| c.node == node.name) {
-                let times = &channel.times;
-                match &channel.track {
-                    Track::At(places) => at = sample(times, places, now, Vec3::lerp),
-                    Track::Turn(turns) => {
-                        turn = sample(times, turns, now, |a, b, t| a.slerp(b, t));
-                    }
-                }
-            }
-        }
         let above = node.parent.map_or(Mat4::IDENTITY, |parent| places[parent]);
-        places.push(above * Mat4::from_scale_rotation_translation(node.size, turn, at));
+        places.push(above * Mat4::from_scale_rotation_translation(node.size, node.turn, node.at));
     }
     places
 }
@@ -324,7 +393,15 @@ pub fn point(value: &Json) -> Option<Vec3> {
     Some(Vec3::new(part(0)?, part(1)?, part(2)?))
 }
 
-fn join(into: &mut MeshData, mesh: &MeshData, place: Mat4) {
+/// Joins `mesh` to `into`, all of it hung on one joint.
+fn hang(into: &mut MeshData, mesh: &MeshData, place: Mat4, joint: usize) {
+    join(into, mesh, place);
+    into.joints
+        .resize(into.positions.len(), [joint as u16, 0, 0, 0]);
+    into.weights.resize(into.positions.len(), Vec4::X);
+}
+
+pub fn join(into: &mut MeshData, mesh: &MeshData, place: Mat4) {
     let first = into.positions.len() as u32;
     let along = place.inverse().transpose();
     let spots = mesh.positions.iter().map(|p| place.transform_point3(*p));
@@ -337,10 +414,10 @@ fn join(into: &mut MeshData, mesh: &MeshData, place: Mat4) {
     into.indices.extend(mesh.indices.iter().map(|i| first + i));
 }
 
-type Document = (Vec<Node>, HashMap<String, Clip>);
+pub type Document = (Vec<Node>, HashMap<String, Clip>);
 
 /// The nodes of a glTF scene, parents first, and its animations.
-fn document(files: &impl Files, path: &str) -> Result<Document, String> {
+pub fn document(files: &impl Files, path: &str) -> Result<Document, String> {
     let text = files.read(path).map_err(|error| error.to_string())?;
     // The textures' KTX2 extension is unknown to the crate; render-engine-kits reads those.
     let gltf = gltf::Gltf::from_slice_without_validation(&text).map_err(|e| e.to_string())?;
