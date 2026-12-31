@@ -2,7 +2,7 @@
 
 use dustline_sim::conquest::YIELDING;
 use dustline_sim::custody::UPROOTED;
-use dustline_sim::people::DAY;
+use dustline_sim::people::{DAY, SETTLING};
 use dustline_sim::world::Defeat;
 use dustline_sim::{
     BaseId, BuildingKind, Clan, Command, Event, FogOfWar, LandSize, Order, Person, PersonId,
@@ -318,9 +318,10 @@ fn the_conquered_settle() {
         ticks * TICK / DAY
     };
     let told = person.settles_in() / DAY;
-    assert!((days(person.clone()) - 3.0).abs() < 0.1 && (told - 3.0).abs() < 0.1);
+    let long = 0.3 / SETTLING;
+    assert!((days(person.clone()) - long).abs() < 0.1 && (told - long).abs() < 0.1);
     (person.bedded, person.hunger) = (false, 0.9);
-    assert!((days(person) - 3.0).abs() < 0.1);
+    assert!((days(person) - long).abs() < 0.1);
 }
 
 /// Whoever was taken runs from work out on the land and never from the camp, back to their own people as
@@ -421,7 +422,10 @@ fn a_camp_can_be_burnt_and_its_goods_carried_home() {
         world.apply(US, &Command::Burn { base: BaseId(0) }),
         Err(Refusal::LastCamp)
     );
-    // They arrive, but for those who ran on the way.
+    // They arrive, but for those who run on the way.
+    for id in &taken {
+        world.people[id.index()].uprooted = 0.2;
+    }
     play(&mut world, 170.0);
     let home = world.bases[0].at;
     let here = |id: &&PersonId| world.people[id.index()].spot().distance(home) < 75.0;
@@ -465,18 +469,44 @@ fn whoever_runs_tells_the_others() {
         }
     }
     world.bases[camp.index()].stock = dustline_sim::Stock::new(30.0, 30.0, 0.0, 0.0);
-    let events = play(&mut world, 120.0);
-    let ran = events
-        .iter()
-        .filter(|e| matches!(e, Event::Ran { from, .. } if *from == US));
-    assert!(ran.count() > 0);
+    // They count us for them; what somebody sees of us later may be less exact.
+    let (mut ran, mut told) = (0, false);
+    for _ in 0..60 {
+        let events = play(&mut world, 2.0);
+        let runs = |e: &&Event| matches!(e, Event::Ran { from, .. } if *from == US);
+        ran += events.iter().filter(runs).count();
+        let report = world.knowledge(THIRD).report(camp);
+        told |= report.is_some_and(|r| r.exact && r.tribe == US);
+    }
+    assert!(ran > 0 && told, "{ran} ran");
     let there: Vec<&Person> = world.folk(THIRD).filter(|p| p.origin == THEM).collect();
     assert!(there.iter().any(|p| !p.kept && p.uprooted == 0.0));
     let ways = world.ways(THIRD);
     let may = |p: &&&Person| p.is_grown() && ways.bear_arms.contains(&p.sex);
     assert!(there.iter().filter(may).all(|p| p.profession.is_armed()));
-    let report = world.knowledge(THIRD).report(camp);
-    assert!(report.is_some_and(|r| r.exact && r.tribe == US));
+}
+
+/// Whoever fought us and was taken has no rifle any more, and nobody who might still run gets one.
+#[test]
+fn captives_bear_no_arms() {
+    let (mut world, camp, taken) = taken(4);
+    let known: Vec<Profession> = (taken.iter())
+        .map(|id| world.people[id.index()].profession)
+        .collect();
+    assert!(known.iter().all(|trade| !trade.is_armed()), "{known:?}");
+    world.bases[camp.index()].stock[Resource::Scrap] = 200.0;
+    let man = |id: &&PersonId| {
+        let person = &world.people[id.index()];
+        person.sex == dustline_sim::Sex::Man && person.is_up()
+    };
+    let man = *taken.iter().find(man).expect("no man was taken");
+    let rifle = Command::Train {
+        people: vec![man],
+        to: Profession::Soldier,
+    };
+    assert_eq!(world.apply(US, &rifle), Err(Refusal::Untrusted));
+    world.people[man.index()].uprooted = 0.0;
+    world.apply(US, &rifle).unwrap();
 }
 
 /// What a scout counted says what taking a camp would bring.

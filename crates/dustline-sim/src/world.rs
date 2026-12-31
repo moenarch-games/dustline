@@ -1363,14 +1363,16 @@ impl World {
         learners.dedup();
         let mut trained = 0;
         let mut poor = false;
-        let mut barred = false;
+        let mut barred = None;
         for id in learners {
             let person = self.people.get(id.index());
             let Some(person) = person.filter(|p| p.tribe == tribe) else {
                 continue;
             };
             if let Err(why) = self.may_learn(person, to) {
-                barred |= why == Refusal::NotOurWay;
+                if matches!(why, Refusal::NotOurWay | Refusal::Untrusted) {
+                    barred = Some(why);
+                }
                 continue;
             }
             let terms = self.terms(id, to);
@@ -1400,8 +1402,7 @@ impl World {
         }
         match (trained, poor) {
             (0, true) => Err(Refusal::TooExpensive),
-            (0, false) if barred => Err(Refusal::NotOurWay),
-            (0, false) => Err(Refusal::NobodyFree),
+            (0, false) => Err(barred.unwrap_or(Refusal::NobodyFree)),
             _ => Ok(()),
         }
     }
