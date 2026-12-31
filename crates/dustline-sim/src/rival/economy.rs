@@ -126,7 +126,7 @@ impl Mind {
             ),
             marksmen: match doctrine.marksmen {
                 none if none <= 0.0 => none,
-                _ if self.met_guns => 0.45,
+                _ if self.met_guns => doctrine.against_guns,
                 // Between camps this near, most fights are at close quarters.
                 usual if close => usual.min(0.1),
                 usual => usual,

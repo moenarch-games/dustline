@@ -235,6 +235,7 @@ const PLANS: &[Plan] = &[
         d.advantage = 1.7;
     }),
     plan("one scout", |d| d.scouts = 1),
+    plan("fears no guns", |d| d.against_guns = d.marksmen),
     plan("no escorts", |d| d.escorts = false),
     plan("slow", |d| d.tempo = 2),
     Plan {

@@ -50,6 +50,8 @@ pub struct Doctrine {
     pub scavengers: usize,
     /// The share of those it arms who shoot from afar.
     pub marksmen: f32,
+    /// That share once it has met a gun on wheels, if it reads the match.
+    pub against_guns: f32,
     /// Miners it has whoever they are. Whoever might run and has no other work in the camp digs too.
     pub miners: usize,
     /// How many people it thinks one farmer feeds.
@@ -106,6 +108,7 @@ impl Doctrine {
         nurses: 1,
         scavengers: 1,
         marksmen: 0.25,
+        against_guns: 0.45,
         miners: 0,
         mouths: 6,
         raids: Some((280.0, 150.0)),
