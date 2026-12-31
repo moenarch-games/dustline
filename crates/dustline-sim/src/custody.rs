@@ -16,7 +16,7 @@ use crate::world::{Event, World};
 
 /// How likely somebody is to run within a day of open work whose tribe mourned nobody when it was
 /// taken; what it mourned comes on top. It fades as they settle ([`crate::people::SETTLING`]).
-pub const UPROOTED: f32 = 0.35;
+pub const UPROOTED: f32 = 0.8;
 
 impl Profession {
     /// Whether the work of it is done in the camp, where nobody can run away.

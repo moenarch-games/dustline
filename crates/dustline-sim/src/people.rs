@@ -619,7 +619,7 @@ impl Person {
 }
 
 /// How much less likely to run somebody who lacks nothing gets in a day.
-pub const SETTLING: f32 = 0.1;
+pub const SETTLING: f32 = 0.2;
 /// The morale of somebody who lacks nothing.
 pub const CONTENT: f32 = 0.85;
 /// Below this health somebody is wounded: slow, and in need of a bed or a medic.

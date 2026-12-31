@@ -203,6 +203,7 @@ const PLANS: &[Plan] = &[
     plan("lets captives out", |d| {
         d.trusts = 1.0;
     }),
+    plan("trusts captives soon", |d| d.trusts = 0.4),
     plan("keeps captives in", |d| {
         d.trusts = 0.0;
     }),
