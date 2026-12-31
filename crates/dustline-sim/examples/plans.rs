@@ -1025,7 +1025,7 @@ fn play_on(world: &mut World, run: &mut Run, way: &Way, stops: bool) -> bool {
                     if person.uprooted <= 0.0
                         && let Some((why, _)) = person.grievances(grief).first()
                     {
-                        let parted = (world.seconds() / 60.0, parting(world, person, why));
+                        let parted = (world.seconds() / 60.0, parting(world, person, *why));
                         sides[person.tribe.index()].parted.push(parted);
                     }
                 }
