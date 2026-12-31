@@ -496,8 +496,9 @@ this milestone and open to correction.
 - **Q3.m8** Where can they run? It goes on from Q8.m5. *Interim:* closed work is as it was. But whoever is let out can run whenever they are not at closed
   work, also while they stand about in the camp, and before only while they gathered, hauled or scouted, which was a sixteenth of
   their time. Whoever is kept in runs only on the walk from a burnt camp. It is what made the place of work matter: from the same 680 camps as in Q1.m8 a leader who
-  put captives to closed work won 76 of 100, one who gave them any work 65, and one who sent them all out 61, each give or take 4; before, all three won
-  the same (28 to 30 of 100 whole matches). *Recommendation:* keep it.
+  put captives to closed work won 76 of 100, one who gave them any work 65, and one who sent them all out 61, each give or take 4. In 200 whole matches on unused seeds a hard leader
+  against two ordinary ones wins 68 of 100, 22 fewer with everybody outside and 27 fewer without giving quarter, each give or take 8; before, it won 28, and where captives worked
+  made no difference. *Recommendation:* keep it.
 - **Q4.m8** What does somebody who runs do? It goes on from Q9.m5. *Interim:* they go to their own people or, if those have no camp, to the nearest others who
   give quarter, tell them where the camp is and who lives there, and take up arms, if the customs there let them. Before, they were gone if their
   people were, and nobody missed them. It is the only thing the unwilling do, and they do it by running. *Recommendation:* keep it. Whoever is
@@ -523,3 +524,11 @@ this milestone and open to correction.
   parked vehicle could not get past it, besieged people did not dare to go to the store, and a vehicle whose errand ended far out stayed there with its crew. Now
   crews get off to eat, people climb over what is parked, whoever would die of thirst runs to the store under fire, and a vehicle without orders far
   from any camp drives home. In six matches on medium land 7 people left beside a full store, before 88. *Recommendation:* keep it.
+- **Q11.m8** By how much should each difficulty beat the one below, and what makes the hard one hard? It goes on from Q8 and Q7.m7. *Interim:* as leaders of the same
+  tribe on the same land, one against one, the better one wins at least 60 of 100, that is three matches for every two it loses, on every size of land. That is
+  what somebody who plays a handful of matches can notice, and it leaves the lesser one a chance. A hard leader had fallen to 48, 37 and 41 of 100 against an
+  ordinary one (small, medium and large land, 200 matches each on seeds nothing was tuned on). It kept a farmer for every six mouths, as the ordinary one does, but wants twice the
+  share under arms: the hands were missing, and the food nobody ate cost the water. On wide land it marched as early and as weakly as on small land. Now it has a farmer for thirteen,
+  and on medium and large land runs one more truck, scout and buggy and marches with three more soldiers and a greater advantage. On the same seeds it wins 82, 72 and 63;
+  an ordinary one wins 97, 94 and 84 against an easy one, before 86, 92 and 76. A careful scripted player wins 36 of 40 against easy, 17 against ordinary and 8 against hard.
+  Nobody gets anything for free. *Recommendation:* keep it. Large land is the weakest step; look there first if hard feels like ordinary.

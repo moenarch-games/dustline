@@ -82,7 +82,7 @@ fn the_others_go_on_when_the_player_is_defeated() {
 /// against easy, 48 against normal and 42 against hard.
 #[test]
 fn difficulty_decides_who_wins() {
-    let won = |skill| {
+    let won = |doctrine: Doctrine, skill| {
         let next = AtomicU64::new(1);
         let won = AtomicUsize::new(0);
         std::thread::scope(|scope| {
@@ -96,7 +96,7 @@ fn difficulty_decides_who_wins() {
                         let clan = Clan::ALL[seed as usize % Clan::ALL.len()];
                         let mut setup = Setup::against(seed, LandSize::Small, 1, skill);
                         setup.clan = clan;
-                        let mut world = led(&setup.fitted(), Doctrine::STEADY);
+                        let mut world = led(&setup.fitted(), doctrine);
                         play(&mut world, 7200.0);
                         assert!(world.is_over(), "nobody won with seed {seed}");
                         won.fetch_add(usize::from(world.winner == Some(US)), Ordering::Relaxed);
@@ -106,10 +106,17 @@ fn difficulty_decides_who_wins() {
         });
         won.into_inner()
     };
-    let (easy, hard) = (won(Difficulty::Easy), won(Difficulty::Hard));
+    let steady = Doctrine::STEADY;
+    let (easy, hard) = (won(steady, Difficulty::Easy), won(steady, Difficulty::Hard));
     assert!(
         easy >= 6 && easy > hard,
         "{easy} against easy, {hard} against hard"
+    );
+    // The leader of a hard tribe beats that of an ordinary one: nothing else sets them apart.
+    let hard = won(Doctrine::WARLORDS, Difficulty::Normal);
+    assert!(
+        hard >= 7,
+        "a hard leader won {hard} of 12 against ordinary ones"
     );
 }
 
@@ -201,6 +208,6 @@ fn the_version_goes_up_with_the_rules() {
     };
     let mut world = led(&setup, Doctrine::STEADY);
     play(&mut world, 420.0);
-    let known = (12, 0xbe01_def6_2186_8bf6);
+    let known = (13, 0x38e5_11d9_ecd1_782b);
     assert_eq!((VERSION, world.hash()), known, "{:#018x}", world.hash());
 }

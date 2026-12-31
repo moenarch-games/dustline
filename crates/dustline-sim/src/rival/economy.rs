@@ -9,7 +9,7 @@ use crate::command::{Command, Order, Route, Source};
 use crate::family::NURSED;
 use crate::goods::Resource;
 use crate::ids::{BaseId, PersonId, TribeId, Unit, VehicleId};
-use crate::land::bearing;
+use crate::land::{LandSize, bearing};
 use crate::people::{Person, Profession, Task, terms};
 use crate::sight::Sighting;
 use crate::vehicle::{Leg, VehicleKind};
@@ -116,7 +116,19 @@ impl Mind {
         let foe = view.nearest_camp(base.at);
         let close = foe.is_some_and(|camp| camp.at.distance(base.at) < CLOSE);
         let idle = if stock > PLENTY { 2 } else { 0 };
+        // Where camps are far apart more has to be hauled and found, and whoever marches so long is to come home
+        // before they starve, and to be more when they arrive.
+        let wide = doctrine.fits_land && world.setup.land != LandSize::Small;
+        let farther = usize::from(wide);
         Doctrine {
+            trucks: has(doctrine.trucks, doctrine.trucks + farther),
+            scouts: has(doctrine.scouts, doctrine.scouts + farther),
+            cares: doctrine.cares || wide,
+            strike_size: match doctrine.strike_size {
+                size if wide && size < usize::MAX => size + 3,
+                size => size,
+            },
+            advantage: doctrine.advantage * if wide { 1.25 } else { 1.0 },
             medics: has(doctrine.medics, 1 + armed / 12),
             nurses: has(doctrine.nurses, children.div_ceil(NURSED as usize).min(3)),
             // What lies idle in the store need not be fetched.
@@ -136,7 +148,7 @@ impl Mind {
                 usual => usual,
             },
             miners: doctrine.miners.max(if poor || dry { 3 } else { 0 }),
-            buggies: has(doctrine.buggies, doctrine.buggies + idle),
+            buggies: has(doctrine.buggies, doctrine.buggies + farther + idle),
             ..doctrine
         }
     }
