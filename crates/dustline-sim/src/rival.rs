@@ -164,16 +164,11 @@ impl Doctrine {
     pub const WARLORDS: Self = Self {
         tempo: 1,
         soldiers: 0.46,
-        armed_women: 0.25,
         strike_size: 17,
         advantage: 1.35,
-        buggies: 2,
-        scouts: 2,
         escorts: true,
-        cares: true,
         camps: Camps::Weigh,
         employs: true,
-        matches: true,
         reads: true,
         ..Self::RAIDERS
     };
