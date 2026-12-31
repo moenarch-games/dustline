@@ -23,7 +23,7 @@ use crate::people::{
     self, CONTENT, Cause, DAY, DESPAIR, Fate, Person, Place, Profession, TAUGHT_YOUNG, Task, Terms,
     Training, Way,
 };
-use crate::physics::Physics;
+use crate::physics::{PERSON_RADIUS, Physics, VEHICLE_RADIUS};
 use crate::rival::Mind;
 use crate::setup::Setup;
 use crate::sight::{Knowledge, Known, Vistas};
@@ -65,9 +65,11 @@ pub const DEW: f32 = 9.0;
 const COMFORT: f32 = 2.5;
 
 const HUNGER: f32 = 1.0 / DAY;
+/// Metres from the nearest camp from which a vehicle without orders drives home.
+const OUT: f32 = 60.0;
 /// How near to a vehicle with food or water its people are fed from it.
 const LADLE: f32 = 26.0;
-const THIRST: f32 = 1.2 / DAY;
+pub(crate) const THIRST: f32 = 1.2 / DAY;
 const FATIGUE: f32 = 1.0 / (0.9 * DAY);
 
 /// Something to gather until it is used up.
@@ -235,6 +237,8 @@ pub enum Event {
         of: TribeId,
         people: u32,
     },
+    /// The camp `base` was burnt down by those who had it.
+    Burnt(BaseId),
     Placed(BuildingId),
     Finished(BuildingId),
     Made(VehicleId),
@@ -676,6 +680,9 @@ impl World {
         if !self.allows(self.clan(person.tribe), person.sex, to) {
             return Err(Refusal::NotOurWay);
         }
+        if to.is_armed() && person.uprooted > 0.0 {
+            return Err(Refusal::Untrusted);
+        }
         Ok(())
     }
 
@@ -1104,6 +1111,8 @@ impl World {
                 self.store(base, Resource::Scrap, scrap);
                 Ok(())
             }
+            Command::Burn { base } => self.burn_camp(tribe, *base),
+            Command::LetGo { people } => self.let_go(tribe, people),
             Command::Make { workshop, kind } => {
                 if kind
                     .owner()
@@ -1135,6 +1144,7 @@ impl World {
             Command::Release { units } => {
                 for unit in self.own_units(tribe, units)? {
                     self.release(unit);
+                    self.send_home(unit);
                 }
                 Ok(())
             }
@@ -1353,14 +1363,16 @@ impl World {
         learners.dedup();
         let mut trained = 0;
         let mut poor = false;
-        let mut barred = false;
+        let mut barred = None;
         for id in learners {
             let person = self.people.get(id.index());
             let Some(person) = person.filter(|p| p.tribe == tribe) else {
                 continue;
             };
             if let Err(why) = self.may_learn(person, to) {
-                barred |= why == Refusal::NotOurWay;
+                if matches!(why, Refusal::NotOurWay | Refusal::Untrusted) {
+                    barred = Some(why);
+                }
                 continue;
             }
             let terms = self.terms(id, to);
@@ -1390,8 +1402,7 @@ impl World {
         }
         match (trained, poor) {
             (0, true) => Err(Refusal::TooExpensive),
-            (0, false) if barred => Err(Refusal::NotOurWay),
-            (0, false) => Err(Refusal::NobodyFree),
+            (0, false) => Err(barred.unwrap_or(Refusal::NobodyFree)),
             _ => Ok(()),
         }
     }
@@ -1485,6 +1496,17 @@ impl World {
                 vehicle.route = None;
                 vehicle.way.clear();
             }
+        }
+    }
+
+    /// A vehicle nobody needs far out does not stand there without its crew: it drives home.
+    fn send_home(&mut self, unit: Unit) {
+        let Unit::Vehicle(id) = unit else { return };
+        let vehicle = &self.vehicles[id.index()];
+        let camp = self.nearest_own_camp(vehicle.tribe, vehicle.spot());
+        let far = camp.is_some_and(|camp| camp.distance(vehicle.spot()) > OUT);
+        if far && vehicle.driver.is_some() {
+            self.vehicles[id.index()].order = Some(Order::Home);
         }
     }
 
@@ -1733,6 +1755,11 @@ impl World {
         }
     }
 
+    /// Has everything that hangs on luck go otherwise from here on, for measurements.
+    pub fn reseed(&mut self, luck: u64) {
+        self.chance = Chance::new(self.setup.seed ^ luck << 32, 2);
+    }
+
     pub(crate) fn leave(&mut self, i: usize) {
         self.get_out(i);
         let person = &mut self.people[i];
@@ -1745,13 +1772,32 @@ impl World {
         self.take_children(i);
     }
 
+    /// The vehicle that stands in the way of `person`. Ways are found around buildings, not around what is parked,
+    /// and between a wall and a vehicle there may be no room to step aside: they climb over it.
+    fn slips_past(&self, person: &Person) -> Option<VehicleId> {
+        if person.velocity == Vec2::ZERO {
+            return None;
+        }
+        let touch = VEHICLE_RADIUS + PERSON_RADIUS;
+        let reach = if person.way.stuck > 0.4 {
+            touch + 0.06
+        } else {
+            touch - 0.02
+        };
+        let far = |v: &Vehicle| v.spot().distance_squared(person.spot());
+        let near = |v: &&Vehicle| !v.gone && v.speed.abs() < 1.0 && far(v) < reach * reach;
+        let held = self.vehicles.iter().filter(near);
+        held.min_by(|a, b| far(a).total_cmp(&far(b))).map(|v| v.id)
+    }
+
     /// Moves everybody outside and every vehicle through the physics world.
     fn shift(&mut self) {
         self.make_way();
         let mut wants = Vec::with_capacity(self.people.len() + self.vehicles.len());
         for person in &self.people {
             if person.is_here() && person.is_outside() {
-                wants.push((Unit::Person(person.id), person.velocity * TICK, None));
+                let past = self.slips_past(person).map(Unit::Vehicle);
+                wants.push((Unit::Person(person.id), person.velocity * TICK, past));
             }
         }
         let (past, aside) = self.let_pass();

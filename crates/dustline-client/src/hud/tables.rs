@@ -14,7 +14,7 @@ use dustline_sim::people::RETRAINING;
 use dustline_sim::vehicle::TANK;
 use dustline_sim::{
     BaseId, Building, BuildingId, BuildingKind, Known, Order, Person, PersonId, Profession,
-    Resource, Source, TribeId, Unit, VehicleId, VehicleKind, World,
+    Refusal, Resource, Source, TribeId, Unit, VehicleId, VehicleKind, World,
 };
 use render_engine::glam::{Vec2, Vec4};
 
@@ -514,6 +514,14 @@ impl Hud {
                 "A mechanic with a workshop makes them, a better one from less scrap. They stop much of a rifle shot; long rifles and guns on wheels go through.",
             ));
         }
+        if unwilling.is_some() {
+            keys.push((
+                "Let them go",
+                Button::LetGo,
+                true,
+                "Whoever was taken goes back to their own people, or away if those have no camp any more.",
+            ));
+        }
         if let [one] = people.as_slice()
             && world.people[one.index()].is_single()
         {
@@ -579,6 +587,13 @@ impl Hud {
             let ink = if able { INK } else { FADED };
             self.text(trade.name(), middle, 13.0, ink, Side::Middle);
             if !able {
+                let refused = |id: &PersonId| {
+                    let person = &world.people[id.index()];
+                    world.may_learn(person, trade) == Err(Refusal::Untrusted)
+                };
+                if people.iter().any(refused) {
+                    self.hint(place, key, &[&Refusal::Untrusted.to_string()]);
+                }
                 continue;
             }
             let again = scrap > 0.0;
@@ -772,6 +787,11 @@ impl Hud {
                 format!("{} guard posts, {} vehicles", report.posts, report.vehicles),
                 INK,
             ),
+            (
+                words::prize(&world.view(shown.us).prize(building.base)),
+                INK,
+            ),
+            (words::room(world, shown.us, shown.base), INK),
             (clan.lore().fights.to_owned(), GOLD),
             (
                 "Ours, once three soldiers stood in it for 15 s and nobody there can fight."
@@ -780,7 +800,7 @@ impl Hud {
             ),
         ];
         for (i, (line, ink)) in lines.into_iter().enumerate() {
-            let place = at + Vec2::new(14.0, 68.0 + 19.0 * i as f32) * s;
+            let place = at + Vec2::new(14.0, 64.0 + 17.0 * i as f32) * s;
             self.text(&line, place, 14.0, ink, Side::Left);
         }
     }
@@ -888,6 +908,7 @@ impl Hud {
                 let button = Button::Focus(building.base, good);
                 self.push(label, place, key, focus == good, true, button);
             }
+            self.captives(shown, building.base, at, wide);
         } else {
             let key = Vec2::new(130.0, 26.0) * s;
             let place = at + Vec2::new(wide - key.x - 14.0 * s, 128.0 * s);
@@ -898,6 +919,61 @@ impl Hud {
                 "Gives half its scrap back."
             };
             self.hint(place, key, &[back]);
+        }
+    }
+
+    /// Who might run from our camp `base` and what there is for them to do, and what else can become of
+    /// a camp that is not our only one.
+    fn captives(&mut self, shown: &Shown, base: BaseId, at: Vec2, wide: f32) {
+        let s = self.scale;
+        let world = shown.world;
+        if let Some(text) = words::captives(world, base) {
+            let place = at + Vec2::new(14.0, 142.0) * s;
+            self.text(&text, place, 13.0, GOLD, Side::Left);
+            let lines = [
+                words::HOLDS,
+                "Teach them farmer, miner, mechanic, medic or nurse, or build a mine for them.",
+            ];
+            let from = at + Vec2::new(14.0, 133.0) * s;
+            self.hint(from, Vec2::new(wide - 28.0 * s, 18.0 * s), &lines);
+        }
+        if world.next_camp(base).is_none() {
+            return;
+        }
+        let spoils = world.spoils(base);
+        let spoils = format!(
+            "Our people there carry home what we lack most of {}, as much",
+            { words::goods(|good| spoils[good]) }
+        );
+        let taken = world
+            .residents(base)
+            .any(|p| p.uprooted > 0.0 && p.is_grown());
+        let key = Vec2::new(214.0, 26.0) * s;
+        let keys = [
+            (
+                "Burn it, all go home",
+                false,
+                "Whoever was taken goes with them, and may run on the way.",
+            ),
+            (
+                "Burn it, let captives go",
+                true,
+                "Whoever was taken goes back to their own people, or away if those are no more.",
+            ),
+        ];
+        for (i, (label, free, tip)) in keys.into_iter().enumerate() {
+            if free && !taken {
+                continue;
+            }
+            let place = at + Vec2::new(14.0 * s + i as f32 * (key.x + 6.0 * s), 155.0 * s);
+            self.push(label, place, key, false, true, Button::Burn(base, free));
+            let lines = [
+                "For a camp that cannot be held: whoever takes it from us gets everybody who lives there.",
+                &spoils,
+                "as each can bear. The rest stays lying there for whoever comes.",
+                tip,
+            ];
+            self.hint(place, key, &lines);
         }
     }
 

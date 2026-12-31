@@ -109,7 +109,9 @@ impl Profession {
         match self {
             Self::Hand => "Gathers water, fuel and scrap on foot and helps to build",
             Self::Farmer => "Grows food in a greenhouse; one feeds about six people",
-            Self::Miner => "Digs scrap or fuel out of the ground in a mine, whatever is shorter",
+            Self::Miner => {
+                "Digs water, scrap or fuel out of the ground in a mine, whatever is shortest"
+            }
             Self::Scavenger => {
                 "Takes dead machines and wrecks apart for scrap, which nobody else can; carries three times as much, and goes twice as far"
             }
@@ -218,6 +220,8 @@ pub enum Place {
 pub enum Lack {
     NoGreenhouse,
     NoWater,
+    /// Food lasts longer than water does.
+    EnoughFood,
     NoMine,
     NoNursery,
     NoVehicle,
@@ -241,6 +245,7 @@ impl fmt::Display for Lack {
             Self::NoMine => "no free place in a mine that is not dug out",
             Self::NoNursery => "no free place in a nursery",
             Self::NoWater => "no water for the greenhouse",
+            Self::EnoughFood => "enough food, the water is for drinking",
             Self::NoVehicle => "no vehicle to drive",
             Self::NoErrand => "no vehicle has orders",
             Self::NothingToBuild => "nothing to build or mend",
@@ -599,6 +604,12 @@ impl Person {
         }
     }
 
+    /// How likely they are to run on a whole day of open work, as they feel now.
+    #[must_use]
+    pub fn flight_risk(&self) -> f32 {
+        1.0 - libm::expf(-self.uprooted)
+    }
+
     /// Seconds until they no longer think of running away.
     #[must_use]
     pub fn settles_in(&self) -> f32 {
@@ -613,8 +624,8 @@ impl Person {
     }
 }
 
-/// How much less likely to run somebody who lacks nothing gets in a day.
-pub const SETTLING: f32 = 0.1;
+/// How much of [`Person::uprooted`] is gone after a day.
+pub const SETTLING: f32 = 0.2;
 /// The morale of somebody who lacks nothing.
 pub const CONTENT: f32 = 0.85;
 /// Below this health somebody is wounded: slow, and in need of a bed or a medic.

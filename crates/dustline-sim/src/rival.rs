@@ -11,7 +11,7 @@ mod war;
 use serde::{Deserialize, Serialize};
 
 use crate::command::Command;
-use crate::ids::TribeId;
+use crate::ids::{BaseId, TribeId};
 use crate::people::{Person, Profession};
 use crate::setup::Difficulty;
 use crate::world::World;
@@ -20,6 +20,19 @@ use war::{Party, Rumour};
 
 /// Ticks between two thoughts of the quickest.
 pub const THINKS_EVERY: u64 = 30;
+
+/// What a leader does with a camp it took.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Camps {
+    /// Has soldiers live there.
+    Hold,
+    /// Burns it down and takes the goods and the people home.
+    Burn,
+    /// Burns it down, takes the goods and lets the people go.
+    Scatter,
+    /// Whichever of the three it gains the most from.
+    Weigh,
+}
 
 /// What kind of leader somebody is.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -37,6 +50,8 @@ pub struct Doctrine {
     pub scavengers: usize,
     /// The share of those it arms who shoot from afar.
     pub marksmen: f32,
+    /// That share once it has met a gun on wheels, if it reads the match.
+    pub against_guns: f32,
     /// Miners it has whoever they are. Whoever might run and has no other work in the camp digs too.
     pub miners: usize,
     /// How many people it thinks one farmer feeds.
@@ -66,8 +81,15 @@ pub struct Doctrine {
     pub weighs: bool,
     /// Whether it posts guards where it hauls as soon as others were seen there.
     pub escorts: bool,
+    /// Whether it calls home whoever of its soldiers would starve where they are.
+    pub cares: bool,
     /// How likely to run within a day whoever it took may be to work outside the camp.
     pub trusts: f32,
+    /// What it does with a camp it took.
+    pub camps: Camps,
+    /// Whether it puts those it took to the closed work each of them is good at, wherever they live, and
+    /// has its own people do what they are better at.
+    pub employs: bool,
     /// Whether it introduces those to each other whose children would be good at something.
     pub matches: bool,
     /// Whether how many of a trade it teaches follows from what the match asks for, and not from the numbers
@@ -88,6 +110,7 @@ impl Doctrine {
         nurses: 1,
         scavengers: 1,
         marksmen: 0.25,
+        against_guns: 0.45,
         miners: 0,
         mouths: 6,
         raids: Some((280.0, 150.0)),
@@ -104,7 +127,10 @@ impl Doctrine {
         expands: None,
         weighs: true,
         escorts: false,
+        cares: false,
         trusts: 0.15,
+        camps: Camps::Hold,
+        employs: false,
         matches: false,
         reads: false,
         shuns: None,
@@ -128,7 +154,7 @@ impl Doctrine {
         buggies: 0,
         plates: false,
         weighs: false,
-        trusts: 1.0,
+        trusts: 0.4,
         ..Self::RAIDERS
     };
 
@@ -144,6 +170,8 @@ impl Doctrine {
         buggies: 2,
         scouts: 2,
         escorts: true,
+        camps: Camps::Weigh,
+        employs: true,
         matches: true,
         reads: true,
         ..Self::RAIDERS
@@ -205,6 +233,8 @@ pub struct Mind {
     rumours: Vec<Rumour>,
     /// Whether it has met an enemy's gun on wheels.
     met_guns: bool,
+    /// The camps it decided about.
+    judged: Vec<BaseId>,
     /// The second of the match before which nobody is sent out.
     rests_until: f32,
 }
@@ -219,6 +249,15 @@ const FRAIL: usize = 5;
 fn is_frail(world: &World, tribe: TribeId) -> bool {
     let census = world.census(tribe);
     census.women.min(census.men) < FRAIL && census.has_future()
+}
+
+/// The camp `tribe` lives in: where most of those are who are not captives. A camp full of those is not it.
+fn home_of(world: &World, tribe: TribeId) -> Option<BaseId> {
+    let settled = |base: BaseId| world.residents(base).filter(|p| p.uprooted <= 0.0).count();
+    world
+        .bases_of(tribe)
+        .max_by_key(|base| (settled(base.id), std::cmp::Reverse(base.id)))
+        .map(|base| base.id)
 }
 
 fn is_fresh(person: &Person) -> bool {
@@ -242,6 +281,7 @@ impl Mind {
             parties: Vec::new(),
             rumours: Vec::new(),
             met_guns: false,
+            judged: Vec::new(),
             rests_until: doctrine.raids.map_or(0.0, |(first, _)| first),
         }
     }
@@ -269,14 +309,14 @@ impl Mind {
         if !self.thoughts.is_multiple_of(self.doctrine.tempo.max(1)) {
             return orders;
         }
-        let home = world
-            .bases_of(tribe)
-            .max_by_key(|base| (world.residents(base.id).count(), std::cmp::Reverse(base.id)))
-            .map(|base| base.id);
+        let home = home_of(world, tribe);
         if let Some(home) = home {
             self.doctrine = self.read(world, tribe, home);
             self.train(world, tribe, home, &mut orders);
             self.teach_the_young(world, home, &mut orders);
+            self.judge(world, tribe, &mut orders);
+            self.employ(world, tribe, &mut orders);
+            self.arm_the_settled(world, tribe, home, &mut orders);
             self.let_out(world, tribe, &mut orders);
             for base in world.bases_of(tribe) {
                 self.build(world, base.id, base.id == home, &mut orders);

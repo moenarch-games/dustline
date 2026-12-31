@@ -73,6 +73,16 @@ pub enum Command {
     Demolish {
         building: BuildingId,
     },
+    /// Burn a camp of ours down that is not the last: what stood there and what lay in store is shared out
+    /// among our people who are near and carry it to the next camp, where everybody goes who lived here;
+    /// see [`crate::conquest`].
+    Burn {
+        base: BaseId,
+    },
+    /// Let go who was taken from their people and has not settled yet; see [`crate::custody`].
+    LetGo {
+        people: Vec<PersonId>,
+    },
     Make {
         workshop: BuildingId,
         kind: VehicleKind,
@@ -162,6 +172,8 @@ pub enum Refusal {
     NotOurs,
     /// Against the customs of the clan.
     NotOurWay,
+    /// Whoever might still run from who took them gets no rifle.
+    Untrusted,
     OnlyOne,
     /// The two are no couple: kin, not single, in mourning, unwilling or of different camps.
     NoMatch,
@@ -169,6 +181,10 @@ pub enum Refusal {
     NoWorkshop,
     /// There is nowhere to fall back to.
     NoCamp,
+    /// Nobody burns the only camp they have.
+    LastCamp,
+    /// Enemies stand in it.
+    Beset,
     Nonsense,
 }
 
@@ -190,10 +206,13 @@ impl fmt::Display for Refusal {
             Self::Unexplored => "Nobody of ours has been there yet",
             Self::NotOurs => "Our people do not know how to make that",
             Self::NotOurWay => "That is not the way of our people",
+            Self::Untrusted => "Nobody arms captives who might still run",
             Self::OnlyOne => "The tribe has one already",
             Self::NoMatch => "Those two will not have each other",
             Self::NoWorkshop => "Plates are made in a workshop, for soldiers who are there",
             Self::NoCamp => "We have no camp to go back to",
+            Self::LastCamp => "It is the only camp we have",
+            Self::Beset => "Enemies stand in it",
             Self::Nonsense => "That cannot be done",
         })
     }
