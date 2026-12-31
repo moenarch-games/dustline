@@ -49,6 +49,8 @@ enum Captives {
     Out,
     /// Anywhere, without looking who they are or whether they might run.
     Anywhere,
+    /// Into the mine, all who learn a trade.
+    Mine,
 }
 
 /// What is left of the first camp it takes, to see what that is worth: the same match goes on with
@@ -218,6 +220,10 @@ const PLANS: &[Plan] = &[
         ..plan("captives anywhere", |d| {
             d.trusts = 10.0;
         })
+    },
+    Plan {
+        captives: Captives::Mine,
+        ..plan("captives in the mine", |_| {})
     },
     plan("holds camps", |d| d.camps = Camps::Hold),
     plan("burns camps", |d| d.camps = Camps::Burn),
@@ -734,7 +740,7 @@ fn resettled(
     captives: Captives,
 ) -> Option<PersonId> {
     let one = &world.people[best.index()];
-    if captives == Captives::Led || !one.is_grown() {
+    if matches!(captives, Captives::Led | Captives::Mine) || !one.is_grown() {
         return Some(best);
     }
     let free = |p: &&Person| {
@@ -1013,6 +1019,10 @@ fn play_on(world: &mut World, run: &mut Run, way: &Way, stops: bool) -> bool {
             for mut command in mind.think(world, us) {
                 if let Command::Train { people, to } = &mut command {
                     *people = vec![placed(world, people[0], *to, placing)];
+                    let taken = world.people[people[0].index()].uprooted > 0.0;
+                    if captives == Captives::Mine && taken && to.is_closed() {
+                        *to = Profession::Miner;
+                    }
                     match resettled(world, people[0], *to, captives) {
                         Some(one) => *people = vec![one],
                         None => continue,
