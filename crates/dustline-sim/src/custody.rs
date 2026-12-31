@@ -1,8 +1,8 @@
 //! The unwilling: whoever was taken from their own people may run away until they have settled.
 //!
-//! Only from *open* work, though: out on the land, where nobody sees them go. In the camp and in its
-//! buildings they are under everybody's eyes, and nobody runs. Whoever is taken is kept at the
-//! camp ([`Person::kept`]) until their leader lets them out. Whoever runs goes to their own people, or to
+//! Not from *closed* work, though: in the buildings of the camp they are under everybody's eyes. Whoever is taken
+//! is kept at the camp ([`Person::kept`]), from where nobody runs either, until their leader lets them out: from
+//! then on they can go whenever they are not at closed work. Whoever runs goes to their own people, or to
 //! the next others if those have no camp any more, tells them what they saw and takes up arms. Whoever is let
 //! go does neither.
 
@@ -32,19 +32,24 @@ impl Profession {
 }
 
 impl World {
-    /// Whether what `person` does just now takes them out of everybody's sight.
+    /// Whether `person` is where nobody has an eye on them: far from the camp, or let out and not at closed work.
     #[must_use]
     pub fn is_in_the_open(&self, person: &Person) -> bool {
         if matches!(person.place, Place::Inside(_)) {
             return false;
         }
+        let far = |at: glam::Vec2| at.distance(person.spot()) > HOMELAND;
+        if self.bases_of(person.tribe).all(|base| far(base.at)) {
+            return true;
+        }
         match person.task {
             Task::Gather { .. } | Task::Deliver | Task::Ride | Task::Scout { .. } => true,
-            _ => {
-                let camp = self.bases_of(person.tribe);
-                let far = |at: glam::Vec2| at.distance(person.spot()) > HOMELAND;
-                camp.into_iter().all(|base| far(base.at))
+            Task::Work { building, .. } => {
+                let trade = self.buildings[building.index()].kind.spec().trade;
+                !trade.is_some_and(Profession::is_closed)
             }
+            Task::Treat { .. } => false,
+            _ => !person.kept,
         }
     }
 

@@ -482,8 +482,14 @@ fn whoever_runs_tells_the_others() {
     let there: Vec<&Person> = world.folk(THIRD).filter(|p| p.origin == THEM).collect();
     assert!(there.iter().any(|p| !p.kept && p.uprooted == 0.0));
     let ways = world.ways(THIRD);
-    let may = |p: &&&Person| p.is_grown() && ways.bear_arms.contains(&p.sex);
-    assert!(there.iter().filter(may).all(|p| p.profession.is_armed()));
+    // Whom they took with the camp does not count.
+    let may = |p: &&&Person| p.uprooted <= 0.0 && p.is_grown() && ways.bear_arms.contains(&p.sex);
+    let unarmed: Vec<&&Person> = there
+        .iter()
+        .filter(may)
+        .filter(|p| !p.profession.is_armed())
+        .collect();
+    assert!(unarmed.is_empty(), "{unarmed:?}");
 }
 
 /// Whoever fought us and was taken has no rifle any more, and nobody who might still run gets one.

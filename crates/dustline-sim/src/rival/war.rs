@@ -39,6 +39,8 @@ const GARRISON: usize = 4;
 /// Days its own people have to eat and drink before a tribe takes more in, and what one drinks in a day.
 const FED: f32 = 2.5;
 const DRINKS: f32 = 1.2;
+/// So many people in a camp are worth the way home; for fewer it is not.
+const MANY: usize = 45;
 /// With so many people a tribe burns camps instead of feeding more.
 const PLENTY: usize = 130;
 
@@ -236,7 +238,7 @@ impl Mind {
                 continue;
             };
             let fate = match self.doctrine.camps {
-                Camps::Weigh => Self::weigh_camp(world, tribe, home),
+                Camps::Weigh => Self::weigh_camp(world, tribe, home, base),
                 fixed => fixed,
             };
             if fate == Camps::Scatter {
@@ -251,15 +253,16 @@ impl Mind {
         }
     }
 
-    /// What is best done with a camp it took just now. While others could still come for it, its people are
-    /// safer and more use at `home`, if there is food for them; against the last enemy a second camp is worth more.
-    fn weigh_camp(world: &World, tribe: TribeId, home: BaseId) -> Camps {
-        let people = world.folk(tribe).filter(|p| p.uprooted <= 0.0).count();
+    /// What is best done with `base`, which it took just now. A second camp helps against the last enemy; while others
+    /// could still come for it, its people are safer and more use at `home`, if they are many and there is food.
+    fn weigh_camp(world: &World, tribe: TribeId, home: BaseId, base: BaseId) -> Camps {
+        let taken = |p: &&Person| p.uprooted > 0.0;
+        let own = world.folk(tribe).filter(|p| !taken(p)).count();
         let stock = &world.bases[home.index()].stock;
-        let days = (stock[Resource::Water] / DRINKS).min(stock[Resource::Food]) / people as f32;
+        let days = (stock[Resource::Water] / DRINKS).min(stock[Resource::Food]) / own as f32;
         match world.rivals_of(tribe).count() {
             0 | 1 => Camps::Hold,
-            _ if days >= FED => Camps::Burn,
+            _ if days >= FED && world.residents(base).filter(taken).count() >= MANY => Camps::Burn,
             _ => Camps::Scatter,
         }
     }
