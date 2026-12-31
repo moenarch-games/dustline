@@ -1737,6 +1737,11 @@ impl World {
         }
     }
 
+    /// Has everything that hangs on luck go otherwise from here on, for measurements.
+    pub fn reseed(&mut self, luck: u64) {
+        self.chance = Chance::new(self.setup.seed ^ luck << 32, 2);
+    }
+
     pub(crate) fn leave(&mut self, i: usize) {
         self.get_out(i);
         let person = &mut self.people[i];
