@@ -680,6 +680,9 @@ impl World {
         if !self.allows(self.clan(person.tribe), person.sex, to) {
             return Err(Refusal::NotOurWay);
         }
+        if to.is_armed() && person.uprooted > 0.0 {
+            return Err(Refusal::Untrusted);
+        }
         Ok(())
     }
 

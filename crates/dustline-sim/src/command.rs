@@ -172,6 +172,8 @@ pub enum Refusal {
     NotOurs,
     /// Against the customs of the clan.
     NotOurWay,
+    /// Whoever might still run from who took them gets no rifle.
+    Untrusted,
     OnlyOne,
     /// The two are no couple: kin, not single, in mourning, unwilling or of different camps.
     NoMatch,
@@ -204,6 +206,7 @@ impl fmt::Display for Refusal {
             Self::Unexplored => "Nobody of ours has been there yet",
             Self::NotOurs => "Our people do not know how to make that",
             Self::NotOurWay => "That is not the way of our people",
+            Self::Untrusted => "Nobody arms captives who might still run",
             Self::OnlyOne => "The tribe has one already",
             Self::NoMatch => "Those two will not have each other",
             Self::NoWorkshop => "Plates are made in a workshop, for soldiers who are there",

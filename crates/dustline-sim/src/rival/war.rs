@@ -36,6 +36,9 @@ const PARCHED: f32 = 1.0;
 const FAR: f32 = 220.0;
 /// Of those who took a camp so many stay there, at least.
 const GARRISON: usize = 4;
+/// Days its own people have to eat and drink before a tribe takes more in, and what one drinks in a day.
+const FED: f32 = 2.5;
+const DRINKS: f32 = 1.2;
 /// With so many people a tribe burns camps instead of feeding more.
 const PLENTY: usize = 130;
 
@@ -233,7 +236,7 @@ impl Mind {
                 continue;
             };
             let fate = match self.doctrine.camps {
-                Camps::Weigh => self.weigh_camp(world, tribe, home, base),
+                Camps::Weigh => Self::weigh_camp(world, tribe, home),
                 fixed => fixed,
             };
             if fate == Camps::Scatter {
@@ -248,21 +251,16 @@ impl Mind {
         }
     }
 
-    /// What is best done with `base`, which it took just now.
-    fn weigh_camp(&self, world: &World, tribe: TribeId, home: BaseId, base: BaseId) -> Camps {
-        let at = world.bases[base.index()].at;
-        let view = world.view(tribe);
-        let ours = view.strength(at, HOME);
-        // Who could come for it.
-        let camps = view.camps().filter(|camp| camp.at.distance(at) < FAR);
-        let theirs = camps.map(|camp| view.defence(camp)).fold(0.0, f32::max);
-        let people = world.folk(tribe).count();
+    /// What is best done with a camp it took just now. While others could still come for it, its people are
+    /// safer and more use at `home`, if there is food for them; against the last enemy a second camp is worth more.
+    fn weigh_camp(world: &World, tribe: TribeId, home: BaseId) -> Camps {
+        let people = world.folk(tribe).filter(|p| p.uprooted <= 0.0).count();
         let stock = &world.bases[home.index()].stock;
-        let fed = stock[Resource::Water].min(stock[Resource::Food]) > people as f32 * 0.8;
-        match () {
-            () if theirs < 0.8 * ours => Camps::Hold,
-            () if fed && people < PLENTY => Camps::Burn,
-            () => Camps::Scatter,
+        let days = (stock[Resource::Water] / DRINKS).min(stock[Resource::Food]) / people as f32;
+        match world.rivals_of(tribe).count() {
+            0 | 1 => Camps::Hold,
+            _ if days >= FED => Camps::Burn,
+            _ => Camps::Scatter,
         }
     }
 

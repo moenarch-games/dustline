@@ -302,6 +302,7 @@ impl Mind {
                 .iter()
                 .filter(|p| may(p.sex, to))
                 .filter(|p| to.is_closed() || !p.kept)
+                .filter(|p| !to.is_armed() || p.uprooted <= 0.0)
                 .filter(|p| p.sex == Sex::Man || !men_only && p.carrying.is_none())
                 // Where only some may bear arms, the others do what else there is to do; whoever
                 // might run gets the work in the camp before them.
@@ -448,7 +449,7 @@ impl Mind {
             let scrap = terms(Profession::Hand, 0.0, Profession::Soldier).scrap;
             let free = |p: &&Person| {
                 p.profession == Profession::Hand
-                    && !p.kept
+                    && p.uprooted <= 0.0
                     && p.sex == Sex::Man
                     && bears.contains(&p.sex)
                     && p.is_up()

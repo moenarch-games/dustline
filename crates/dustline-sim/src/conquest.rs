@@ -323,6 +323,10 @@ impl World {
         } else {
             person.uprooted = UPROOTED + mourned;
             person.kept = person.is_grown();
+            // Nobody leaves them their rifle.
+            if person.profession.is_armed() {
+                (person.profession, person.skill) = (Profession::Hand, 0.0);
+            }
             person.morale = person.morale.clamp(0.45, 0.6);
         }
         let id = person.id;

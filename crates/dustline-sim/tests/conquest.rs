@@ -5,8 +5,8 @@ use dustline_sim::custody::UPROOTED;
 use dustline_sim::people::DAY;
 use dustline_sim::world::Defeat;
 use dustline_sim::{
-    BaseId, BuildingKind, Clan, Command, Event, FogOfWar, LandSize, Order, PersonId, Profession,
-    Refusal, Resource, Setup, TICK, Target, TribeId, Unit, World,
+    BaseId, BuildingKind, Clan, Command, Event, FogOfWar, LandSize, Order, Person, PersonId,
+    Profession, Refusal, Resource, Setup, TICK, Target, TribeId, Unit, World,
 };
 use glam::Vec2;
 
@@ -470,11 +470,11 @@ fn whoever_runs_tells_the_others() {
         .iter()
         .filter(|e| matches!(e, Event::Ran { from, .. } if *from == US));
     assert!(ran.count() > 0);
-    let there = world.folk(THIRD).filter(|p| p.origin == THEM);
-    assert!({ there.clone() }.any(|p| !p.kept && p.uprooted == 0.0));
+    let there: Vec<&Person> = world.folk(THIRD).filter(|p| p.origin == THEM).collect();
+    assert!(there.iter().any(|p| !p.kept && p.uprooted == 0.0));
     let ways = world.ways(THIRD);
-    let may = |p: &&Person| p.is_grown() && ways.bear_arms.contains(&p.sex);
-    assert!({ there }.filter(may).all(|p| p.profession.is_armed()));
+    let may = |p: &&&Person| p.is_grown() && ways.bear_arms.contains(&p.sex);
+    assert!(there.iter().filter(may).all(|p| p.profession.is_armed()));
     let report = world.knowledge(THIRD).report(camp);
     assert!(report.is_some_and(|r| r.exact && r.tribe == US));
 }
