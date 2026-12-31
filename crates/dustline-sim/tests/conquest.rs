@@ -471,7 +471,10 @@ fn whoever_runs_tells_the_others() {
         .filter(|e| matches!(e, Event::Ran { from, .. } if *from == US));
     assert!(ran.count() > 0);
     let there = world.folk(THIRD).filter(|p| p.origin == THEM);
-    assert!({ there }.any(|p| !p.kept && p.uprooted == 0.0));
+    assert!({ there.clone() }.any(|p| !p.kept && p.uprooted == 0.0));
+    let ways = world.ways(THIRD);
+    let may = |p: &&Person| p.is_grown() && ways.bear_arms.contains(&p.sex);
+    assert!({ there }.filter(may).all(|p| p.profession.is_armed()));
     let report = world.knowledge(THIRD).report(camp);
     assert!(report.is_some_and(|r| r.exact && r.tribe == US));
 }

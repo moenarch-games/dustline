@@ -321,9 +321,9 @@ impl Reports {
                     let whither = match to {
                         US => "into the wasteland".to_owned(),
                         _ if to == person.origin => {
-                            format!("back to the {name}, and told them of us")
+                            format!("back to the {name}, told them of us and bears arms now")
                         }
-                        _ => format!("to the {name}, and told them of us"),
+                        _ => format!("to the {name}, told them of us and bears arms now"),
                     };
                     format!("{} ran away from us, {whither}", person.name)
                 } else if to == US {

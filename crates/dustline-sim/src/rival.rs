@@ -169,6 +169,7 @@ impl Doctrine {
         soldiers: 0.46,
         strike_size: 17,
         advantage: 1.35,
+        mouths: 8,
         escorts: true,
         camps: Camps::Weigh,
         employs: true,

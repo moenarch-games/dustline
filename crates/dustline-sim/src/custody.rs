@@ -3,7 +3,8 @@
 //! Only from *open* work, though: out on the land, where nobody sees them go. In the camp and in its
 //! buildings they are under everybody's eyes, and nobody runs. Whoever is taken is kept at the
 //! camp ([`Person::kept`]) until their leader lets them out. Whoever runs goes to their own people, or to
-//! the next others if those have no camp any more, and tells them what they saw.
+//! the next others if those have no camp any more, tells them what they saw and takes up arms. Whoever is let
+//! go does neither.
 
 use glam::Vec2;
 
@@ -87,11 +88,21 @@ impl World {
                 self.join(i, refuge);
                 // They came of their own accord.
                 (self.people[i].uprooted, self.people[i].kept) = (0.0, false);
+                self.take_up_arms(i);
                 self.tell_about(self.bases[refuge.index()].tribe, camp);
             }
             None => self.leave(i),
         }
         self.events.push(Event::Ran { person: id, from });
+    }
+
+    /// `i` wants to fight those they ran from, where the customs of who took them in allow it.
+    fn take_up_arms(&mut self, i: usize) {
+        let person = &self.people[i];
+        let may = self.ways(person.tribe).bear_arms.contains(&person.sex);
+        if may && !person.profession.is_armed() {
+            self.people[i].graduate(Profession::Soldier, 0.0);
+        }
     }
 
     /// `tribe` lets `people` go who have not settled: to their own, or away if those are no more. Their
