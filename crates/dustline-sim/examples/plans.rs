@@ -5,7 +5,8 @@
 //! the seeds FIRST to LAST with every PLAN (all of them by default; `weighs+no-scouts` is two in one) and prints a line of JSON for each
 //! match. Twenty seeds in a row meet every pairing of two peoples once. `x3` stands for three enemy
 //! tribes instead of one, `fork` for a match played once until a camp falls to us and from there on in
-//! every way, three times each, `mix=4` for four leaders a match who do a random half of many things
+//! every way, three times each (`early=600`: from a camp that is handed to us in that second), `mix=4`
+//! for four leaders a match who do a random half of many things
 //! (`weighs mix=4`: hard ones with some things changed),
 //! `clear` for a day without fog; `JOBS` is how many matches run at once.
 //! `… --example plans -- table FILE…` sums such lines up as Markdown.
@@ -986,9 +987,18 @@ fn begin(way: &Way, on: &On, seed: u64) -> (Match, Run) {
     (game, run)
 }
 
-/// Plays on to the end, or until we took our first camp and others are still to be beaten if it
-/// `stops` there; whether it did.
-fn play_on(world: &mut World, run: &mut Run, way: &Way, stops: bool) -> bool {
+/// How far a match is played.
+#[derive(Clone, Copy, PartialEq)]
+enum Until {
+    End,
+    /// Until we took our first camp and others are still to be beaten.
+    Taken,
+    /// Until this second.
+    Second(f32),
+}
+
+/// Plays on `until` then; whether it came to that.
+fn play_on(world: &mut World, run: &mut Run, way: &Way, until: Until) -> bool {
     let us = US;
     let Run {
         mind,
@@ -1015,6 +1025,9 @@ fn play_on(world: &mut World, run: &mut Run, way: &Way, stops: bool) -> bool {
     let booty = way.booty();
     let merciful = way.plans.iter().all(|p| p.quarter);
     while !world.is_over() && world.seconds() < LONGEST {
+        if matches!(until, Until::Second(end) if world.seconds() >= end) {
+            return true;
+        }
         if world.tick.is_multiple_of(THINKS_EVERY) && world.tribes[0].defeat.is_none() {
             for mut command in mind.think(world, us) {
                 if let Command::Train { people, to } = &mut command {
@@ -1126,7 +1139,7 @@ fn play_on(world: &mut World, run: &mut Run, way: &Way, stops: bool) -> bool {
                     side.taken_camps += 1;
                     side.took.push(took);
                     if by == us && side.taken_camps == 1 {
-                        stopped = stops && !world.is_over();
+                        stopped = until == Until::Taken && !world.is_over();
                         spoil(world, base, booty);
                     }
                 }
@@ -1346,15 +1359,68 @@ fn sum_up(world: &World, run: Run, way: &Way, on: &On) -> Played {
 
 fn play(way: &Way, on: &On, seed: u64) -> Played {
     let (mut game, mut run) = begin(way, on, seed);
-    play_on(&mut game.world, &mut run, way, false);
+    play_on(&mut game.world, &mut run, way, Until::End);
     sum_up(&game.world, run, way, on)
 }
 
+/// Has the nearest of our enemies lose all who fight, and us stand in its camp with half a dozen soldiers
+/// and have it. Not if that would leave nobody to beat, or if we took one before.
+fn hand_over(world: &mut World, side: &mut Side) -> bool {
+    let ours = world.bases_of(US).next().map(|b| b.at);
+    let (Some(home), true) = (ours, world.rivals_of(US).count() > 1) else {
+        return false;
+    };
+    if world.tribes[0].taken_in > 0 && world.bases_of(US).count() > 1 {
+        return false;
+    }
+    let theirs = world.rivals_of(US).filter_map(|t| world.bases_of(t).next());
+    let near = theirs.min_by(|a, b| a.at.distance(home).total_cmp(&b.at.distance(home)));
+    let Some((base, of, at)) = near.map(|b| (b.id, b.tribe, b.at)) else {
+        return false;
+    };
+    let armed = world.folk(of).filter(|p| world.fights(p)).map(|p| p.id);
+    for id in armed.collect::<Vec<_>>() {
+        world.send_away(id);
+    }
+    let free = |p: &&Person| p.is_soldier() && p.is_up() && p.is_outside();
+    let party: Vec<PersonId> = world.folk(US).filter(free).map(|p| p.id).take(6).collect();
+    for (i, id) in party.iter().enumerate() {
+        let aside = dustline_sim::land::heading(i as f32) * 12.0;
+        world.place(dustline_sim::Unit::Person(*id), at + aside);
+    }
+    let new = world.hand_camp(base, US);
+    // What happened is written down here: a save does not keep it.
+    side.taken_camps += 1;
+    side.took.push(taken(world, new, of));
+    let captives = world.folk(US).filter(|p| p.uprooted > 0.0);
+    side.captives.extend(captives.map(|person| Captive {
+        id: person.id.0,
+        when: world.seconds(),
+        grown: person.is_grown(),
+        risk: person.uprooted,
+        camp: true,
+        ..Captive::default()
+    }));
+    let _ = world.apply(
+        US,
+        &Command::Settle {
+            people: party.into_iter().take(4).collect(),
+            base: new,
+        },
+    );
+    true
+}
+
 /// Plays like the first of `ways` until it took a camp with others still to be beaten, and from there on
-/// `futures` times in each of the `ways`: the same choice, made otherwise, by other luck.
-fn fork(ways: &[Way], on: &On, seed: u64, futures: u64) -> Vec<Played> {
+/// `futures` times in each of the `ways`: the same choice, made otherwise, by other luck. With `early` we
+/// are given that camp in this second, whether we could have taken it or not.
+fn fork(ways: &[Way], on: &On, seed: u64, futures: u64, early: Option<f32>) -> Vec<Played> {
     let (mut game, mut run) = begin(&ways[0], on, seed);
-    if !play_on(&mut game.world, &mut run, &ways[0], true) {
+    let until = early.map_or(Until::Taken, Until::Second);
+    if !play_on(&mut game.world, &mut run, &ways[0], until) {
+        return Vec::new();
+    }
+    if early.is_some() && !hand_over(&mut game.world, &mut run.sides[0]) {
         return Vec::new();
     }
     let text = game.save().expect("a match can be saved");
@@ -1371,7 +1437,7 @@ fn fork(ways: &[Way], on: &On, seed: u64, futures: u64) -> Vec<Played> {
             for present in way.plans.iter().filter_map(|p| p.present) {
                 give(&mut game.world, US, present);
             }
-            play_on(&mut game.world, &mut run, way, false);
+            play_on(&mut game.world, &mut run, way, Until::End);
             let mut played = sum_up(&game.world, run, way, on);
             played.future = future;
             all.push(played);
@@ -1588,6 +1654,7 @@ fn main() {
     };
     let (mut range, mut chosen): (Vec<u64>, Vec<Way>) = (Vec::new(), Vec::new());
     let mut futures = None;
+    let mut early = None;
     let mut mixtures = 0;
     for arg in &args {
         let named = |name: &str| arg.eq_ignore_ascii_case(name);
@@ -1600,6 +1667,8 @@ fn main() {
             futures = Some(3);
         } else if let Some(count) = arg.strip_prefix("fork=") {
             futures = count.parse().ok();
+        } else if let Some(second) = arg.strip_prefix("early=") {
+            early = second.parse().ok();
         } else if let Some(count) = arg.strip_prefix("mix=") {
             mixtures = count.parse().unwrap_or(1);
         } else if named("clear") {
@@ -1648,7 +1717,7 @@ fn main() {
             scope.spawn(|| {
                 while let Some((ways, seed)) = games.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let played = match futures {
-                        Some(futures) => fork(ways, &on, *seed, futures),
+                        Some(futures) => fork(ways, &on, *seed, futures, early),
                         None => vec![play(&ways[0], &on, *seed)],
                     };
                     let line = |one| serde_json::to_string(one).expect("a line");
