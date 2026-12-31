@@ -262,7 +262,7 @@ pub const fn holds(trade: Profession) -> &'static str {
 
 /// How likely somebody who was taken from their people runs away, and when that is over.
 pub fn flight(person: &Person) -> Option<String> {
-    let risk = (person.uprooted * 100.0).ceil();
+    let risk = (person.flight_risk() * 100.0).ceil();
     (risk > 0.0 && person.is_grown()).then(|| {
         let over = while_ago(person.settles_in());
         if person.kept {

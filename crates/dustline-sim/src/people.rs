@@ -604,6 +604,12 @@ impl Person {
         }
     }
 
+    /// How likely they are to run on a whole day of open work, as they feel now.
+    #[must_use]
+    pub fn flight_risk(&self) -> f32 {
+        1.0 - libm::expf(-self.uprooted)
+    }
+
     /// Seconds until they no longer think of running away.
     #[must_use]
     pub fn settles_in(&self) -> f32 {
@@ -618,7 +624,7 @@ impl Person {
     }
 }
 
-/// How much less likely to run somebody who lacks nothing gets in a day.
+/// How much of [`Person::uprooted`] is gone after a day.
 pub const SETTLING: f32 = 0.2;
 /// The morale of somebody who lacks nothing.
 pub const CONTENT: f32 = 0.85;
