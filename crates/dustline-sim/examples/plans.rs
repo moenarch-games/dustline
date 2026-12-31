@@ -57,6 +57,16 @@ enum Booty {
     Camp,
 }
 
+/// What it is given after twenty minutes, to see what that is worth to whoever leads it.
+#[derive(Clone, Copy, PartialEq)]
+enum Present {
+    /// People without a trade.
+    Hands(usize),
+    Soldiers(usize),
+    /// So much of each good.
+    Goods([f32; 4]),
+}
+
 /// A way of playing: the careful leader but for one thing.
 #[derive(Clone, Copy)]
 struct Plan {
@@ -67,6 +77,7 @@ struct Plan {
     quarter: bool,
     captives: Captives,
     booty: Booty,
+    present: Option<Present>,
     /// Of whom it loses three after five minutes.
     loses: Option<Sex>,
 }
@@ -80,6 +91,7 @@ const fn plan(name: &'static str, change: fn(&mut Doctrine)) -> Plan {
         quarter: true,
         captives: Captives::Led,
         booty: Booty::All,
+        present: None,
         loses: None,
     }
 }
@@ -214,6 +226,22 @@ const PLANS: &[Plan] = &[
     plan("one scout", |d| d.scouts = 1),
     plan("no escorts", |d| d.escorts = false),
     plan("slow", |d| d.tempo = 2),
+    Plan {
+        present: Some(Present::Hands(20)),
+        ..plan("twenty hands", |_| {})
+    },
+    Plan {
+        present: Some(Present::Soldiers(10)),
+        ..plan("ten soldiers", |_| {})
+    },
+    Plan {
+        present: Some(Present::Goods([250.0, 0.0, 0.0, 0.0])),
+        ..plan("much water", |_| {})
+    },
+    Plan {
+        present: Some(Present::Goods([0.0, 0.0, 0.0, 250.0])),
+        ..plan("much scrap", |_| {})
+    },
     // Raids and guards, and leaves every camp alone.
     plan("no strikes", |d| {
         d.strike_size = usize::MAX;
@@ -585,6 +613,30 @@ fn resettled(
     }
 }
 
+/// Gives `tribe` a `present`, out of nothing.
+fn give(world: &mut World, tribe: TribeId, present: Present) {
+    let Some((base, at)) = world.bases_of(tribe).next().map(|b| (b.id, b.at)) else {
+        return;
+    };
+    let (count, trade) = match present {
+        Present::Hands(count) => (count, None),
+        Present::Soldiers(count) => (count, Some(Profession::Soldier)),
+        Present::Goods(goods) => {
+            for (good, amount) in Resource::ALL.into_iter().zip(goods) {
+                world.bases[base.index()].stock[good] += amount;
+            }
+            return;
+        }
+    };
+    for _ in 0..count {
+        let id = world.recruit(tribe, base, at + Vec2::X * 8.0);
+        if let Some(trade) = trade {
+            let person = &mut world.people[id.index()];
+            (person.profession, person.skill) = (trade, 0.3);
+        }
+    }
+}
+
 /// What is known of `who` as the last one who took them.
 fn last(captives: &mut [Captive], who: PersonId) -> Option<&mut Captive> {
     captives.iter_mut().rev().find(|c| c.id == who.0)
@@ -748,6 +800,11 @@ fn play(way: &Way, on: &Match, seed: u64) -> Played {
             for id in lost {
                 let person = &mut world.people[id.index()];
                 (person.health, person.hunger) = (-1.0, 1.4);
+            }
+        }
+        if world.tick == 1200 * u64::from(TICKS_PER_SECOND) {
+            for present in way.plans.iter().filter_map(|p| p.present) {
+                give(&mut world, us, present);
             }
         }
         world.tick();
