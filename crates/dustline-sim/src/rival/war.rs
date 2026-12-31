@@ -12,7 +12,7 @@ use crate::command::{Command, Order, Source};
 use crate::conquest::HOLDERS;
 use crate::goods::Resource;
 use crate::ids::{BaseId, PersonId, TribeId, Unit};
-use crate::people::{Person, Profession, Task};
+use crate::people::{DAY, Person, Profession, Task};
 use crate::sight::{HOME, Memory, power};
 use crate::vehicle::TANK;
 use crate::world::{BASE_REACH, World};
@@ -30,6 +30,8 @@ const RUMOURS: f32 = 600.0;
 const AROUND: f32 = 60.0;
 /// Seconds since the last prey after which raiders do not wait any longer.
 const HOPE: f32 = 60.0;
+/// How hungry or thirsty a soldier may be on coming home, at most.
+const PARCHED: f32 = 1.0;
 /// Metres to an enemy's camp beyond which a truck with food and water goes along.
 const FAR: f32 = 220.0;
 /// Of those who took a camp so many stay there, at least.
@@ -322,6 +324,34 @@ impl Mind {
             return None;
         }
         let person = |id: &PersonId| &world.people[id.index()];
+        // Whoever would starve out there goes home while they still can: once they lost heart on the way
+        // they leave the tribe, whatever is in its store.
+        if self.doctrine.cares && !matches!(party.aim, Aim::Home(_)) {
+            let view = world.view(tribe);
+            let must = |id: &PersonId| {
+                let p = person(id);
+                let far = world
+                    .nearest_own_camp(tribe, p.spot())
+                    .map_or(0.0, |camp| camp.distance(p.spot()));
+                let fights = view.threat(p.spot(), SKIRMISH) > 0.0;
+                let need = p.hunger.max(p.thirst) + far / MARCH / DAY;
+                need > PARCHED && far > 30.0 && p.rations <= 0.0 && !fights
+            };
+            let (home, stay): (Vec<_>, Vec<_>) = party.people.iter().copied().partition(must);
+            if !home.is_empty() {
+                orders.push(Command::Order {
+                    units: units(&home),
+                    order: Order::Home,
+                });
+                party.people = stay;
+                party.sent -= home.len();
+                if party.people.is_empty() {
+                    self.rest(world);
+                    return None;
+                }
+            }
+        }
+        let alive = party.people.len();
         // Whoever goes home to eat or heal does not count for where the others are.
         let there = |id: &&PersonId| !matches!(person(id).task, Task::Supper | Task::Rest { .. });
         let mut spots: Vec<Vec2> = party

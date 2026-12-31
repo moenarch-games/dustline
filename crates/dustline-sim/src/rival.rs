@@ -81,6 +81,8 @@ pub struct Doctrine {
     pub weighs: bool,
     /// Whether it posts guards where it hauls as soon as others were seen there.
     pub escorts: bool,
+    /// Whether it calls home whoever of its soldiers would starve where they are.
+    pub cares: bool,
     /// How likely to run within a day whoever it took may be to work outside the camp.
     pub trusts: f32,
     /// What it does with a camp it took.
@@ -125,6 +127,7 @@ impl Doctrine {
         expands: None,
         weighs: true,
         escorts: false,
+        cares: false,
         trusts: 0.15,
         camps: Camps::Hold,
         employs: false,
@@ -167,6 +170,7 @@ impl Doctrine {
         buggies: 2,
         scouts: 2,
         escorts: true,
+        cares: true,
         camps: Camps::Weigh,
         employs: true,
         matches: true,

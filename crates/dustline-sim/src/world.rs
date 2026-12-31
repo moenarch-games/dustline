@@ -23,7 +23,7 @@ use crate::people::{
     self, CONTENT, Cause, DAY, DESPAIR, Fate, Person, Place, Profession, TAUGHT_YOUNG, Task, Terms,
     Training, Way,
 };
-use crate::physics::Physics;
+use crate::physics::{PERSON_RADIUS, Physics, VEHICLE_RADIUS};
 use crate::rival::Mind;
 use crate::setup::Setup;
 use crate::sight::{Knowledge, Known, Vistas};
@@ -66,6 +66,8 @@ const COMFORT: f32 = 2.5;
 
 const HUNGER: f32 = 1.0 / DAY;
 /// How near to a vehicle with food or water its people are fed from it.
+/// Metres from the nearest camp from which a vehicle without orders drives home.
+const OUT: f32 = 60.0;
 const LADLE: f32 = 26.0;
 const THIRST: f32 = 1.2 / DAY;
 const FATIGUE: f32 = 1.0 / (0.9 * DAY);
@@ -1139,6 +1141,7 @@ impl World {
             Command::Release { units } => {
                 for unit in self.own_units(tribe, units)? {
                     self.release(unit);
+                    self.send_home(unit);
                 }
                 Ok(())
             }
@@ -1492,6 +1495,17 @@ impl World {
         }
     }
 
+    /// A vehicle nobody needs far out does not stand there without its crew: it drives home.
+    fn send_home(&mut self, unit: Unit) {
+        let Unit::Vehicle(id) = unit else { return };
+        let vehicle = &self.vehicles[id.index()];
+        let camp = self.nearest_own_camp(vehicle.tribe, vehicle.spot());
+        let far = camp.is_some_and(|camp| camp.distance(vehicle.spot()) > OUT);
+        if far && vehicle.driver.is_some() {
+            self.vehicles[id.index()].order = Some(Order::Home);
+        }
+    }
+
     /// Puts `amount` of `good` into `base`'s store; what does not fit is lost.
     pub(crate) fn store(&mut self, base: BaseId, good: Resource, amount: f32) {
         let capacity = self.capacity(base);
@@ -1754,13 +1768,32 @@ impl World {
         self.take_children(i);
     }
 
+    /// The vehicle that holds `person` who wants to walk on: one that came to a stand against somebody lets
+    /// them go in no direction. They climb over it.
+    fn slips_past(&self, person: &Person) -> Option<VehicleId> {
+        if person.velocity == Vec2::ZERO {
+            return None;
+        }
+        let touch = VEHICLE_RADIUS + PERSON_RADIUS;
+        let reach = if person.way.stuck > 0.4 {
+            touch + 0.06
+        } else {
+            touch - 0.02
+        };
+        let far = |v: &Vehicle| v.spot().distance_squared(person.spot());
+        let near = |v: &&Vehicle| !v.gone && v.speed.abs() < 1.0 && far(v) < reach * reach;
+        let held = self.vehicles.iter().filter(near);
+        held.min_by(|a, b| far(a).total_cmp(&far(b))).map(|v| v.id)
+    }
+
     /// Moves everybody outside and every vehicle through the physics world.
     fn shift(&mut self) {
         self.make_way();
         let mut wants = Vec::with_capacity(self.people.len() + self.vehicles.len());
         for person in &self.people {
             if person.is_here() && person.is_outside() {
-                wants.push((Unit::Person(person.id), person.velocity * TICK, None));
+                let past = self.slips_past(person).map(Unit::Vehicle);
+                wants.push((Unit::Person(person.id), person.velocity * TICK, past));
             }
         }
         let (past, aside) = self.let_pass();

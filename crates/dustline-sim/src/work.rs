@@ -29,6 +29,9 @@ const NIGHT: f32 = 42.0;
 const DIGGING: f32 = 0.15;
 /// Needs beyond which people stop working and see to them.
 const PECKISH: f32 = 0.55;
+/// Need for which people go to the store under fire, and how far they do.
+const DIRE: f32 = 0.85;
+const BESIDE: f32 = 30.0;
 const SLEEPY: f32 = 0.8;
 /// How near to a post its guard still climbs up when enemies come.
 const TO_ARMS: f32 = 14.0;
@@ -87,6 +90,14 @@ impl World {
             && (person.hunger > PECKISH && base.stock[Resource::Food] > 0.05
                 || person.thirst > PECKISH && base.stock[Resource::Water] > 0.05
                 || person.task == Task::Supper)
+    }
+
+    /// Whether hunger or thirst drives somebody to the store beside them past any enemy.
+    fn must_eat(&self, person: &Person) -> bool {
+        let store = &self.buildings[self.bases[person.base.index()].camp.index()];
+        self.served(person)
+            && (person.task == Task::Supper || person.hunger.max(person.thirst) > DIRE)
+            && store.footprint().gap(person.spot()) < BESIDE
     }
 
     pub(crate) fn decide(&mut self, i: usize) {
@@ -159,11 +170,21 @@ impl World {
             let still = vehicle.speed.abs() < 0.5;
             // Whoever rides along does not get off when it is about to go somewhere.
             let leaves = !drives
-                && vehicle
-                    .order
-                    .is_some_and(|order| !matches!(order, Order::Guard { .. }));
-            let breather =
-                home && still && !leaves && (served || tired) && !self.in_danger(person, 60.0);
+                && vehicle.order.is_some_and(|order| match order {
+                    Order::Guard { .. } => false,
+                    // As long as whom it goes along with is still here, so is it.
+                    Order::Escort { unit } => self
+                        .unit_spot(unit)
+                        .is_none_or(|at| base.at.distance(at) > NEAR_HOME),
+                    _ => true,
+                });
+            // Nobody starves in their seat beside a full store.
+            let starves = served && person.hunger.max(person.thirst) > DIRE;
+            let breather = home
+                && still
+                && (!leaves || starves)
+                && (served || tired)
+                && !self.in_danger(person, 60.0);
             let done = drives && !vehicle.is_wanted() || !drives && person.order.is_none();
             if still && (done || breather) {
                 return Task::Idle;
@@ -224,7 +245,7 @@ impl World {
                 self.people[i].aim = foe;
                 return Task::Fight;
             }
-        } else if person.is_outside() {
+        } else if person.is_outside() && !self.must_eat(person) {
             let reach = if person.task == Task::Flee { 1.4 } else { 1.0 } * FRIGHT;
             let camp = base.camp;
             let cornered =
@@ -247,6 +268,7 @@ impl World {
         if let Task::Hide { haven } = person.task
             && self.buildings[haven.index()].is_ready()
             && self.in_danger(person, 2.0 * FRIGHT)
+            && !self.must_eat(person)
         {
             return person.task;
         }
