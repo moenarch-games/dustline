@@ -532,3 +532,9 @@ this milestone and open to correction.
   and on medium and large land runs one more truck, scout and buggy and marches with three more soldiers and a greater advantage. On the same seeds it wins 82, 72 and 63;
   an ordinary one wins 97, 94 and 84 against an easy one, before 86, 92 and 76. A careful scripted player wins 36 of 40 against easy, 17 against ordinary and 8 against hard.
   Nobody gets anything for free. *Recommendation:* keep it. Large land is the weakest step; look there first if hard feels like ordinary.
+- **Q12.m8** How do holding, burning and letting go come to differ in what they are worth? It goes on from Q1.m8. *Interim:* they do not yet. The likely reason is that the choice
+  comes late: with two enemies on small land a hard leader takes the first camp after half an hour, when three quarters of the match are over, and 58 of 100 matches end before
+  anybody taken could have settled. What a camp brings later, and what it costs, hardly comes to pass. Tried and dropped: that whoever is kept in without closed work runs as well,
+  half as easily as from the open, so that the places in the camp and at home would count. On 175 camps large ones then looked better held; on 496 others they were not (1 of 100 fewer than
+  let go, give or take 8). *Recommendation:* let the first camps fall earlier, in the first half of a match, for instance outposts that are weaker and worth taking, and measure
+  the three ways again before their numbers are moved.
