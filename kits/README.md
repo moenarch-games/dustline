@@ -6,6 +6,7 @@ What Dustline shows from Blender is made here, and only Dustline uses it.
 | --- | --- | --- |
 | [`wasteland-kit`](wasteland-kit.md) | people, vehicles, camps and resource sites | `wasteland-kit.ts` |
 | [`wasteland-field`](wasteland-field.md) | the ground, what grows and lies on it, how everybody moves, a crow and a dog | `wasteland-field.ts` |
+| [`dustline-sounds`](dustline-sounds.md) | shots, blows and signals: recordings, not from Blender | `dustline-sounds.ts` |
 
 The recipes are in `recipes/`, the finished models in `../assets/kits/<name>`. Nobody needs Blender to build or play the game.
 
