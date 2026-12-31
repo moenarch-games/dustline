@@ -95,6 +95,8 @@ pub struct Doctrine {
     /// Whether how many of a trade it teaches follows from what the match asks for, and not from the numbers
     /// above alone.
     pub reads: bool,
+    /// Whether it hauls, scouts and strikes otherwise where camps are far apart.
+    pub fits_land: bool,
     /// A trade it teaches nobody, to see what that trade is worth.
     pub shuns: Option<Profession>,
 }
@@ -133,6 +135,7 @@ impl Doctrine {
         employs: false,
         matches: false,
         reads: false,
+        fits_land: false,
         shuns: None,
     };
 
@@ -158,22 +161,20 @@ impl Doctrine {
         ..Self::RAIDERS
     };
 
-    /// Quick, arms half of its people and does everything there is to do outside: it raids early and often,
-    /// posts guards where it hauls, sends guns on wheels along, and goes for a camp as soon as it
-    /// is a third stronger.
+    /// Quick, and with nobody too many on the fields it arms half of its people. It posts guards where it hauls, goes
+    /// for a camp as soon as it is a third stronger, sends more trucks and scouts where the land is wide, and
+    /// marches there later and stronger.
     pub const WARLORDS: Self = Self {
         tempo: 1,
         soldiers: 0.46,
-        armed_women: 0.25,
         strike_size: 17,
         advantage: 1.35,
-        buggies: 2,
-        scouts: 2,
+        mouths: 13,
         escorts: true,
         camps: Camps::Weigh,
         employs: true,
-        matches: true,
         reads: true,
+        fits_land: true,
         ..Self::RAIDERS
     };
 

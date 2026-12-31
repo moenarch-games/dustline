@@ -278,6 +278,7 @@ const PLANS: &[Plan] = &[
     plan("four posts", |d| d.posts = 4),
     plan("employs", |d| d.employs = true),
     plan("two medics", |d| d.medics = 2),
+    plan("whatever the land", |d| d.fits_land = false),
     plan("early miners", |d| d.miners = 3),
     plan("two raids at once", |d| d.parties = 2),
     plan("strikes later", |d| {
@@ -447,11 +448,12 @@ const MIXED: [&str; 22] = [
 
 /// What is changed about a hard leader, each with a chance of one in four: too many changes at once
 /// would leave nothing of how its habits fit together.
-const VARIED: [&str; 23] = [
+const VARIED: [&str; 24] = [
     "slow",
     "a third armed",
     "strikes later",
     "strikes sooner",
+    "whatever the land",
     "no escorts",
     "by the book",
     "early miners",
