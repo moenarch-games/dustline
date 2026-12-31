@@ -484,17 +484,20 @@ this milestone and open to correction.
   its walls and what lies under it; they *burn* it, and all who live there walk to their next camp with as much as they can carry of what that
   lacks, while the rest lies there for anybody; or they *let the captives go*, then or later, who join their own people again if those
   have a camp and else are gone. Before, a taken camp could only be held, and most were lost again.
-  Which is best depends on the camp and on who is left. Where the same match went on in each way from the first camp a hard leader took (2,500 camps on small land
-  with two enemies): with others left, a camp of 45 people or more was worth 6 of 100 matches more taken home than let go, give or take 3, a smaller one 6 less, give or take 5; and holding
-  it was the worst in both cases. Against the last enemy holding an outpost was worth 11 more than burning it, give or take 6.
-  *Recommendation:* keep it, and play it before the numbers are moved.
+  Which is best could not be shown. The same match went on in each way from the first camp a hard leader took, on small land with two enemies. While the
+  numbers were tuned, large camps looked worth taking home, small ones worth letting go, and holding looked worst while others were left. On 680 camps of seeds nothing was
+  tuned on, nothing of that was left: it won 76 of 100 when it held them all, 77 when it burnt them, 77 when it let everybody go and 76 when it chose, each give or take 3, and
+  no kind of camp stood out. So this is a choice of how to play and not yet one that decides a match. *Recommendation:* keep the three ways, and make them
+  differ in what they are worth next.
 - **Q2.m8** How likely do the conquered run, and for how long? It goes on from Q3.m5 (D5.m5, D10.m5). *Interim:* somebody who was just taken runs from a
   first day outside with a chance of about half, more if many of theirs were mourned, and is settled after four days, or up to six. Nothing but time moves
   it. Before, it was one in six and two to five days, and it made no difference whether anybody looked where they worked. *Recommendation:* keep it.
   Four days are eleven minutes: long enough that waiting has a price in food and water, short enough that it is worth paying.
 - **Q3.m8** Where can they run? It goes on from Q8.m5. *Interim:* closed work is as it was. But whoever is let out can run whenever they are not at closed
   work, also while they stand about in the camp, and before only while they gathered, hauled or scouted, which was a sixteenth of
-  their time. Whoever is kept in runs only on the walk from a burnt camp. *Recommendation:* keep it; it is what made the place of work matter.
+  their time. Whoever is kept in runs only on the walk from a burnt camp. It is what made the place of work matter: from the same 680 camps as in Q1.m8 a leader who
+  put captives to closed work won 76 of 100, one who gave them any work 65, and one who sent them all out 61, each give or take 4; before, all three won
+  the same (28 to 30 of 100 whole matches). *Recommendation:* keep it.
 - **Q4.m8** What does somebody who runs do? It goes on from Q9.m5. *Interim:* they go to their own people or, if those have no camp, to the nearest others who
   give quarter, tell them where the camp is and who lives there, and take up arms, if the customs there let them. Before, they were gone if their
   people were, and nobody missed them. It is the only thing the unwilling do, and they do it by running. *Recommendation:* keep it. Whoever is
@@ -503,7 +506,8 @@ this milestone and open to correction.
   let everybody out had them under arms at once, and that was the best use of them. *Recommendation:* keep it; settled captives are the soldiers one waits for.
 - **Q6.m8** What is there to do for them where they cannot run? It goes on from Q11.m5 and Q8.m7. *Interim:* no new places, but the mine is worth more: miners
   dig water too, half as fast as scrap or fuel, whatever the camp is shortest of, out of the same 500. Water is what every match runs out of. A leader sinks up to two mines for
-  captives. Whoever takes over a greenhouse or an infirmary sets one of the own people free for a rifle. *Recommendation:* keep it.
+  captives. Whoever takes over a greenhouse or an infirmary sets one of the own people free for a rifle. But which closed work it is hardly matters: with everybody in the mine a leader won
+  77 of 100, with each at what they are best at 76, and with nobody placed on purpose, only kept in, 74, each give or take 3. *Recommendation:* keep it; “everybody into the mine” is still as good as anything.
 - **Q7.m8** Who drinks first, people or fields? *Interim:* people. Farmers stop as long as there is food for two and a half days and it lasts longer than the
   water does; their panel says so. Before, tribes died of thirst beside 450 food, and every captive was one mouth more. *Recommendation:* keep it; it holds for everybody
   alike and takes a chore from the player.
@@ -513,7 +517,8 @@ this milestone and open to correction.
 - **Q9.m8** How does a leader decide about a camp and its people? It goes on from Q7.m7. *Interim:* easy and ordinary ones hold every camp. A hard one holds it against the last enemy;
   while there are others it takes the people home if they are 45 or more and there is food and water for two and a half days, and lets them go otherwise. It
   gives captives the closed work each is best at and has the own people it frees learn to fight. Every leader now takes the camp where most of its own people live for its home, not one full of
-  captives, and strikes with the soldiers of all its camps. *Recommendation:* keep it.
+  captives, and strikes with the soldiers of all its camps. On unused seeds its choice about the camp was worth nothing (Q1.m8), and what it does with the captives was (Q3.m8). *Recommendation:* keep it until
+  the three ways differ.
 - **Q10.m8** Why did people leave beside a full store? *Interim, and rather a fault than a choice:* crews waited in their vehicles without a meal, whoever stood against a
   parked vehicle could not get past it, besieged people did not dare to go to the store, and a vehicle whose errand ended far out stayed there with its crew. Now
   crews get off to eat, people climb over what is parked, whoever would die of thirst runs to the store under fire, and a vehicle without orders far

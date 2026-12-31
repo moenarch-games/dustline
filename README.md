@@ -121,9 +121,9 @@ its people have had enough and leave, or when no other generation can follow. Th
   it would bring, how much closed work there is in it and what is left to dig for under it, and beside that for how many more you have closed
   work, and for how many days food and water, at home.
 - **Hold it, burn it, or let them go**: a camp you hold has a store, a mine and walls of its own, but whoever comes next takes it with everybody in it.
-  That is worth it against the last enemy. While there are others, *burn* it from its panel: all who live there walk to your next camp and carry
-  what that lacks, and the rest lies there for anybody. If you have little to eat and drink yourself, let the captives go when it burns, or
-  at any time: they join their own people again if those have a camp, or else go away, and bear you no grudge.
+  Or *burn* it from its panel: all who live there walk to your next camp and carry what that lacks, and the rest lies there for anybody. Or let
+  the captives go when it burns, or at any time: they eat and drink nothing of yours, join their own people again if those have a camp, or else go
+  away, and bear you no grudge.
 - **Work from which nobody runs**: about half of those you took would run away on a first day of *open* work, and more if many of theirs fell: out on
   the land, gathering, driving, scouting, and on the walk from a burnt camp. Nobody runs from *closed* work in the camp and its
   buildings: greenhouse, mine, workshop, infirmary, nursery. Whoever is taken is kept in until you let them out. Who runs goes to their own people, or to
