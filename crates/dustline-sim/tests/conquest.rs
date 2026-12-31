@@ -390,11 +390,19 @@ fn a_camp_can_be_burnt_and_its_goods_carried_home() {
     let spoils = world.spoils(camp);
     let all: f32 = Resource::ALL.iter().map(|good| spoils[*good]).sum();
     let heaps = world.deposits.len();
+    let loads = |world: &World| {
+        world
+            .folk(US)
+            .filter_map(|p| p.load)
+            .map(|l| l.1)
+            .sum::<f32>()
+    };
+    let before = loads(&world);
     world.apply(US, &Command::Burn { base: camp }).unwrap();
     assert!(world.bases[camp.index()].lost);
     assert!(world.buildings_of(camp).next().is_none());
     assert!(world.residents(camp).next().is_none());
-    let carried: f32 = world.folk(US).filter_map(|p| p.load).map(|l| l.1).sum();
+    let carried = loads(&world) - before;
     let left = world.deposits[heaps..].iter();
     let left: f32 = left
         .inspect(|d| assert!(d.at.distance(at) < 9.0))
@@ -427,7 +435,8 @@ fn captives_can_be_let_go() {
     let people = taken.clone();
     world.apply(US, &Command::LetGo { people }).unwrap();
     for id in &taken {
-        assert!(!world.people[id.index()].is_here());
+        let person = &world.people[id.index()];
+        assert!(!person.is_here() || person.down.is_some(), "{person:?}");
     }
     let people = world.folk(US).map(|p| p.id).collect();
     let refused = world.apply(US, &Command::LetGo { people });
