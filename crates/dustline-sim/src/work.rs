@@ -13,10 +13,10 @@ use crate::goods::Resource;
 use crate::ids::{BaseId, BuildingId, DepositId, PersonId, Target, TribeId, Unit, VehicleId};
 use crate::land::{Land, bearing, heading};
 use crate::nav::Mover;
-use crate::people::{Lack, PATIENCE, Person, Place, Profession, Task};
+use crate::people::{DAY, Lack, PATIENCE, Person, Place, Profession, Task};
 use crate::sight::Known;
 use crate::vehicle::VehicleKind;
-use crate::world::{CARRY_REACH, Event, FARMING, FOOD_PER_WATER, FORAY, TICK, World};
+use crate::world::{CARRY_REACH, Event, FARMING, FOOD_PER_WATER, FORAY, THIRST, TICK, World};
 
 const WALK: f32 = 2.7;
 const RUN: f32 = 3.7;
@@ -27,8 +27,15 @@ const MEAL: f32 = 5.0;
 const NIGHT: f32 = 42.0;
 /// What an ordinary miner digs in a second.
 const DIGGING: f32 = 0.15;
+/// How much of it is water where that is what they dig for: it only seeps.
+const SEEPING: f32 = 0.5;
+/// Days for which food is grown whatever water is left.
+const LARDER: f32 = 2.5;
 /// Needs beyond which people stop working and see to them.
 const PECKISH: f32 = 0.55;
+/// Need for which people go to the store under fire, and how far they do.
+const DIRE: f32 = 0.85;
+const BESIDE: f32 = 30.0;
 const SLEEPY: f32 = 0.8;
 /// How near to a post its guard still climbs up when enemies come.
 const TO_ARMS: f32 = 14.0;
@@ -87,6 +94,14 @@ impl World {
             && (person.hunger > PECKISH && base.stock[Resource::Food] > 0.05
                 || person.thirst > PECKISH && base.stock[Resource::Water] > 0.05
                 || person.task == Task::Supper)
+    }
+
+    /// Whether hunger or thirst drives somebody to the store beside them past any enemy.
+    fn must_eat(&self, person: &Person) -> bool {
+        let store = &self.buildings[self.bases[person.base.index()].camp.index()];
+        self.served(person)
+            && (person.task == Task::Supper || person.hunger.max(person.thirst) > DIRE)
+            && store.footprint().gap(person.spot()) < BESIDE
     }
 
     pub(crate) fn decide(&mut self, i: usize) {
@@ -159,11 +174,21 @@ impl World {
             let still = vehicle.speed.abs() < 0.5;
             // Whoever rides along does not get off when it is about to go somewhere.
             let leaves = !drives
-                && vehicle
-                    .order
-                    .is_some_and(|order| !matches!(order, Order::Guard { .. }));
-            let breather =
-                home && still && !leaves && (served || tired) && !self.in_danger(person, 60.0);
+                && vehicle.order.is_some_and(|order| match order {
+                    Order::Guard { .. } => false,
+                    // As long as whom it goes along with is still here, so is it.
+                    Order::Escort { unit } => self
+                        .unit_spot(unit)
+                        .is_none_or(|at| base.at.distance(at) > NEAR_HOME),
+                    _ => true,
+                });
+            // Nobody starves in their seat beside a full store.
+            let starves = served && person.hunger.max(person.thirst) > DIRE;
+            let breather = home
+                && still
+                && (!leaves || starves)
+                && (served || tired)
+                && !self.in_danger(person, 60.0);
             let done = drives && !vehicle.is_wanted() || !drives && person.order.is_none();
             if still && (done || breather) {
                 return Task::Idle;
@@ -224,7 +249,7 @@ impl World {
                 self.people[i].aim = foe;
                 return Task::Fight;
             }
-        } else if person.is_outside() {
+        } else if person.is_outside() && !self.must_eat(person) {
             let reach = if person.task == Task::Flee { 1.4 } else { 1.0 } * FRIGHT;
             let camp = base.camp;
             let cornered =
@@ -247,6 +272,7 @@ impl World {
         if let Task::Hide { haven } = person.task
             && self.buildings[haven.index()].is_ready()
             && self.in_danger(person, 2.0 * FRIGHT)
+            && !self.must_eat(person)
         {
             return person.task;
         }
@@ -483,6 +509,7 @@ impl World {
                         }
                         BuildingKind::Greenhouse => {
                             self.bases[building.base.index()].stock[Resource::Water] > 0.5
+                                && self.has_water_for_fields(building.base, 0.0)
                         }
                         // Whoever drills looks for a post, and a medic for the hurt.
                         BuildingKind::Barracks | BuildingKind::Infirmary => false,
@@ -532,6 +559,16 @@ impl World {
         None
     }
 
+    /// Whether water at `base` is better grown into food than kept: there is little food, or water for
+    /// `spare` days more than that. Else people would die of thirst beside full larders.
+    fn has_water_for_fields(&self, base: BaseId, spare: f32) -> bool {
+        let people = self.residents(base).count().max(1) as f32;
+        let stock = &self.bases[base.index()].stock;
+        let food = stock[Resource::Food] / people;
+        let water = stock[Resource::Water] / (THIRST * DAY * people);
+        food < LARDER || food + spare <= water
+    }
+
     fn farm(&self, i: usize) -> Result<Task, Lack> {
         let place = self
             .free_place(i, BuildingKind::Greenhouse)
@@ -539,6 +576,9 @@ impl World {
         let base = &self.bases[self.people[i].base.index()];
         if base.stock[Resource::Water] < 2.0 {
             return Err(Lack::NoWater);
+        }
+        if !self.has_water_for_fields(base.id, 0.5) {
+            return Err(Lack::EnoughFood);
         }
         if base.stock[Resource::Food] >= self.capacity(base.id) - 0.5 {
             return Err(Lack::StoreFull);
@@ -691,15 +731,9 @@ impl World {
             .ok_or(Lack::NoMine)
     }
 
-    /// What miners at `base` dig for: scrap or fuel, whatever is shorter and still fits in.
+    /// What miners at `base` dig for: water, scrap or fuel, whatever it is shortest of and still fits in.
     fn seam(&self, base: BaseId) -> Option<Resource> {
-        let stock = &self.bases[base.index()].stock;
-        let good = if stock[Resource::Fuel] < stock[Resource::Scrap] {
-            Resource::Fuel
-        } else {
-            Resource::Scrap
-        };
-        (stock[good] < self.capacity(base) - 1.0).then_some(good)
+        self.shortest(base, |good| good != Resource::Food)
     }
 
     /// On to the next place to look at, or a round about the camp when all is known.
@@ -1032,7 +1066,12 @@ impl World {
                 let craft = worker.craft();
                 if let Some(good) = self.seam(base) {
                     let seam = &mut self.bases[base.index()].seam;
-                    let dug = (DIGGING * craft * TICK).min(*seam);
+                    let pace = if good == Resource::Water {
+                        SEEPING
+                    } else {
+                        1.0
+                    };
+                    let dug = (DIGGING * pace * craft * TICK).min(*seam);
                     *seam -= dug;
                     self.store(base, good, dug);
                     self.people[i].practise(1.0);

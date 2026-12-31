@@ -63,7 +63,8 @@ impl Hud {
                 if shown
                     .world
                     .residents(shown.base)
-                    .any(|p| shown.world.may_learn(p, trade) == Err(Refusal::NotOurWay))
+                    .map(|p| shown.world.may_learn(p, trade))
+                    .any(|may| matches!(may, Err(Refusal::NotOurWay | Refusal::Untrusted)))
                 {
                     "Some may not learn it here."
                 } else {

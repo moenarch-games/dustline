@@ -275,3 +275,112 @@ fn a_medic_wins_the_wounded_over() {
     assert_eq!(saved(false), (US, false));
     assert_eq!(saved(true).0, THEM);
 }
+
+/// Our first truck with somebody at the wheel, at `at`.
+fn our_truck(world: &mut World, at: Vec2) -> (VehicleId, PersonId) {
+    let truck = world.vehicles_of(US).next().expect("a truck").id;
+    let driver = posted(world, US, Profession::Driver, at);
+    world.place(Unit::Vehicle(truck), at);
+    world.vehicles[truck.index()].driver = Some(driver);
+    let person = &mut world.people[driver.index()];
+    person.order = None;
+    person.task = Task::Ride;
+    person.place = dustline_sim::people::Place::Aboard(truck);
+    (truck, driver)
+}
+
+/// What nobody needs any more far out drives home instead of being left there by its crew.
+#[test]
+fn a_vehicle_let_go_far_out_drives_home() {
+    let mut world = quiet();
+    let home = world.bases[0].at;
+    let (truck, driver) = our_truck(&mut world, home * 0.3);
+    world.vehicles[truck.index()].order = Some(Order::Guard { at: home * 0.3 });
+    let units = vec![Unit::Vehicle(truck)];
+    world.apply(US, &Command::Release { units }).unwrap();
+    play(&mut world, 60.0);
+    let vehicle = &world.vehicles[truck.index()];
+    assert!(vehicle.spot().distance(home) < 40.0, "{}", vehicle.spot());
+    assert!(vehicle.order.is_none());
+    assert!(world.people[driver.index()].spot().distance(home) < 60.0);
+}
+
+/// Whoever mans a gun that goes along with others eats as long as they all stand in the camp.
+#[test]
+fn a_crew_eats_while_it_waits_in_the_camp() {
+    let mut world = quiet();
+    let home = world.bases[0].at;
+    let beside = home + Vec2::Y * 22.0;
+    let (gun, _) = our_truck(&mut world, beside);
+    world.vehicles[gun.index()].kind = VehicleKind::Buggy;
+    let leader = posted(&mut world, US, Profession::Soldier, beside + Vec2::X * 6.0);
+    let unit = Unit::Person(leader);
+    world.vehicles[gun.index()].order = Some(Order::Escort { unit });
+    let gunner = posted(&mut world, US, Profession::Soldier, beside + Vec2::X * 3.0);
+    let people = vec![gunner];
+    let boards = Command::Board {
+        people,
+        vehicle: gun,
+    };
+    world.apply(US, &boards).unwrap();
+    for _ in 0..6 {
+        play(&mut world, 60.0);
+        world.bases[0].stock = dustline_sim::Stock::new(100.0, 100.0, 0.0, 0.0);
+        let person = &world.people[gunner.index()];
+        assert!(person.is_here() && person.hunger.max(person.thirst) < 1.0);
+        assert_eq!(person.order, Some(Order::Man { vehicle: gun }));
+    }
+}
+
+/// A vehicle parked in the way of somebody beside a wall does not hold them there.
+#[test]
+fn nobody_is_held_by_a_vehicle_beside_them() {
+    for side in 0..4 {
+        let mut world = quiet();
+        let camp = &world.buildings[world.bases[0].camp.index()];
+        let (at, end) = (camp.spot(side * 3), camp.spot(side * 3 + 2));
+        let ahead = (end - at).normalize();
+        let truck = world.vehicles_of(US).next().expect("a truck").id;
+        let person = posted(&mut world, US, Profession::Soldier, at);
+        world.place(Unit::Vehicle(truck), at + ahead * 1.6925);
+        let to = at + ahead * 40.0;
+        let units = vec![Unit::Person(person)];
+        let order = Order::Go { to, engage: false };
+        world.apply(US, &Command::Order { units, order }).unwrap();
+        play(&mut world, 30.0);
+        let left = world.people[person.index()].spot().distance(to);
+        assert!(left < 8.0, "{left} m to go on side {side}");
+    }
+}
+
+/// Whoever hides from enemies beside the store drinks before they are parched.
+#[test]
+fn the_besieged_drink() {
+    let mut world = quiet();
+    let home = world.bases[0].at;
+    let farmer = posted(&mut world, US, Profession::Farmer, home + Vec2::X * 9.0);
+    world.people[farmer.index()].order = None;
+    // One who scares people and shoots at nobody: they give quarter.
+    let foe = posted(&mut world, THEM, Profession::Soldier, home + Vec2::X * 22.0);
+    let fights = |p: &dustline_sim::Person| p.tribe == US && p.is_soldier();
+    let away: Vec<PersonId> = { world.people.iter() }
+        .filter(|p| fights(p))
+        .map(|p| p.id)
+        .collect();
+    for id in away {
+        world.send_away(id);
+    }
+    for _ in 0..5 {
+        play(&mut world, 60.0);
+        let foe = &mut world.people[foe.index()];
+        (foe.hunger, foe.thirst, foe.fatigue, foe.health) = (0.0, 0.0, 0.0, 100.0);
+        world.bases[0].stock = dustline_sim::Stock::new(200.0, 200.0, 0.0, 0.0);
+        let person = &world.people[farmer.index()];
+        assert!(
+            person.is_here() && person.thirst < 1.2,
+            "{:?} {}",
+            person.task,
+            person.thirst
+        );
+    }
+}

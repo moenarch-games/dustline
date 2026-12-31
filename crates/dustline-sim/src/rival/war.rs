@@ -5,13 +5,14 @@
 use glam::Vec2;
 use serde::{Deserialize, Serialize};
 
-use super::{Bent, DESPERATE, Mind, is_frail, is_fresh};
+use super::{Bent, Camps, DESPERATE, Mind, is_frail, is_fresh};
 use crate::body::Sex;
 use crate::building::Base;
 use crate::command::{Command, Order, Source};
 use crate::conquest::HOLDERS;
+use crate::goods::Resource;
 use crate::ids::{BaseId, PersonId, TribeId, Unit};
-use crate::people::{Person, Profession, Task};
+use crate::people::{DAY, Person, Profession, Task};
 use crate::sight::{HOME, Memory, power};
 use crate::vehicle::TANK;
 use crate::world::{BASE_REACH, World};
@@ -29,10 +30,17 @@ const RUMOURS: f32 = 600.0;
 const AROUND: f32 = 60.0;
 /// Seconds since the last prey after which raiders do not wait any longer.
 const HOPE: f32 = 60.0;
+/// How hungry or thirsty a soldier may be on coming home, at most.
+const PARCHED: f32 = 1.0;
 /// Metres to an enemy's camp beyond which a truck with food and water goes along.
 const FAR: f32 = 220.0;
 /// Of those who took a camp so many stay there, at least.
 const GARRISON: usize = 4;
+/// Days its own people have to eat and drink before a tribe takes more in, and what one drinks in a day.
+const FED: f32 = 2.5;
+const DRINKS: f32 = 1.2;
+/// So many people in a camp are worth the way home; for fewer it is not.
+const MANY: usize = 45;
 /// With so many people a tribe burns camps instead of feeding more.
 const PLENTY: usize = 130;
 
@@ -132,10 +140,17 @@ impl Mind {
         };
         let mut fresh: Vec<&Person> = world
             .folk(tribe)
-            // Those who guard another camp stay there.
-            .filter(|p| p.base == home.id)
             .filter(|p| is_fresh(p) && !(frail && p.sex == rarer))
             .collect();
+        // Enough stay at every other camp to hold it.
+        for base in world.bases_of(tribe).filter(|base| base.id != home.id) {
+            let mut guards = 0;
+            fresh.retain(|p| {
+                let there = p.base == base.id;
+                guards += usize::from(there);
+                !there || guards > GARRISON
+            });
+        }
         // The best go; who shoots from afar is worth most behind walls and goes last.
         let stays = |p: &Person| p.profession == Profession::Marksman;
         fresh.sort_by(|a, b| {
@@ -205,10 +220,58 @@ impl Mind {
         }
     }
 
+    /// Decides what becomes of a camp it took, once.
+    pub(super) fn judge(&mut self, world: &World, tribe: TribeId, orders: &mut Vec<Command>) {
+        let new: Vec<BaseId> = world
+            .bases_of(tribe)
+            .map(|base| base.id)
+            .filter(|base| !self.judged.contains(base))
+            .collect();
+        let first = world.bases_of(tribe).map(|base| base.id);
+        let first = first.filter(|base| self.judged.contains(base)).min();
+        for base in new {
+            self.judged.push(base);
+            // The first camp, or one that was founded.
+            let strangers = world.residents(base).filter(|p| p.origin != tribe);
+            let founded = strangers.count() == 0 && world.buildings_of(base).count() < 2;
+            let Some(home) = first.filter(|_| !founded) else {
+                continue;
+            };
+            let fate = match self.doctrine.camps {
+                Camps::Weigh => Self::weigh_camp(world, tribe, home, base),
+                fixed => fixed,
+            };
+            if fate == Camps::Scatter {
+                let people = world.residents(base).filter(|p| p.uprooted > 0.0);
+                orders.push(Command::LetGo {
+                    people: people.filter(|p| p.is_grown()).map(|p| p.id).collect(),
+                });
+            }
+            if fate != Camps::Hold {
+                orders.push(Command::Burn { base });
+            }
+        }
+    }
+
+    /// What is best done with `base`, which it took just now. A second camp helps against the last enemy; while others
+    /// could still come for it, its people are safer and more use at `home`, if they are many and there is food.
+    fn weigh_camp(world: &World, tribe: TribeId, home: BaseId, base: BaseId) -> Camps {
+        let taken = |p: &&Person| p.uprooted > 0.0;
+        let own = world.folk(tribe).filter(|p| !taken(p)).count();
+        let stock = &world.bases[home.index()].stock;
+        let days = (stock[Resource::Water] / DRINKS).min(stock[Resource::Food]) / own as f32;
+        match world.rivals_of(tribe).count() {
+            0 | 1 => Camps::Hold,
+            _ if days >= FED && world.residents(base).filter(taken).count() >= MANY => Camps::Burn,
+            _ => Camps::Scatter,
+        }
+    }
+
     /// Spares whom it can take in, as long as it can feed more.
     fn show_mercy(&self, world: &World, tribe: TribeId, orders: &mut Vec<Command>) {
         let holds = |p: &&Person| p.profession == Profession::Soldier && p.is_soldier();
-        let give = world.folk(tribe).count() < PLENTY
+        let room = self.doctrine.camps == Camps::Weigh || world.folk(tribe).count() < PLENTY;
+        let give = room
             && (world.folk(tribe).filter(holds).count() >= HOLDERS
                 || self.doctrine.soldiers <= 0.0);
         if world.tribes[tribe.index()].quarter != give {
@@ -269,6 +332,34 @@ impl Mind {
             return None;
         }
         let person = |id: &PersonId| &world.people[id.index()];
+        // Whoever would starve out there goes home while they still can: once they lost heart on the way
+        // they leave the tribe, whatever is in its store.
+        if self.doctrine.cares && !matches!(party.aim, Aim::Home(_)) {
+            let view = world.view(tribe);
+            let must = |id: &PersonId| {
+                let p = person(id);
+                let far = world
+                    .nearest_own_camp(tribe, p.spot())
+                    .map_or(0.0, |camp| camp.distance(p.spot()));
+                let fights = view.threat(p.spot(), SKIRMISH) > 0.0;
+                let need = p.hunger.max(p.thirst) + far / MARCH / DAY;
+                need > PARCHED && far > 30.0 && p.rations <= 0.0 && !fights
+            };
+            let (home, stay): (Vec<_>, Vec<_>) = party.people.iter().copied().partition(must);
+            if !home.is_empty() {
+                orders.push(Command::Order {
+                    units: units(&home),
+                    order: Order::Home,
+                });
+                party.people = stay;
+                party.sent -= home.len();
+                if party.people.is_empty() {
+                    self.rest(world);
+                    return None;
+                }
+            }
+        }
+        let alive = party.people.len();
         // Whoever goes home to eat or heal does not count for where the others are.
         let there = |id: &&PersonId| !matches!(person(id).task, Task::Supper | Task::Rest { .. });
         let mut spots: Vec<Vec2> = party

@@ -104,6 +104,9 @@ pub const HOMELAND: f32 = 90.0;
 pub const BLEEDING: f32 = 80.0;
 const EYES: f32 = 1.45;
 
+/// The share of what a building cost, and of the store of a camp, that is left where it was shot down.
+const RUBBLE: f32 = 0.4;
+
 impl World {
     #[must_use]
     pub fn target_tribe(&self, target: Target) -> Option<TribeId> {
@@ -728,8 +731,20 @@ impl World {
                 self.hurt(Unit::Person(self.people[p].id), 25.0, tribe);
             }
         }
+        if torn {
+            let scrap = kind.spec().scrap * RUBBLE;
+            if scrap > 4.0 {
+                self.add_deposit(crate::Resource::Scrap, box_.at, scrap, None);
+            }
+        }
         if kind == BuildingKind::Camp {
-            self.bases[base.index()].lost = true;
+            let camp = &mut self.bases[base.index()];
+            camp.lost = true;
+            let (at, stock) = (camp.at, camp.stock);
+            if torn {
+                self.bases[base.index()].stock = crate::Stock::default();
+                self.spill(at, stock, RUBBLE);
+            }
         }
         self.events.push(Event::Destroyed(Target::Building(id)));
     }

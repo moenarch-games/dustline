@@ -262,7 +262,7 @@ pub const fn holds(trade: Profession) -> &'static str {
 
 /// How likely somebody who was taken from their people runs away, and when that is over.
 pub fn flight(person: &Person) -> Option<String> {
-    let risk = (person.uprooted * 100.0).ceil();
+    let risk = (person.flight_risk() * 100.0).ceil();
     (risk > 0.0 && person.is_grown()).then(|| {
         let over = while_ago(person.settles_in());
         if person.kept {
@@ -271,6 +271,44 @@ pub fn flight(person: &Person) -> Option<String> {
             format!("may run, {risk:.0}% a day outside, none in {over}")
         }
     })
+}
+
+/// What taking a camp would bring.
+pub fn prize(prize: &dustline_sim::sight::Prize) -> String {
+    let least = if prize.counted { "" } else { "at least " };
+    format!(
+        "It would bring {least}{} who do not fight and {} children, closed work for {}, and {:.0} to dig for in a mine",
+        prize.grown, prize.children, prize.places, prize.seam
+    )
+}
+
+/// Whether there is work for captives at our camp `base`, and food for them.
+pub fn room(world: &World, us: TribeId, base: dustline_sim::BaseId) -> String {
+    let (free, _) = world.closed_places(base);
+    let stock = &world.bases[base.index()].stock;
+    let eat = world.folk(us).count() as f32 * 1.2;
+    let days = stock[Resource::Water].min(stock[Resource::Food]) / eat.max(1.0);
+    format!("At home: closed work for {free} more, food and water for {days:.0} days")
+}
+
+/// How many of `base` might run, and how many places there are from which they cannot.
+pub fn captives(world: &World, base: dustline_sim::BaseId) -> Option<String> {
+    let taken = world.residents(base);
+    let taken: Vec<&Person> = taken.filter(|p| p.uprooted > 0.0 && p.is_grown()).collect();
+    let most = taken
+        .iter()
+        .max_by(|a, b| a.uprooted.total_cmp(&b.uprooted))?;
+    let trades = taken.iter().filter(|p| {
+        let trade = p.training.map_or(p.profession, |t| t.to);
+        trade.is_closed()
+    });
+    let (free, _) = world.closed_places(base);
+    Some(format!(
+        "{} taken people, {} of them with closed work; places for {free} more; all settled in {}",
+        taken.len(),
+        trades.count(),
+        while_ago(most.settles_in())
+    ))
 }
 
 /// Whom somebody has an attribute from.
@@ -408,7 +446,7 @@ pub fn need(
         Profession::Miner => {
             let seam = world.bases[base.index()].seam;
             Some(format!(
-                "{seam:.0} scrap and fuel are left under this camp."
+                "{seam:.0} water, scrap and fuel in all are left under this camp."
             ))
         }
         Profession::Driver => {

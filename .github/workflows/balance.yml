@@ -21,7 +21,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: balance-${{ github.ref }}
+  # What is started by hand plays on beside whatever else is measured on the same branch.
+  group: balance-${{ github.ref }}-${{ github.event_name == 'push' || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -36,6 +37,7 @@ jobs:
         part: ${{ fromJSON(inputs.parts || '[0,1,2]') }}
         plays: ${{ fromJSON(inputs.plays || '["tribes pairs small normal","tribes pairs medium normal","tribes levels small"]') }}
     env:
+      JOB: ${{ strategy.job-index }}
       PART: ${{ matrix.part }}
       PLAYS: ${{ matrix.plays }}
       SEEDS: ${{ inputs.seeds || '2' }}
@@ -45,7 +47,7 @@ jobs:
       - run: |
           mkdir -p played
           # shellcheck disable=SC2086
-          target/release/examples/$PLAYS $((PART * SEEDS + 1)) $((PART * SEEDS + SEEDS)) >"played/${PLAYS// /-}-$PART.jsonl"
+          target/release/examples/$PLAYS $((PART * SEEDS + 1)) $((PART * SEEDS + SEEDS)) >"played/${PLAYS%% *}-$JOB.jsonl"
         shell: bash
       - uses: actions/upload-artifact@v7
         with:

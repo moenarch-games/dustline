@@ -47,6 +47,10 @@ pub enum Button {
     Quarter(bool),
     /// Keep the unwilling among the selected in the camp, or let them out.
     Keep(bool),
+    /// Let those of the selected go who might run anyway.
+    LetGo,
+    /// Burn one of our camps down, and let go who was taken with it.
+    Burn(BaseId, bool),
     /// Put plates on the selected who fight.
     Plate,
     /// Teach everybody selected.

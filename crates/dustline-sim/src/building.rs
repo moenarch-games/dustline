@@ -219,7 +219,7 @@ impl BuildingKind {
             },
             Self::Mine => Spec {
                 name: "Mine",
-                purpose: "4 miners dig scrap or fuel from under the camp, whatever is shorter",
+                purpose: "4 miners dig water, scrap or fuel from under the camp, whatever is shortest",
                 scrap: 30.0,
                 labour: 44.0,
                 half: Vec3::new(3.4, 1.7, 2.6),
