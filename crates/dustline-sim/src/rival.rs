@@ -154,7 +154,7 @@ impl Doctrine {
         buggies: 0,
         plates: false,
         weighs: false,
-        trusts: 1.0,
+        trusts: 0.4,
         ..Self::RAIDERS
     };
 
