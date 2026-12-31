@@ -135,10 +135,17 @@ impl Mind {
         };
         let mut fresh: Vec<&Person> = world
             .folk(tribe)
-            // Those who guard another camp stay there.
-            .filter(|p| p.base == home.id)
             .filter(|p| is_fresh(p) && !(frail && p.sex == rarer))
             .collect();
+        // Enough stay at every other camp to hold it.
+        for base in world.bases_of(tribe).filter(|base| base.id != home.id) {
+            let mut guards = 0;
+            fresh.retain(|p| {
+                let there = p.base == base.id;
+                guards += usize::from(there);
+                !there || guards > GARRISON
+            });
+        }
         // The best go; who shoots from afar is worth most behind walls and goes last.
         let stays = |p: &Person| p.profession == Profession::Marksman;
         fresh.sort_by(|a, b| {

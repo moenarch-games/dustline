@@ -247,6 +247,15 @@ fn is_frail(world: &World, tribe: TribeId) -> bool {
     census.women.min(census.men) < FRAIL && census.has_future()
 }
 
+/// The camp `tribe` lives in: where most of those are who are not captives. A camp full of those is not it.
+fn home_of(world: &World, tribe: TribeId) -> Option<BaseId> {
+    let settled = |base: BaseId| world.residents(base).filter(|p| p.uprooted <= 0.0).count();
+    world
+        .bases_of(tribe)
+        .max_by_key(|base| (settled(base.id), std::cmp::Reverse(base.id)))
+        .map(|base| base.id)
+}
+
 fn is_fresh(person: &Person) -> bool {
     person.is_soldier()
         && person.is_up()
@@ -296,10 +305,7 @@ impl Mind {
         if !self.thoughts.is_multiple_of(self.doctrine.tempo.max(1)) {
             return orders;
         }
-        let home = world
-            .bases_of(tribe)
-            .max_by_key(|base| (world.residents(base.id).count(), std::cmp::Reverse(base.id)))
-            .map(|base| base.id);
+        let home = home_of(world, tribe);
         if let Some(home) = home {
             self.doctrine = self.read(world, tribe, home);
             self.train(world, tribe, home, &mut orders);
