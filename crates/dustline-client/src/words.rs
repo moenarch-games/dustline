@@ -277,8 +277,8 @@ pub fn flight(person: &Person) -> Option<String> {
 pub fn prize(prize: &dustline_sim::sight::Prize) -> String {
     let least = if prize.counted { "" } else { "at least " };
     format!(
-        "It would bring {least}{} who do not fight and {} children, and closed work for {}",
-        prize.grown, prize.children, prize.places
+        "It would bring {least}{} who do not fight and {} children, closed work for {}, and {:.0} to dig for in a mine",
+        prize.grown, prize.children, prize.places, prize.seam
     )
 }
 
@@ -446,7 +446,7 @@ pub fn need(
         Profession::Miner => {
             let seam = world.bases[base.index()].seam;
             Some(format!(
-                "{seam:.0} scrap and fuel are left under this camp."
+                "{seam:.0} water, scrap and fuel in all are left under this camp."
             ))
         }
         Profession::Driver => {

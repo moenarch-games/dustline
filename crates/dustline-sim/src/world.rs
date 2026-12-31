@@ -65,9 +65,9 @@ pub const DEW: f32 = 9.0;
 const COMFORT: f32 = 2.5;
 
 const HUNGER: f32 = 1.0 / DAY;
-/// How near to a vehicle with food or water its people are fed from it.
 /// Metres from the nearest camp from which a vehicle without orders drives home.
 const OUT: f32 = 60.0;
+/// How near to a vehicle with food or water its people are fed from it.
 const LADLE: f32 = 26.0;
 const THIRST: f32 = 1.2 / DAY;
 const FATIGUE: f32 = 1.0 / (0.9 * DAY);

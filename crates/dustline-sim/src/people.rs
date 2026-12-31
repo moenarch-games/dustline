@@ -109,7 +109,9 @@ impl Profession {
         match self {
             Self::Hand => "Gathers water, fuel and scrap on foot and helps to build",
             Self::Farmer => "Grows food in a greenhouse; one feeds about six people",
-            Self::Miner => "Digs scrap or fuel out of the ground in a mine, whatever is shorter",
+            Self::Miner => {
+                "Digs water, scrap or fuel out of the ground in a mine, whatever is shortest"
+            }
             Self::Scavenger => {
                 "Takes dead machines and wrecks apart for scrap, which nobody else can; carries three times as much, and goes twice as far"
             }

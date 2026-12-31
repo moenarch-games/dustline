@@ -153,6 +153,24 @@ fn miners_dig_at_home() {
     assert!((dug(3.0) - 3.0).abs() < 0.1);
 }
 
+/// What miners dig for is what the camp is shortest of: when people are thirsty, water.
+#[test]
+fn miners_find_water() {
+    let mut world = quiet(1);
+    stands(&mut world, BuildingKind::Mine);
+    world.bases[0].stock = dustline_sim::Stock::new(0.0, 100.0, 100.0, 100.0);
+    for person in world.people.iter_mut().filter(|p| p.tribe == US) {
+        person.profession = Profession::Miner;
+        (person.kept, person.thirst) = (person.is_grown(), 0.6);
+    }
+    play(&mut world, 60.0);
+    let base = &world.bases[0];
+    let dug = SEAM - base.seam;
+    assert!((3.0..20.0).contains(&dug), "{dug}");
+    assert!(base.stock[Resource::Scrap] <= 100.0, "they dug scrap");
+    assert!(base.stock[Resource::Water] < dug, "nobody drank of it");
+}
+
 /// With a nurse in a nursery children grow up sooner; with a nurse near, births are safer.
 #[test]
 fn nurses_are_for_mothers_and_children() {

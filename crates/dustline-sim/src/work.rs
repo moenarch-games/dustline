@@ -27,6 +27,8 @@ const MEAL: f32 = 5.0;
 const NIGHT: f32 = 42.0;
 /// What an ordinary miner digs in a second.
 const DIGGING: f32 = 0.15;
+/// How much of it is water where that is what they dig for: it only seeps.
+const SEEPING: f32 = 0.5;
 /// Needs beyond which people stop working and see to them.
 const PECKISH: f32 = 0.55;
 /// Need for which people go to the store under fire, and how far they do.
@@ -713,15 +715,9 @@ impl World {
             .ok_or(Lack::NoMine)
     }
 
-    /// What miners at `base` dig for: scrap or fuel, whatever is shorter and still fits in.
+    /// What miners at `base` dig for: water, scrap or fuel, whatever it is shortest of and still fits in.
     fn seam(&self, base: BaseId) -> Option<Resource> {
-        let stock = &self.bases[base.index()].stock;
-        let good = if stock[Resource::Fuel] < stock[Resource::Scrap] {
-            Resource::Fuel
-        } else {
-            Resource::Scrap
-        };
-        (stock[good] < self.capacity(base) - 1.0).then_some(good)
+        self.shortest(base, |good| good != Resource::Food)
     }
 
     /// On to the next place to look at, or a round about the camp when all is known.
@@ -1054,7 +1050,12 @@ impl World {
                 let craft = worker.craft();
                 if let Some(good) = self.seam(base) {
                     let seam = &mut self.bases[base.index()].seam;
-                    let dug = (DIGGING * craft * TICK).min(*seam);
+                    let pace = if good == Resource::Water {
+                        SEEPING
+                    } else {
+                        1.0
+                    };
+                    let dug = (DIGGING * pace * craft * TICK).min(*seam);
                     *seam -= dug;
                     self.store(base, good, dug);
                     self.people[i].practise(1.0);

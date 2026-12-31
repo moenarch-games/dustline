@@ -59,6 +59,8 @@ fn calling_within(person: &Person, to: Profession) -> f32 {
     WITHIN + suit(to) - ELSEWHERE * others.map(suit).fold(0.0, f32::max)
 }
 
+/// How many mines captives fill at one camp.
+const MINES: usize = 2;
 /// Who bears arms.
 const ARMED: [Profession; 2] = [Profession::Soldier, Profession::Marksman];
 
@@ -109,6 +111,8 @@ impl Mind {
             && !self.sites_for(world, tribe, home).is_empty();
         // Whoever hauls nothing sinks a mine while there is still scrap for one.
         let poor = !hauls && beside < DWINDLING;
+        // When the air dries up, water is left only under the ground.
+        let dry = world.humidity() < 0.5 && base.seam > 0.0;
         let foe = view.nearest_camp(base.at);
         let close = foe.is_some_and(|camp| camp.at.distance(base.at) < CLOSE);
         let idle = if stock > PLENTY { 2 } else { 0 };
@@ -143,7 +147,7 @@ impl Mind {
                 usual if close => usual.min(0.1),
                 usual => usual,
             },
-            miners: doctrine.miners.max(if poor { 3 } else { 0 }),
+            miners: doctrine.miners.max(if poor || dry { 3 } else { 0 }),
             buggies: has(doctrine.buggies, doctrine.buggies + farther + idle),
             ..doctrine
         }
@@ -628,7 +632,12 @@ impl Mind {
             (B::GuardPost, self.doctrine.posts),
         ];
         let kept = world.residents(home).filter(idle).count();
-        let captive_mine = usize::from(self.doctrine.employs && kept >= 2 && base.seam > 0.0);
+        let captive_mine = if self.doctrine.employs && kept >= 2 && base.seam > 0.0 {
+            // As many as they fill, sooner than other walls.
+            (count(B::Mine) + 1).min(MINES)
+        } else {
+            0
+        };
         let modest = [
             (B::GuardPost, 1),
             (B::Greenhouse, 1),

@@ -155,6 +155,8 @@ pub struct Report {
     pub children: usize,
     pub posts: usize,
     pub vehicles: usize,
+    /// What is left to dig for under it.
+    pub seam: f32,
     /// What its soldiers are worth in a fight.
     pub power: f32,
     /// A scout counted them; others see only who stands outside.
@@ -172,6 +174,8 @@ pub struct Prize {
     pub places: usize,
     /// What its buildings cost in scrap.
     pub scrap: f32,
+    /// What miners can still dig out under it.
+    pub seam: f32,
     /// Whether a scout counted the people; there may be more otherwise.
     pub counted: bool,
 }
@@ -861,6 +865,7 @@ impl World {
             children: 0,
             posts: 0,
             vehicles: 0,
+            seam: self.bases[camp.base.index()].seam,
             power: 0.0,
             exact,
         };
@@ -1191,6 +1196,7 @@ impl<'a> View<'a> {
             prize.grown = (report.people - report.children).saturating_sub(report.soldiers);
             prize.children = report.children;
             prize.women = report.women;
+            prize.seam = report.seam;
             prize.counted = report.exact;
         }
         prize
