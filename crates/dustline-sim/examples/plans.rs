@@ -5,7 +5,8 @@
 //! the seeds FIRST to LAST with every PLAN (all of them by default; `weighs+no-scouts` is two in one) and prints a line of JSON for each
 //! match. Twenty seeds in a row meet every pairing of two peoples once. `x3` stands for three enemy
 //! tribes instead of one, `fork` for a match played once until a camp falls to us and from there on in
-//! every way, three times each, `clear` for a day without fog; `JOBS` is how many matches run at once.
+//! every way, three times each, `mix=4` for four leaders a match who do a random half of many things,
+//! `clear` for a day without fog; `JOBS` is how many matches run at once.
 //! `… --example plans -- table FILE…` sums such lines up as Markdown.
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -237,6 +238,29 @@ const PLANS: &[Plan] = &[
     }),
     plan("one scout", |d| d.scouts = 1),
     plan("careless", |d| d.cares = false),
+    // What is mixed at random with an ordinary enemy's way, to find what makes a leader better.
+    plan("quick", |d| d.tempo = 1),
+    plan("half armed", |d| d.soldiers = 0.46),
+    plan("strikes soon", |d| {
+        d.strike_size = 17;
+        d.advantage = 1.35;
+    }),
+    plan("strikes at once", |d| {
+        d.strike_size = 12;
+        d.advantage = 1.1;
+    }),
+    plan("two guns on wheels", |d| d.buggies = 2),
+    plan("two scouts", |d| d.scouts = 2),
+    plan("careful", |d| d.cares = true),
+    plan("introduces", |d| d.matches = true),
+    plan("reads", |d| d.reads = true),
+    plan("no raids", |d| d.raids = None),
+    plan("big raids", |d| d.raid_size = 8),
+    plan("more farmers", |d| d.mouths = 5),
+    plan("fewer farmers", |d| d.mouths = 8),
+    plan("four posts", |d| d.posts = 4),
+    plan("employs", |d| d.employs = true),
+    plan("two medics", |d| d.medics = 2),
     plan("fears no guns", |d| d.against_guns = d.marksmen),
     plan("no escorts", |d| d.escorts = false),
     plan("slow", |d| d.tempo = 2),
@@ -366,6 +390,44 @@ const PLANS: &[Plan] = &[
         d.posts = 4;
     }),
 ];
+
+/// What a mixture may consist of, each with a chance of one in two.
+const MIXED: [&str; 22] = [
+    "quick",
+    "half armed",
+    "strikes soon",
+    "strikes at once",
+    "two guns on wheels",
+    "two scouts",
+    "escorts",
+    "careful",
+    "introduces",
+    "reads",
+    "fears no guns",
+    "no marksmen",
+    "three trucks",
+    "no raids",
+    "big raids",
+    "late base",
+    "no plates",
+    "no scavengers",
+    "more farmers",
+    "four posts",
+    "employs",
+    "two medics",
+];
+
+/// An ordinary leader who does a random half of [`MIXED`].
+fn mixture(seed: u64, draw: u64) -> Way {
+    let mut chance = dustline_sim::hash::Chance::new(seed, 100 + draw);
+    let mut name = String::from("ordinary");
+    for part in MIXED {
+        if chance.between(0.0, 1.0) < 0.5 {
+            name = format!("{name}+{part}");
+        }
+    }
+    Way::named(&name)
+}
 
 /// Who fell, and where.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
@@ -1427,6 +1489,7 @@ fn main() {
     };
     let (mut range, mut chosen): (Vec<u64>, Vec<Way>) = (Vec::new(), Vec::new());
     let mut futures = None;
+    let mut mixtures = 0;
     for arg in &args {
         let named = |name: &str| arg.eq_ignore_ascii_case(name);
         let count = arg.strip_prefix('x').and_then(|n| n.parse().ok());
@@ -1438,6 +1501,8 @@ fn main() {
             futures = Some(3);
         } else if let Some(count) = arg.strip_prefix("fork=") {
             futures = count.parse().ok();
+        } else if let Some(count) = arg.strip_prefix("mix=") {
+            mixtures = count.parse().unwrap_or(1);
         } else if named("clear") {
             on.fog = FogOfWar::Off;
         } else if let Some(size) = LandSize::ALL.into_iter().find(|size| named(size.name())) {
@@ -1461,7 +1526,14 @@ fn main() {
     };
     let first = range.first().copied().unwrap_or(1);
     let last = range.get(1).copied().unwrap_or(first);
+    let mixed: Vec<(Way, u64)> = (first..=last)
+        .flat_map(|seed| (0..mixtures).map(move |draw| (mixture(seed, draw), seed)))
+        .collect();
     let games: Vec<(&[Way], u64)> = match futures {
+        _ if mixtures > 0 => mixed
+            .iter()
+            .map(|(way, seed)| (std::slice::from_ref(way), *seed))
+            .collect(),
         Some(_) => (first..=last).map(|seed| (&chosen[..], seed)).collect(),
         None => (first..=last)
             .flat_map(|seed| chosen.chunks(1).map(move |way| (way, seed)))
