@@ -15,7 +15,7 @@ use crate::ids::{BaseId, PersonId, TribeId, Unit};
 use crate::people::{DAY, Person, Place, Profession, Task};
 use crate::world::{Event, World};
 
-/// How often in a day of open work somebody would run whose tribe mourned nobody when it was taken: more than
+/// How often in a day of open work somebody would run whose tribe mourned nobody when it was taken: about
 /// half of them do on the first day. What it mourned comes on top. It fades as they settle
 /// ([`crate::people::SETTLING`]).
 pub const UPROOTED: f32 = 0.8;

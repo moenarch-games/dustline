@@ -124,12 +124,12 @@ its people have had enough and leave, or when no other generation can follow. Th
   That is worth it against the last enemy. While there are others, *burn* it from its panel: all who live there walk to your next camp and carry
   what that lacks, and the rest lies there for anybody. If you have little to eat and drink yourself, let the captives go when it burns, or
   at any time: they join their own people again if those have a camp, or else go away, and bear you no grudge.
-- **Work from which nobody runs**: more than half of those you took would run away on a first day of *open* work, and more if many of theirs fell: out on
+- **Work from which nobody runs**: about half of those you took would run away on a first day of *open* work, and more if many of theirs fell: out on
   the land, gathering, driving, scouting, and on the walk from a burnt camp. Nobody runs from *closed* work in the camp and its
   buildings: greenhouse, mine, workshop, infirmary, nursery. Whoever is taken is kept in until you let them out. Who runs goes to their own people, or to
   the next enemy, tells them all about your camp and takes up arms against you.
   Closed places are few, and somebody made for the open is poor at them, but whoever tends your greenhouse sets one of your own free to bear arms. The
-  risk fades with time, and the panel shows it: after four days or more they stay of their own accord, and only then do they get a rifle.
+  risk fades with time, and the panel shows it: after four to six days they stay of their own accord, and only then do they get a rifle.
   They eat and drink until then. As long as one of them is with you, you can build what only their people can.
 - **Watch the others**: the panel at the top right lists every tribe and what yours knows about it: how
   many people a scout counted there and how long ago, and which sites it holds. They know as little of

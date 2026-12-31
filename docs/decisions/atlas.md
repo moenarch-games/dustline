@@ -480,3 +480,41 @@ this milestone and open to correction.
 - **Q8.m7** What is a mine for? *Interim:* scrap without anybody going out. Miners dig twice as fast as they did, and a camp still has
   500 in the ground. Without trucks a tribe wins 16 of 100 more on small land with three miners than without any, 8 on medium;
   one that hauls does not miss them. *Recommendation:* keep it: a mine is what a tribe lives on that does not go out, and work for those who might run.
+- **Q1.m8** What becomes of a camp once it is taken? It goes on from Q1.m5. *Interim:* the victor chooses. They *hold* it, with its store,
+  its walls and what lies under it; they *burn* it, and all who live there walk to their next camp with as much as they can carry of what that
+  lacks, while the rest lies there for anybody; or they *let the captives go*, then or later, who join their own people again if those
+  have a camp and else are gone. Before, a taken camp could only be held, and most were lost again.
+  Which is best depends on the camp and on who is left. Where the same match went on in each way from the first camp a hard leader took (2,500 camps on small land
+  with two enemies): with others left, a camp of 45 people or more was worth 6 of 100 matches more taken home than let go, give or take 3, a smaller one 6 less, give or take 5; and holding
+  it was the worst in both cases. Against the last enemy holding an outpost was worth 11 more than burning it, give or take 6.
+  *Recommendation:* keep it, and play it before the numbers are moved.
+- **Q2.m8** How likely do the conquered run, and for how long? It goes on from Q3.m5 (D5.m5, D10.m5). *Interim:* somebody who was just taken runs from a
+  first day outside with a chance of about half, more if many of theirs were mourned, and is settled after four days, or up to six. Nothing but time moves
+  it. Before, it was one in six and two to five days, and it made no difference whether anybody looked where they worked. *Recommendation:* keep it.
+  Four days are eleven minutes: long enough that waiting has a price in food and water, short enough that it is worth paying.
+- **Q3.m8** Where can they run? It goes on from Q8.m5. *Interim:* closed work is as it was. But whoever is let out can run whenever they are not at closed
+  work, also while they stand about in the camp, and before only while they gathered, hauled or scouted, which was a sixteenth of
+  their time. Whoever is kept in runs only on the walk from a burnt camp. *Recommendation:* keep it; it is what made the place of work matter.
+- **Q4.m8** What does somebody who runs do? It goes on from Q9.m5. *Interim:* they go to their own people or, if those have no camp, to the nearest others who
+  give quarter, tell them where the camp is and who lives there, and take up arms, if the customs there let them. Before, they were gone if their
+  people were, and nobody missed them. It is the only thing the unwilling do, and they do it by running. *Recommendation:* keep it. Whoever is
+  let go bears no grudge and does neither.
+- **Q5.m8** May captives bear arms? *Interim:* not until they have settled, and those who fought have to give up their rifle and their trade. Before, whoever
+  let everybody out had them under arms at once, and that was the best use of them. *Recommendation:* keep it; settled captives are the soldiers one waits for.
+- **Q6.m8** What is there to do for them where they cannot run? It goes on from Q11.m5 and Q8.m7. *Interim:* no new places, but the mine is worth more: miners
+  dig water too, half as fast as scrap or fuel, whatever the camp is shortest of, out of the same 500. Water is what every match runs out of. A leader sinks up to two mines for
+  captives. Whoever takes over a greenhouse or an infirmary sets one of the own people free for a rifle. *Recommendation:* keep it.
+- **Q7.m8** Who drinks first, people or fields? *Interim:* people. Farmers stop as long as there is food for two and a half days and it lasts longer than the
+  water does; their panel says so. Before, tribes died of thirst beside 450 food, and every captive was one mouth more. *Recommendation:* keep it; it holds for everybody
+  alike and takes a chore from the player.
+- **Q8.m8** What does a player know before taking a camp? *Interim:* once a scout has counted it, its panel says how many who do not fight and how many children it
+  would bring, how much closed work there is and what is left to dig for; beside it stands for how many more there is closed work at home, and for how many days food and
+  water. A camp that was taken shows its captives, how many of them have closed work, and when all have settled. The three ways of Q1.m8 are buttons there. *Recommendation:* keep it.
+- **Q9.m8** How does a leader decide about a camp and its people? It goes on from Q7.m7. *Interim:* easy and ordinary ones hold every camp. A hard one holds it against the last enemy;
+  while there are others it takes the people home if they are 45 or more and there is food and water for two and a half days, and lets them go otherwise. It
+  gives captives the closed work each is best at and has the own people it frees learn to fight. Every leader now takes the camp where most of its own people live for its home, not one full of
+  captives, and strikes with the soldiers of all its camps. *Recommendation:* keep it.
+- **Q10.m8** Why did people leave beside a full store? *Interim, and rather a fault than a choice:* crews waited in their vehicles without a meal, whoever stood against a
+  parked vehicle could not get past it, besieged people did not dare to go to the store, and a vehicle whose errand ended far out stayed there with its crew. Now
+  crews get off to eat, people climb over what is parked, whoever would die of thirst runs to the store under fire, and a vehicle without orders far
+  from any camp drives home. In six matches on medium land 7 people left beside a full store, before 88. *Recommendation:* keep it.
