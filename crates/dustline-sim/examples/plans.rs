@@ -11,6 +11,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use dustline_sim::land::LandSize;
+use dustline_sim::people::Grievance;
 use dustline_sim::replay::Match;
 use dustline_sim::rival::{Camps, Doctrine, Mind, THINKS_EVERY};
 use dustline_sim::{
@@ -502,6 +503,9 @@ struct Side {
     soldiers: u32,
     raised: u32,
     left: u32,
+    /// What drove those of its people away who left it, and in which minute.
+    #[serde(default)]
+    parted: Vec<(f32, String)>,
     /// The share of its people's time with low morale, and with a need that does harm.
     gloom: f32,
     want: f32,
@@ -660,6 +664,22 @@ fn give(world: &mut World, tribe: TribeId, present: Present) {
             (person.profession, person.skill) = (trade, 0.3);
         }
     }
+}
+
+/// Why somebody left, and as whom, from where and with what in the store.
+fn parting(world: &World, person: &Person, why: Grievance) -> String {
+    let base = &world.bases[person.base.index()];
+    let far = base.at.distance(person.spot());
+    let order = if person.order.is_some() {
+        "sent"
+    } else {
+        "free"
+    };
+    let (food, water) = (base.stock[Resource::Food], base.stock[Resource::Water]);
+    format!(
+        "{why:?} {} {order} {far:.0} m, food {food:.0}, water {water:.0}",
+        person.profession.name()
+    )
 }
 
 /// What is known of `who` as the last one who took them.
@@ -997,6 +1017,16 @@ fn play_on(world: &mut World, run: &mut Run, way: &Way, stops: bool) -> bool {
                     let now = world.seconds();
                     if let Some(captive) = last(&mut sides[of.index()].captives, id) {
                         captive.died = Some(now);
+                    }
+                }
+                Event::Left(id) => {
+                    let person = &world.people[id.index()];
+                    let grief = world.tribes[person.tribe.index()].grief;
+                    if person.uprooted <= 0.0
+                        && let Some((why, _)) = person.grievances(grief).first()
+                    {
+                        let parted = (world.seconds() / 60.0, parting(world, person, why));
+                        sides[person.tribe.index()].parted.push(parted);
                     }
                 }
                 Event::Defeated { tribe, .. } => {

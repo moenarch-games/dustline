@@ -307,6 +307,7 @@ impl Mind {
             self.teach_the_young(world, home, &mut orders);
             self.judge(world, tribe, &mut orders);
             self.employ(world, tribe, &mut orders);
+            self.arm_the_settled(world, tribe, home, &mut orders);
             self.let_out(world, tribe, &mut orders);
             for base in world.bases_of(tribe) {
                 self.build(world, base.id, base.id == home, &mut orders);

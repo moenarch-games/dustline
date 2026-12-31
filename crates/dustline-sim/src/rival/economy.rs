@@ -137,6 +137,21 @@ impl Mind {
         }
     }
 
+    /// How many of its people it wants to bear arms by now.
+    fn arms_wanted(&self, world: &World, tribe: TribeId, home: BaseId) -> usize {
+        let mut share = self.doctrine.soldiers;
+        if share > 0.0 {
+            // What a rich tribe has too much of, and a war that does not end, become rifles.
+            let rich = world.bases[home.index()].stock[Resource::Scrap] > 150.0;
+            let late = ((world.seconds() - 1200.0) / 300.0).clamp(0.0, 4.0);
+            share = (share * (1.0 + if rich { 0.25 } else { 0.0 } + 0.14 * late)).min(0.58);
+        }
+        if self.is_stranded(world, tribe) {
+            return 0;
+        }
+        (world.census(tribe).grown() as f32 * share) as usize
+    }
+
     pub(super) fn train(
         &self,
         world: &World,
@@ -189,17 +204,7 @@ impl Mind {
             return;
         }
         let farmers = people.div_ceil(self.doctrine.mouths) + 1;
-        let mut share = self.doctrine.soldiers;
-        if share > 0.0 {
-            // What a rich tribe has too much of, and a war that does not end, become rifles.
-            let rich = world.bases[home.index()].stock[Resource::Scrap] > 150.0;
-            let late = ((world.seconds() - 1200.0) / 300.0).clamp(0.0, 4.0);
-            share = (share * (1.0 + if rich { 0.25 } else { 0.0 } + 0.14 * late)).min(0.58);
-        }
-        let mut soldiers = (grown as f32 * share) as usize;
-        if self.is_stranded(world, tribe) {
-            soldiers = 0;
-        }
+        let soldiers = self.arms_wanted(world, tribe, home);
         let drivers = self.doctrine.trucks + self.doctrine.buggies;
         let scouts = if world.is_clear_day() {
             0
@@ -325,18 +330,26 @@ impl Mind {
             };
             let people = world.residents(base.id).count();
             let children = world.residents(base.id).filter(|p| !p.is_grown()).count();
-            let wanted = |trade: Profession| {
-                let has = world.hands_for(base.id, trade);
-                let useful = match trade {
-                    Profession::Farmer => people.div_ceil(self.doctrine.mouths) + 1,
-                    Profession::Miner if base.seam > 0.0 => usize::MAX,
-                    Profession::Nurse => children.div_ceil(NURSED as usize),
-                    Profession::Medic => 1 + people / 20,
-                    Profession::Mechanic => 1 + people / 20,
-                    _ => 0,
-                };
-                has < useful.min(world.places_for(base.id, trade))
+            let of = |p: &Person| p.training.map_or(p.profession, |t| t.to);
+            let needed = |trade: Profession| match trade {
+                Profession::Farmer => people.div_ceil(self.doctrine.mouths) + 1,
+                Profession::Miner if base.seam > 0.0 => usize::MAX,
+                Profession::Nurse => children.div_ceil(NURSED as usize),
+                Profession::Medic => 1 + people / 20,
+                Profession::Mechanic => 1 + people / 20,
+                _ => 0,
             };
+            // Those who might run take over from the own people, who can bear arms instead.
+            let theirs = |trade: Profession| {
+                let there = world.residents(base.id).filter(|p| p.uprooted > 0.0);
+                there.filter(|p| of(p) == trade).count()
+            };
+            let places = |trade: Profession| world.places_for(base.id, trade);
+            let wanted = |trade: Profession| theirs(trade) < needed(trade).min(places(trade));
+            let spare = |trade: Profession| {
+                theirs(trade) > 0 && world.hands_for(base.id, trade) > needed(trade)
+            };
+            self.relieve(world, tribe, base.id, &spare, orders);
             let open: Vec<Profession> = Profession::TRADES
                 .into_iter()
                 .filter(|trade| trade.is_closed() && self.doctrine.shuns != Some(*trade))
@@ -352,6 +365,92 @@ impl Mind {
                     people: vec![one.id],
                     to,
                 });
+            }
+        }
+    }
+
+    /// Has one of the own people whose closed work at `base` others do by now bear arms.
+    fn relieve(
+        &self,
+        world: &World,
+        tribe: TribeId,
+        base: BaseId,
+        spare: &impl Fn(Profession) -> bool,
+        orders: &mut Vec<Command>,
+    ) {
+        let armed = world.folk(tribe).filter(|p| p.is_grown());
+        let armed = armed.filter(|p| p.training.map_or(p.profession, |t| t.to).is_armed());
+        if armed.count() >= self.arms_wanted(world, tribe, base) {
+            return;
+        }
+        let bears = &world.ways(tribe).bear_arms;
+        let scrap = world.bases[base.index()].stock[Resource::Scrap];
+        let free = |p: &&Person| {
+            p.uprooted <= 0.0
+                && p.sex == Sex::Man
+                && bears.contains(&p.sex)
+                && p.is_up()
+                && p.is_grown()
+                && p.training.is_none()
+                && p.order.is_none()
+                && !p.is_wounded()
+                && p.profession.is_closed()
+                && self.doctrine.shuns != Some(Profession::Soldier)
+                && scrap >= terms(p.profession, p.skill, Profession::Soldier).scrap + THRIFT
+                && spare(p.profession)
+        };
+        let one = world.residents(base).filter(free).max_by(|a, b| {
+            let worth = |p: &Person| calling(p, Profession::Soldier) - 0.5 * p.skill;
+            worth(a).total_cmp(&worth(b)).then(b.id.cmp(&a.id))
+        });
+        if let Some(one) = one {
+            orders.push(Command::Train {
+                people: vec![one.id],
+                to: Profession::Soldier,
+            });
+        }
+    }
+
+    /// Arms whoever has settled at another camp than `home`.
+    pub(super) fn arm_the_settled(
+        &self,
+        world: &World,
+        tribe: TribeId,
+        home: BaseId,
+        orders: &mut Vec<Command>,
+    ) {
+        if !self.doctrine.employs || self.doctrine.shuns == Some(Profession::Soldier) {
+            return;
+        }
+        let armed = world.folk(tribe).filter(|p| p.is_grown());
+        let armed = armed.filter(|p| p.training.map_or(p.profession, |t| t.to).is_armed());
+        if armed.count() >= self.arms_wanted(world, tribe, home) {
+            return;
+        }
+        let bears = &world.ways(tribe).bear_arms;
+        for base in world.bases_of(tribe).filter(|base| base.id != home) {
+            let scrap = terms(Profession::Hand, 0.0, Profession::Soldier).scrap;
+            let free = |p: &&Person| {
+                p.profession == Profession::Hand
+                    && !p.kept
+                    && p.sex == Sex::Man
+                    && bears.contains(&p.sex)
+                    && p.is_up()
+                    && p.is_grown()
+                    && p.training.is_none()
+                    && p.order.is_none()
+                    && !p.is_wounded()
+            };
+            let best = world.residents(base.id).filter(free).max_by(|a, b| {
+                let worth = |p: &Person| calling(p, Profession::Soldier);
+                worth(a).total_cmp(&worth(b)).then(b.id.cmp(&a.id))
+            });
+            if let Some(best) = best.filter(|_| base.stock[Resource::Scrap] >= scrap) {
+                orders.push(Command::Train {
+                    people: vec![best.id],
+                    to: Profession::Soldier,
+                });
+                return;
             }
         }
     }
