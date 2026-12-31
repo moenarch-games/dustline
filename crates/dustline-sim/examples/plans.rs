@@ -5,7 +5,8 @@
 //! the seeds FIRST to LAST with every PLAN (all of them by default; `weighs+no-scouts` is two in one) and prints a line of JSON for each
 //! match. Twenty seeds in a row meet every pairing of two peoples once. `x3` stands for three enemy
 //! tribes instead of one, `fork` for a match played once until a camp falls to us and from there on in
-//! every way, three times each, `mix=4` for four leaders a match who do a random half of many things,
+//! every way, three times each, `mix=4` for four leaders a match who do a random half of many things
+//! (`weighs mix=4`: hard ones with some things changed),
 //! `clear` for a day without fog; `JOBS` is how many matches run at once.
 //! `… --example plans -- table FILE…` sums such lines up as Markdown.
 use std::sync::Mutex;
@@ -268,6 +269,18 @@ const PLANS: &[Plan] = &[
     plan("four posts", |d| d.posts = 4),
     plan("employs", |d| d.employs = true),
     plan("two medics", |d| d.medics = 2),
+    plan("whatever the land", |d| d.fits_land = false),
+    plan("early miners", |d| d.miners = 3),
+    plan("two raids at once", |d| d.parties = 2),
+    plan("strikes later", |d| {
+        d.strike_size += 4;
+        d.advantage *= 1.25;
+    }),
+    plan("strikes sooner", |d| {
+        d.strike_size -= 4;
+        d.advantage *= 0.85;
+    }),
+    plan("a third armed", |d| d.soldiers = 0.34),
     plan("fears no guns", |d| d.against_guns = d.marksmen),
     plan("no escorts", |d| d.escorts = false),
     plan("slow", |d| d.tempo = 2),
@@ -424,12 +437,46 @@ const MIXED: [&str; 22] = [
     "two medics",
 ];
 
-/// An ordinary leader who does a random half of [`MIXED`].
-fn mixture(seed: u64, draw: u64) -> Way {
+/// What is changed about a hard leader, each with a chance of one in four: too many changes at once
+/// would leave nothing of how its habits fit together.
+const VARIED: [&str; 24] = [
+    "slow",
+    "a third armed",
+    "strikes later",
+    "strikes sooner",
+    "whatever the land",
+    "no escorts",
+    "by the book",
+    "early miners",
+    "two raids at once",
+    "no raids",
+    "big raids",
+    "introduces",
+    "fears no guns",
+    "no marksmen",
+    "late base",
+    "no scavengers",
+    "more farmers",
+    "fewer farmers",
+    "four posts",
+    "two medics",
+    "careful",
+    "two guns on wheels",
+    "women to the front",
+    "no women at the front",
+];
+
+/// An ordinary leader who does a random half of [`MIXED`], or a `hard` one with some of [`VARIED`].
+fn mixture(seed: u64, draw: u64, hard: bool) -> Way {
     let mut chance = dustline_sim::hash::Chance::new(seed, 100 + draw);
-    let mut name = String::from("ordinary");
-    for part in MIXED {
-        if chance.between(0.0, 1.0) < 0.5 {
+    let (base, parts, share) = if hard {
+        ("weighs", &VARIED[..], 0.25)
+    } else {
+        ("ordinary", &MIXED[..], 0.5)
+    };
+    let mut name = String::from(base);
+    for part in parts {
+        if chance.between(0.0, 1.0) < share {
             name = format!("{name}+{part}");
         }
     }
@@ -1565,8 +1612,9 @@ fn main() {
     };
     let first = range.first().copied().unwrap_or(1);
     let last = range.get(1).copied().unwrap_or(first);
+    let hard = chosen.iter().any(|way| way.name == "weighs");
     let mixed: Vec<(Way, u64)> = (first..=last)
-        .flat_map(|seed| (0..mixtures).map(move |draw| (mixture(seed, draw), seed)))
+        .flat_map(|seed| (0..mixtures).map(move |draw| (mixture(seed, draw, hard), seed)))
         .collect();
     let games: Vec<(&[Way], u64)> = match futures {
         _ if mixtures > 0 => mixed

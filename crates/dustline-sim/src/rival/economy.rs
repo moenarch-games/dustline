@@ -118,7 +118,7 @@ impl Mind {
         let idle = if stock > PLENTY { 2 } else { 0 };
         // Where camps are far apart more has to be hauled and found, and whoever marches so long is to come home
         // before they starve, and to be more when they arrive.
-        let wide = world.setup.land != LandSize::Small;
+        let wide = doctrine.fits_land && world.setup.land != LandSize::Small;
         let farther = usize::from(wide);
         Doctrine {
             trucks: has(doctrine.trucks, doctrine.trucks + farther),

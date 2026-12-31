@@ -95,6 +95,8 @@ pub struct Doctrine {
     /// Whether how many of a trade it teaches follows from what the match asks for, and not from the numbers
     /// above alone.
     pub reads: bool,
+    /// Whether it hauls, scouts and strikes otherwise where camps are far apart.
+    pub fits_land: bool,
     /// A trade it teaches nobody, to see what that trade is worth.
     pub shuns: Option<Profession>,
 }
@@ -133,6 +135,7 @@ impl Doctrine {
         employs: false,
         matches: false,
         reads: false,
+        fits_land: false,
         shuns: None,
     };
 
@@ -170,6 +173,7 @@ impl Doctrine {
         camps: Camps::Weigh,
         employs: true,
         reads: true,
+        fits_land: true,
         ..Self::RAIDERS
     };
 
