@@ -72,7 +72,7 @@ its people have had enough and leave, or when no other generation can follow. Th
   | | What only they do | What counts | Where |
   | --- | --- | --- | --- |
   | Farmer | grows food in a greenhouse, for about six | care, toughness | in the camp |
-  | Miner | digs scrap or fuel in a mine, whatever is shorter, until nothing is left under the camp, without anybody going out | strength, toughness | in the camp |
+  | Miner | digs water, scrap or fuel in a mine, whatever is shortest, until nothing is left under the camp, without anybody going out | strength, toughness | in the camp |
   | Scavenger | gathers scrap and fuel twice as fast, brings three times as much, goes twice as far for it, and alone takes dead machines and what a battle left apart | strength, swiftness | out on the land |
   | Driver | drives | strength, wits | out on the land |
   | Mechanic | builds fast, makes and mends vehicles, makes plates: a good one from less scrap | steadiness, strength | in the camp |
@@ -118,17 +118,19 @@ its people have had enough and leave, or when no other generation can follow. Th
   who does not fight, and are not shot at by them. Without quarter everybody fights you to the last, camps burn, and only children come to you.
   The others choose too: a leader who cannot hope to take you will bleed you.
 - **Look before you take**: click an enemy's camp. Once a scout has counted it, the panel says how many who do not fight and how many children
-  it would bring, and how much closed work there is in it, and beside that for how many more you have closed work and food at home.
-- **Hold it, burn it, or let them go**: a camp you took far from home has to be held, or whoever comes next takes it with everybody in it.
-  Its panel lets you *burn* it instead: all who live there walk to your next camp and carry what that lacks, and the rest lies there for anybody.
-  You can let the captives go when it burns, or at any time: they join their own people again, or whoever else will have them.
-- **Work from which nobody runs**: at first those you took would run away, one in three on a day of *open* work and more the more of theirs fell: out on
-  the land, gathering, driving, scouting, fighting away from home, and on the walk from a burnt camp. Nobody runs from *closed* work in the camp and its
+  it would bring, how much closed work there is in it and what is left to dig for under it, and beside that for how many more you have closed
+  work, and for how many days food and water, at home.
+- **Hold it, burn it, or let them go**: a camp you hold has a store, a mine and walls of its own, but whoever comes next takes it with everybody in it.
+  That is worth it against the last enemy. While there are others, *burn* it from its panel: all who live there walk to your next camp and carry
+  what that lacks, and the rest lies there for anybody. If you have little to eat and drink yourself, let the captives go when it burns, or
+  at any time: they join their own people again if those have a camp, or else go away, and bear you no grudge.
+- **Work from which nobody runs**: more than half of those you took would run away on a first day of *open* work, and more if many of theirs fell: out on
+  the land, gathering, driving, scouting, and on the walk from a burnt camp. Nobody runs from *closed* work in the camp and its
   buildings: greenhouse, mine, workshop, infirmary, nursery. Whoever is taken is kept in until you let them out. Who runs goes to their own people, or to
-  the next enemy, fights and works for them and tells them all about your camp.
+  the next enemy, tells them all about your camp and takes up arms against you.
   Closed places are few, and somebody made for the open is poor at them, but whoever tends your greenhouse sets one of your own free to bear arms. The
-  risk fades with time, and the panel shows it: after three and a half to seven days they stay of their own accord, and eat and drink until then. As long as one of
-  them is with you, you can build what only their people can.
+  risk fades with time, and the panel shows it: after four days or more they stay of their own accord, and only then do they get a rifle.
+  They eat and drink until then. As long as one of them is with you, you can build what only their people can.
 - **Watch the others**: the panel at the top right lists every tribe and what yours knows about it: how
   many people a scout counted there and how long ago, and which sites it holds. They know as little of
   you. Let two enemies wear each other down, or take the site they fight over.

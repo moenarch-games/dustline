@@ -14,7 +14,7 @@ use dustline_sim::people::RETRAINING;
 use dustline_sim::vehicle::TANK;
 use dustline_sim::{
     BaseId, Building, BuildingId, BuildingKind, Known, Order, Person, PersonId, Profession,
-    Resource, Source, TribeId, Unit, VehicleId, VehicleKind, World,
+    Refusal, Resource, Source, TribeId, Unit, VehicleId, VehicleKind, World,
 };
 use render_engine::glam::{Vec2, Vec4};
 
@@ -587,6 +587,13 @@ impl Hud {
             let ink = if able { INK } else { FADED };
             self.text(trade.name(), middle, 13.0, ink, Side::Middle);
             if !able {
+                let refused = |id: &PersonId| {
+                    let person = &world.people[id.index()];
+                    world.may_learn(person, trade) == Err(Refusal::Untrusted)
+                };
+                if people.iter().any(refused) {
+                    self.hint(place, key, &[&Refusal::Untrusted.to_string()]);
+                }
                 continue;
             }
             let again = scrap > 0.0;
