@@ -69,7 +69,7 @@ const HUNGER: f32 = 1.0 / DAY;
 const OUT: f32 = 60.0;
 /// How near to a vehicle with food or water its people are fed from it.
 const LADLE: f32 = 26.0;
-const THIRST: f32 = 1.2 / DAY;
+pub(crate) const THIRST: f32 = 1.2 / DAY;
 const FATIGUE: f32 = 1.0 / (0.9 * DAY);
 
 /// Something to gather until it is used up.

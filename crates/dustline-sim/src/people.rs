@@ -220,6 +220,8 @@ pub enum Place {
 pub enum Lack {
     NoGreenhouse,
     NoWater,
+    /// Food lasts longer than water does.
+    EnoughFood,
     NoMine,
     NoNursery,
     NoVehicle,
@@ -243,6 +245,7 @@ impl fmt::Display for Lack {
             Self::NoMine => "no free place in a mine that is not dug out",
             Self::NoNursery => "no free place in a nursery",
             Self::NoWater => "no water for the greenhouse",
+            Self::EnoughFood => "enough food, the water is for drinking",
             Self::NoVehicle => "no vehicle to drive",
             Self::NoErrand => "no vehicle has orders",
             Self::NothingToBuild => "nothing to build or mend",

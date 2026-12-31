@@ -13,10 +13,10 @@ use crate::goods::Resource;
 use crate::ids::{BaseId, BuildingId, DepositId, PersonId, Target, TribeId, Unit, VehicleId};
 use crate::land::{Land, bearing, heading};
 use crate::nav::Mover;
-use crate::people::{Lack, PATIENCE, Person, Place, Profession, Task};
+use crate::people::{DAY, Lack, PATIENCE, Person, Place, Profession, Task};
 use crate::sight::Known;
 use crate::vehicle::VehicleKind;
-use crate::world::{CARRY_REACH, Event, FARMING, FOOD_PER_WATER, FORAY, TICK, World};
+use crate::world::{CARRY_REACH, Event, FARMING, FOOD_PER_WATER, FORAY, THIRST, TICK, World};
 
 const WALK: f32 = 2.7;
 const RUN: f32 = 3.7;
@@ -29,6 +29,8 @@ const NIGHT: f32 = 42.0;
 const DIGGING: f32 = 0.15;
 /// How much of it is water where that is what they dig for: it only seeps.
 const SEEPING: f32 = 0.5;
+/// Days for which food is grown whatever water is left.
+const LARDER: f32 = 2.5;
 /// Needs beyond which people stop working and see to them.
 const PECKISH: f32 = 0.55;
 /// Need for which people go to the store under fire, and how far they do.
@@ -507,6 +509,7 @@ impl World {
                         }
                         BuildingKind::Greenhouse => {
                             self.bases[building.base.index()].stock[Resource::Water] > 0.5
+                                && self.has_water_for_fields(building.base, 0.0)
                         }
                         // Whoever drills looks for a post, and a medic for the hurt.
                         BuildingKind::Barracks | BuildingKind::Infirmary => false,
@@ -556,6 +559,16 @@ impl World {
         None
     }
 
+    /// Whether water at `base` is better grown into food than kept: there is little food, or water for
+    /// `spare` days more than that. Else people would die of thirst beside full larders.
+    fn has_water_for_fields(&self, base: BaseId, spare: f32) -> bool {
+        let people = self.residents(base).count().max(1) as f32;
+        let stock = &self.bases[base.index()].stock;
+        let food = stock[Resource::Food] / people;
+        let water = stock[Resource::Water] / (THIRST * DAY * people);
+        food < LARDER || food + spare <= water
+    }
+
     fn farm(&self, i: usize) -> Result<Task, Lack> {
         let place = self
             .free_place(i, BuildingKind::Greenhouse)
@@ -563,6 +576,9 @@ impl World {
         let base = &self.bases[self.people[i].base.index()];
         if base.stock[Resource::Water] < 2.0 {
             return Err(Lack::NoWater);
+        }
+        if !self.has_water_for_fields(base.id, 0.5) {
+            return Err(Lack::EnoughFood);
         }
         if base.stock[Resource::Food] >= self.capacity(base.id) - 0.5 {
             return Err(Lack::StoreFull);

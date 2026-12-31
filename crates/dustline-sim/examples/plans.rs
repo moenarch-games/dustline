@@ -16,8 +16,9 @@ use dustline_sim::people::Grievance;
 use dustline_sim::replay::Match;
 use dustline_sim::rival::{Camps, Doctrine, Mind, THINKS_EVERY};
 use dustline_sim::{
-    Attribute, Clan, Command, Difficulty, Event, FogOfWar, Person, PersonId, Profession, Resource,
-    Rival, Setup, Sex, TICKS_PER_SECOND, Target, Task, TribeId, World,
+    Attribute, BuildingId, BuildingKind, Clan, Command, Difficulty, Event, FogOfWar, Person,
+    PersonId, Profession, Resource, Rival, Setup, Sex, TICKS_PER_SECOND, Target, Task, TribeId,
+    World,
 };
 use glam::Vec2;
 use serde::{Deserialize, Serialize};
@@ -564,6 +565,10 @@ struct Side {
     took: Vec<Taken>,
     /// Its people after every five minutes.
     folk: Vec<usize>,
+    /// Then also its soldiers, those who might still run, its camps, the water, food and scrap it has, its miners at work, its
+    /// mines and what is left to dig for.
+    #[serde(default)]
+    course: Vec<[f32; 9]>,
     /// What kept its first camp from having children, in seconds.
     held: Vec<(String, u32)>,
     /// How many it had of each trade in all.
@@ -1160,6 +1165,29 @@ fn play_on(world: &mut World, run: &mut Run, way: &Way, stops: bool) -> bool {
             let tribe = &world.tribes[i];
             if (world.seconds() as u32).is_multiple_of(300) {
                 side.folk.push(world.folk(tribe.id).count());
+                let count = |is: &dyn Fn(&Person) -> bool| {
+                    world.folk(tribe.id).filter(|p| is(p)).count() as f32
+                };
+                let camps = || world.bases_of(tribe.id);
+                let has = |good| camps().map(|b| b.stock[good]).sum::<f32>();
+                side.course.push([
+                    count(&|p| p.is_soldier() && p.is_up()),
+                    count(&|p| p.uprooted > 0.0 && p.is_grown()),
+                    camps().count() as f32,
+                    has(Resource::Water),
+                    has(Resource::Food),
+                    has(Resource::Scrap),
+                    count(&|p| {
+                        let mine =
+                            |b: BuildingId| world.buildings[b.index()].kind == BuildingKind::Mine;
+                        matches!(p.task, Task::Work { building, .. } if mine(building))
+                    }),
+                    camps()
+                        .flat_map(|b| world.buildings_of(b.id))
+                        .filter(|b| b.kind == BuildingKind::Mine)
+                        .count() as f32,
+                    camps().map(|b| b.seam).sum(),
+                ]);
             }
             for took in side.took.iter_mut().filter(|t| t.lost.is_none()) {
                 let has = |b: &dustline_sim::Base| !b.lost && b.tribe == tribe.id;
