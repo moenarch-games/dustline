@@ -59,6 +59,8 @@ enum Booty {
     People,
     /// The camp stands, and nobody comes with it but the children.
     Camp,
+    /// Everything, and nobody thinks of running.
+    Willing,
 }
 
 /// What it is given after twenty minutes, to see what that is worth to whoever leads it.
@@ -229,6 +231,10 @@ const PLANS: &[Plan] = &[
     Plan {
         booty: Booty::Camp,
         ..plan("camp alone", |_| {})
+    },
+    Plan {
+        booty: Booty::Willing,
+        ..plan("willing", |_| {})
     },
     // What a hard enemy does otherwise than an ordinary one, one thing at a time taken back.
     plan("a quarter armed", |d| d.soldiers = 0.24),
@@ -790,6 +796,11 @@ fn taken(world: &World, base: dustline_sim::BaseId, of: TribeId) -> Taken {
 
 /// Leaves only `booty` of what came with `base`.
 fn spoil(world: &mut World, base: dustline_sim::BaseId, booty: Booty) {
+    if booty == Booty::Willing {
+        for person in world.people.iter_mut().filter(|p| p.base == base) {
+            (person.uprooted, person.kept) = (0.0, false);
+        }
+    }
     if matches!(booty, Booty::Nothing | Booty::Camp) {
         let tribe = world.bases[base.index()].tribe;
         let new = world.residents(base).filter(|p| p.origin != tribe);
