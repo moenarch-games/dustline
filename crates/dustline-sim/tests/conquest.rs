@@ -359,3 +359,127 @@ fn the_conquered_run_from_open_work_only() {
     let gone = ran(false, 0.9);
     assert!((3..=14).contains(&gone), "{gone} of 16");
 }
+
+/// A match of three in which we hold the camp of the second tribe with `count` people taken there.
+fn taken(count: usize) -> (World, BaseId, Vec<PersonId>) {
+    let setup = Setup::against(4, LandSize::Small, 2, dustline_sim::Difficulty::Normal);
+    let mut world = quiet(setup);
+    // Somebody of theirs is left who fights, far away: their people are not beaten yet.
+    let away = world.bases[1].at * -0.4;
+    soldiers(&mut world, THEM, BaseId(1), away, 1);
+    storm(&mut world, 5);
+    play(&mut world, 90.0);
+    let camp = world
+        .bases_of(US)
+        .nth(1)
+        .expect("their camp did not yield")
+        .id;
+    let taken = world.residents(camp).filter(|p| p.uprooted > 0.0);
+    let taken: Vec<PersonId> = taken.filter(|p| p.is_grown()).map(|p| p.id).collect();
+    assert!(taken.len() >= count);
+    (world, camp, taken)
+}
+
+/// Whoever cannot hold a camp burns it: everybody who lived there goes to the next one and carries home what
+/// it lacks. What nobody carries lies there for whoever comes, and nobody burns their last camp.
+#[test]
+fn a_camp_can_be_burnt_and_its_goods_carried_home() {
+    let (mut world, camp, taken) = taken(10);
+    let at = world.bases[camp.index()].at;
+    world.bases[camp.index()].stock = dustline_sim::Stock::new(40.0, 40.0, 40.0, 90.0);
+    let spoils = world.spoils(camp);
+    let all: f32 = Resource::ALL.iter().map(|good| spoils[*good]).sum();
+    let heaps = world.deposits.len();
+    world.apply(US, &Command::Burn { base: camp }).unwrap();
+    assert!(world.bases[camp.index()].lost);
+    assert!(world.buildings_of(camp).next().is_none());
+    assert!(world.residents(camp).next().is_none());
+    let carried: f32 = world.folk(US).filter_map(|p| p.load).map(|l| l.1).sum();
+    let left = world.deposits[heaps..].iter();
+    let left: f32 = left
+        .inspect(|d| assert!(d.at.distance(at) < 9.0))
+        .map(|d| d.amount)
+        .sum();
+    assert!(carried > 30.0, "{carried}");
+    assert!(
+        (carried + left - all).abs() < 17.0,
+        "{carried} + {left} of {all}"
+    );
+    for id in &taken {
+        let person = &world.people[id.index()];
+        assert!(person.base == BaseId(0) && person.uprooted > 0.0 && person.kept);
+    }
+    assert_eq!(
+        world.apply(US, &Command::Burn { base: BaseId(0) }),
+        Err(Refusal::LastCamp)
+    );
+    // They arrive, but for those who ran on the way.
+    play(&mut world, 170.0);
+    let home = world.bases[0].at;
+    let here = |id: &&PersonId| world.people[id.index()].spot().distance(home) < 75.0;
+    assert!(taken.iter().filter(here).count() * 2 > taken.len());
+}
+
+/// Whoever was taken can be let go: to their own as long as those have a camp, and else away.
+#[test]
+fn captives_can_be_let_go() {
+    let (mut world, _, taken) = taken(2);
+    let people = taken.clone();
+    world.apply(US, &Command::LetGo { people }).unwrap();
+    for id in &taken {
+        assert!(!world.people[id.index()].is_here());
+    }
+    let people = world.folk(US).map(|p| p.id).collect();
+    let refused = world.apply(US, &Command::LetGo { people });
+    assert_eq!(refused, Err(Refusal::NobodyFree));
+    // Their own still have a camp.
+    let mut world = quiet(Setup::duel(3));
+    let at = world.bases[0].at;
+    let id = world.recruit(US, BaseId(0), at + Vec2::X * 8.0);
+    let person = &mut world.people[id.index()];
+    (person.origin, person.uprooted, person.kept) = (THEM, 0.3, true);
+    let people = vec![id];
+    world.apply(US, &Command::LetGo { people }).unwrap();
+    let person = &world.people[id.index()];
+    assert!(person.tribe == THEM && person.uprooted == 0.0 && person.is_here());
+}
+
+/// Whoever runs and has no people any more goes to the next others and tells them what they saw.
+#[test]
+fn whoever_runs_tells_the_others() {
+    const THIRD: TribeId = TribeId(2);
+    let (mut world, camp, _) = taken(2);
+    world.setup.fog = FogOfWar::Unknown;
+    for person in &mut world.people {
+        if person.uprooted > 0.0 {
+            (person.uprooted, person.kept) = (30.0, false);
+        }
+    }
+    world.bases[camp.index()].stock = dustline_sim::Stock::new(30.0, 30.0, 0.0, 0.0);
+    let events = play(&mut world, 120.0);
+    let ran = events
+        .iter()
+        .filter(|e| matches!(e, Event::Ran { from, .. } if *from == US));
+    assert!(ran.count() > 0);
+    let there = world.folk(THIRD).filter(|p| p.origin == THEM);
+    assert!({ there }.any(|p| !p.kept && p.uprooted == 0.0));
+    let report = world.knowledge(THIRD).report(camp);
+    assert!(report.is_some_and(|r| r.exact && r.tribe == US));
+}
+
+/// What a scout counted says what taking a camp would bring.
+#[test]
+fn a_camp_is_known_for_what_it_would_bring() {
+    let world = quiet(Setup::duel(2));
+    let mut world = world;
+    play(&mut world, 1.0);
+    let prize = world.view(US).prize(BaseId(1));
+    let theirs = world.census(THEM);
+    let fighters = world.folk(THEM).filter(|p| p.is_soldier()).count();
+    assert!(prize.counted);
+    assert_eq!(prize.grown, theirs.grown() - fighters);
+    assert_eq!(
+        (prize.women, prize.children),
+        (theirs.women, theirs.children())
+    );
+}

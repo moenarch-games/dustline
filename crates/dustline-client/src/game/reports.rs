@@ -95,6 +95,10 @@ pub fn is_noticed(world: &World, event: &Event) -> bool {
         Event::Destroyed(Target::Vehicle(id)) => vehicle(id),
         Event::Destroyed(Target::Building(id)) => building(id),
         Event::Dry(id) => known(world.deposits[id.index()].at),
+        Event::Burnt(id) => {
+            let base = &world.bases[id.index()];
+            base.tribe == US || known(base.at)
+        }
         Event::Founded(id) => {
             let base = &world.bases[id.index()];
             base.tribe == US || known(base.at)
@@ -313,15 +317,23 @@ impl Reports {
                 let person = &world.people[id.index()];
                 let to = person.tribe;
                 let text = if from == US {
-                    let whither = if to == US {
-                        "into the wasteland".to_owned()
-                    } else {
-                        format!("back to the {}", words::people(world, US, to))
+                    let name = words::people(world, US, to);
+                    let whither = match to {
+                        US => "into the wasteland".to_owned(),
+                        _ if to == person.origin => {
+                            format!("back to the {name}, and told them of us")
+                        }
+                        _ => format!("to the {name}, and told them of us"),
                     };
                     format!("{} ran away from us, {whither}", person.name)
                 } else if to == US {
                     let from = words::people(world, US, from);
-                    format!("{} got away from the {from} and is back", person.name)
+                    let back = if person.origin == US {
+                        "is back"
+                    } else {
+                        "came to us"
+                    };
+                    format!("{} got away from the {from} and {back}", person.name)
                 } else {
                     return;
                 };
@@ -365,6 +377,17 @@ impl Reports {
                     format!("The {} took a camp of the {}", name(base.tribe), name(of))
                 };
                 self.say(text, of == US, Some(base.at));
+            }
+            Event::Burnt(id) => {
+                let base = &world.bases[id.index()];
+                let whose = match base.tribe {
+                    US => "We burnt the camp and carry home what we can".to_owned(),
+                    of => format!(
+                        "The {} burnt a camp of theirs",
+                        words::people(world, US, of)
+                    ),
+                };
+                self.say(whose, false, Some(base.at));
             }
             Event::Joined(id) => {
                 if let Some(person) = person(id) {

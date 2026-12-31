@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use dustline_sim::land::LandSize;
-use dustline_sim::rival::{Doctrine, Mind, THINKS_EVERY};
+use dustline_sim::rival::{Camps, Doctrine, Mind, THINKS_EVERY};
 use dustline_sim::{
     Attribute, Clan, Command, Difficulty, Event, FogOfWar, Person, PersonId, Profession, Resource,
     Rival, Setup, Sex, TICKS_PER_SECOND, Target, Task, TribeId, World,
@@ -205,6 +205,10 @@ const PLANS: &[Plan] = &[
             d.trusts = 10.0;
         })
     },
+    plan("holds camps", |d| d.camps = Camps::Hold),
+    plan("burns camps", |d| d.camps = Camps::Burn),
+    plan("scatters camps", |d| d.camps = Camps::Scatter),
+    plan("employs nobody", |d| d.employs = false),
     Plan {
         booty: Booty::Nothing,
         ..plan("no booty", |_| {})

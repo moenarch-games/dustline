@@ -11,7 +11,7 @@ mod war;
 use serde::{Deserialize, Serialize};
 
 use crate::command::Command;
-use crate::ids::TribeId;
+use crate::ids::{BaseId, TribeId};
 use crate::people::{Person, Profession};
 use crate::setup::Difficulty;
 use crate::world::World;
@@ -20,6 +20,19 @@ use war::{Party, Rumour};
 
 /// Ticks between two thoughts of the quickest.
 pub const THINKS_EVERY: u64 = 30;
+
+/// What a leader does with a camp it took.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Camps {
+    /// Has soldiers live there.
+    Hold,
+    /// Burns it down and takes the goods and the people home.
+    Burn,
+    /// Burns it down, takes the goods and lets the people go.
+    Scatter,
+    /// Whichever of the three it gains the most from.
+    Weigh,
+}
 
 /// What kind of leader somebody is.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -68,6 +81,11 @@ pub struct Doctrine {
     pub escorts: bool,
     /// How likely to run within a day whoever it took may be to work outside the camp.
     pub trusts: f32,
+    /// What it does with a camp it took.
+    pub camps: Camps,
+    /// Whether it puts those it took to the closed work each of them is good at, wherever they live, and
+    /// has its own people do what they are better at.
+    pub employs: bool,
     /// Whether it introduces those to each other whose children would be good at something.
     pub matches: bool,
     /// Whether how many of a trade it teaches follows from what the match asks for, and not from the numbers
@@ -105,6 +123,8 @@ impl Doctrine {
         weighs: true,
         escorts: false,
         trusts: 0.15,
+        camps: Camps::Hold,
+        employs: false,
         matches: false,
         reads: false,
         shuns: None,
@@ -144,6 +164,8 @@ impl Doctrine {
         buggies: 2,
         scouts: 2,
         escorts: true,
+        camps: Camps::Weigh,
+        employs: true,
         matches: true,
         reads: true,
         ..Self::RAIDERS
@@ -205,6 +227,8 @@ pub struct Mind {
     rumours: Vec<Rumour>,
     /// Whether it has met an enemy's gun on wheels.
     met_guns: bool,
+    /// The camps it decided about.
+    judged: Vec<BaseId>,
     /// The second of the match before which nobody is sent out.
     rests_until: f32,
 }
@@ -242,6 +266,7 @@ impl Mind {
             parties: Vec::new(),
             rumours: Vec::new(),
             met_guns: false,
+            judged: Vec::new(),
             rests_until: doctrine.raids.map_or(0.0, |(first, _)| first),
         }
     }
@@ -277,6 +302,8 @@ impl Mind {
             self.doctrine = self.read(world, tribe, home);
             self.train(world, tribe, home, &mut orders);
             self.teach_the_young(world, home, &mut orders);
+            self.judge(world, tribe, &mut orders);
+            self.employ(world, tribe, &mut orders);
             self.let_out(world, tribe, &mut orders);
             for base in world.bases_of(tribe) {
                 self.build(world, base.id, base.id == home, &mut orders);

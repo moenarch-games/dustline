@@ -5,11 +5,12 @@
 use glam::Vec2;
 use serde::{Deserialize, Serialize};
 
-use super::{Bent, DESPERATE, Mind, is_frail, is_fresh};
+use super::{Bent, Camps, DESPERATE, Mind, is_frail, is_fresh};
 use crate::body::Sex;
 use crate::building::Base;
 use crate::command::{Command, Order, Source};
 use crate::conquest::HOLDERS;
+use crate::goods::Resource;
 use crate::ids::{BaseId, PersonId, TribeId, Unit};
 use crate::people::{Person, Profession, Task};
 use crate::sight::{HOME, Memory, power};
@@ -205,10 +206,62 @@ impl Mind {
         }
     }
 
+    /// Decides what becomes of a camp it took, once.
+    pub(super) fn judge(&mut self, world: &World, tribe: TribeId, orders: &mut Vec<Command>) {
+        let new: Vec<BaseId> = world
+            .bases_of(tribe)
+            .map(|base| base.id)
+            .filter(|base| !self.judged.contains(base))
+            .collect();
+        let first = world.bases_of(tribe).map(|base| base.id);
+        let first = first.filter(|base| self.judged.contains(base)).min();
+        for base in new {
+            self.judged.push(base);
+            // The first camp, or one that was founded.
+            let strangers = world.residents(base).filter(|p| p.origin != tribe);
+            let founded = strangers.count() == 0 && world.buildings_of(base).count() < 2;
+            let Some(home) = first.filter(|_| !founded) else {
+                continue;
+            };
+            let fate = match self.doctrine.camps {
+                Camps::Weigh => self.weigh_camp(world, tribe, home, base),
+                fixed => fixed,
+            };
+            if fate == Camps::Scatter {
+                let people = world.residents(base).filter(|p| p.uprooted > 0.0);
+                orders.push(Command::LetGo {
+                    people: people.filter(|p| p.is_grown()).map(|p| p.id).collect(),
+                });
+            }
+            if fate != Camps::Hold {
+                orders.push(Command::Burn { base });
+            }
+        }
+    }
+
+    /// What is best done with `base`, which it took just now.
+    fn weigh_camp(&self, world: &World, tribe: TribeId, home: BaseId, base: BaseId) -> Camps {
+        let at = world.bases[base.index()].at;
+        let view = world.view(tribe);
+        let ours = view.strength(at, HOME);
+        // Who could come for it.
+        let camps = view.camps().filter(|camp| camp.at.distance(at) < FAR);
+        let theirs = camps.map(|camp| view.defence(camp)).fold(0.0, f32::max);
+        let people = world.folk(tribe).count();
+        let stock = &world.bases[home.index()].stock;
+        let fed = stock[Resource::Water].min(stock[Resource::Food]) > people as f32 * 0.8;
+        match () {
+            () if theirs < 0.8 * ours => Camps::Hold,
+            () if fed && people < PLENTY => Camps::Burn,
+            () => Camps::Scatter,
+        }
+    }
+
     /// Spares whom it can take in, as long as it can feed more.
     fn show_mercy(&self, world: &World, tribe: TribeId, orders: &mut Vec<Command>) {
         let holds = |p: &&Person| p.profession == Profession::Soldier && p.is_soldier();
-        let give = world.folk(tribe).count() < PLENTY
+        let room = self.doctrine.camps == Camps::Weigh || world.folk(tribe).count() < PLENTY;
+        let give = room
             && (world.folk(tribe).filter(holds).count() >= HOLDERS
                 || self.doctrine.soldiers <= 0.0);
         if world.tribes[tribe.index()].quarter != give {

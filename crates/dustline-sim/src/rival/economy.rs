@@ -19,6 +19,8 @@ use crate::world::{CARRY_REACH, Deposit, FORAY, World};
 const DREGS: f32 = 20.0;
 /// How much what somebody is best at counts against teaching them something else.
 const ELSEWHERE: f32 = 0.5;
+/// How much sooner somebody who might run gets closed work than one of the own people as good at it.
+const WITHIN: f32 = 0.25;
 /// Scrap a leader keeps for what the camp needs when it buys plates.
 const THRIFT: f32 = 25.0;
 /// Scrap left beside the camp when it is time to look for more, and scrap in store beyond which it lies idle.
@@ -46,6 +48,15 @@ fn calling(person: &Person, to: Profession) -> f32 {
     let suit = |trade: Profession| person.attributes.suit(trade);
     let others = Profession::TRADES.into_iter().filter(|trade| *trade != to);
     suit(to) - ELSEWHERE * others.map(suit).fold(0.0, f32::max)
+}
+
+/// The same for whoever might run: they are worth nothing but at closed work, and leave the own people free
+/// for everything else.
+fn calling_within(person: &Person, to: Profession) -> f32 {
+    let suit = |trade: Profession| person.attributes.suit(trade);
+    let others = Profession::TRADES.into_iter();
+    let others = others.filter(|trade| *trade != to && trade.is_closed());
+    WITHIN + suit(to) - ELSEWHERE * others.map(suit).fold(0.0, f32::max)
 }
 
 /// Who bears arms.
@@ -275,10 +286,15 @@ impl Mind {
                 // might run gets the work in the camp before them.
                 .max_by(|a, b| {
                     let free = |p: &Person| !to.is_armed() && !may(p.sex, Profession::Soldier);
-                    a.kept
-                        .cmp(&b.kept)
+                    let first = |p: &Person| p.kept && !doctrine.employs;
+                    let worth = |p: &Person| match p.kept && doctrine.employs {
+                        true => calling_within(p, to),
+                        false => calling(p, to),
+                    };
+                    first(a)
+                        .cmp(&first(b))
                         .then(free(a).cmp(&free(b)))
-                        .then(calling(a, to).total_cmp(&calling(b, to)))
+                        .then(worth(a).total_cmp(&worth(b)))
                         .then(b.id.cmp(&a.id))
                 });
             if let Some(best) = best {
@@ -287,6 +303,55 @@ impl Mind {
                     to,
                 });
                 return;
+            }
+        }
+    }
+
+    /// Has whoever might run learn the closed work they are best at, where they live and as long as there is
+    /// a place for it and something to do.
+    pub(super) fn employ(&self, world: &World, tribe: TribeId, orders: &mut Vec<Command>) {
+        if !self.doctrine.employs {
+            return;
+        }
+        for base in world.bases_of(tribe) {
+            let ready = |p: &&Person| {
+                p.kept
+                    && p.is_up()
+                    && p.is_grown()
+                    && p.profession == Profession::Hand
+                    && p.training.is_none()
+                    && p.order.is_none()
+                    && !p.is_wounded()
+            };
+            let people = world.residents(base.id).count();
+            let children = world.residents(base.id).filter(|p| !p.is_grown()).count();
+            let wanted = |trade: Profession| {
+                let has = world.hands_for(base.id, trade);
+                let useful = match trade {
+                    Profession::Farmer => people.div_ceil(self.doctrine.mouths) + 1,
+                    Profession::Miner if base.seam > 0.0 => usize::MAX,
+                    Profession::Nurse => children.div_ceil(NURSED as usize),
+                    Profession::Medic => 1 + people / 20,
+                    Profession::Mechanic => 1 + people / 20,
+                    _ => 0,
+                };
+                has < useful.min(world.places_for(base.id, trade))
+            };
+            let open: Vec<Profession> = Profession::TRADES
+                .into_iter()
+                .filter(|trade| trade.is_closed() && self.doctrine.shuns != Some(*trade))
+                .filter(|trade| wanted(*trade))
+                .collect();
+            let pairs = world
+                .residents(base.id)
+                .filter(ready)
+                .flat_map(|p| open.iter().map(move |trade| (p, *trade)));
+            let suit = |(p, trade): &(&Person, Profession)| p.attributes.suit(*trade);
+            if let Some((one, to)) = pairs.max_by(|a, b| suit(a).total_cmp(&suit(b))) {
+                orders.push(Command::Train {
+                    people: vec![one.id],
+                    to,
+                });
             }
         }
     }
@@ -451,11 +516,14 @@ impl Mind {
             (B::Storehouse, 1),
             (B::GuardPost, self.doctrine.posts),
         ];
+        let kept = world.residents(home).filter(idle).count();
+        let captive_mine = usize::from(self.doctrine.employs && kept >= 2 && base.seam > 0.0);
         let modest = [
             (B::GuardPost, 1),
             (B::Greenhouse, 1),
             (B::Condenser, 2),
             (B::Shelter, usize::from(beds < world.sleepers(home))),
+            (B::Mine, captive_mine),
             (B::GuardPost, 2),
         ];
         // What only they build comes as soon as it is any use.

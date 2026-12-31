@@ -2,16 +2,21 @@
 //!
 //! Only from *open* work, though: out on the land, where nobody sees them go. In the camp and in its
 //! buildings they are under everybody's eyes, and nobody runs. Whoever is taken is kept at the
-//! camp ([`Person::kept`]) until their leader lets them out.
+//! camp ([`Person::kept`]) until their leader lets them out. Whoever runs goes to their own people, or to
+//! the next others if those have no camp any more, and tells them what they saw.
 
+use glam::Vec2;
+
+use crate::building::Base;
 use crate::combat::HOMELAND;
-use crate::ids::Unit;
+use crate::command::Refusal;
+use crate::ids::{BaseId, PersonId, TribeId, Unit};
 use crate::people::{DAY, Person, Place, Profession, Task};
 use crate::world::{Event, World};
 
 /// How likely somebody is to run within a day of open work whose tribe mourned nobody when it was
 /// taken; what it mourned comes on top. It fades as they settle ([`crate::people::SETTLING`]).
-pub const UPROOTED: f32 = 0.2;
+pub const UPROOTED: f32 = 0.35;
 
 impl Profession {
     /// Whether the work of it is done in the camp, where nobody can run away.
@@ -56,20 +61,108 @@ impl World {
         }
     }
 
-    /// `i` runs: back to their own people if they still have a camp, or else out into the land.
+    /// Whom somebody taken from `own` would run to from `from`: their own people if they still have a camp,
+    /// or else the nearest others who give quarter.
+    #[must_use]
+    pub fn refuge(&self, own: TribeId, from: TribeId, at: Vec2) -> Option<BaseId> {
+        let near = |a: &&Base, b: &&Base| a.at.distance(at).total_cmp(&b.at.distance(at));
+        let others = self.bases.iter().filter(|b| {
+            !b.lost && self.is_hostile(b.tribe, from) && self.tribes[b.tribe.index()].quarter
+        });
+        let home = self.bases_of(own).min_by(near);
+        home.or_else(|| others.min_by(near)).map(|base| base.id)
+    }
+
+    /// `i` runs, and tells those they come to about the camp they were kept in; without anybody to run to
+    /// they are gone.
     fn run_away(&mut self, i: usize) {
         let person = &self.people[i];
-        let (id, from, own, at) = (person.id, person.tribe, person.origin, person.spot());
-        let home = self
-            .bases_of(own)
-            .min_by(|a, b| a.at.distance(at).total_cmp(&b.at.distance(at)))
-            .map(|base| base.id);
+        let (id, from, camp) = (person.id, person.tribe, person.base);
+        let refuge = self.refuge(person.origin, from, person.spot());
         self.tribes[from.index()].ran += 1;
         self.release(Unit::Person(id));
-        match home {
-            Some(home) => self.join(i, home),
+        match refuge {
+            Some(refuge) => {
+                self.join(i, refuge);
+                // They came of their own accord.
+                (self.people[i].uprooted, self.people[i].kept) = (0.0, false);
+                self.tell_about(self.bases[refuge.index()].tribe, camp);
+            }
             None => self.leave(i),
         }
         self.events.push(Event::Ran { person: id, from });
+    }
+
+    /// `tribe` lets `people` go who have not settled: to their own, or away if those are no more. Their
+    /// children go with them.
+    pub(crate) fn let_go(&mut self, tribe: TribeId, people: &[PersonId]) -> Result<(), Refusal> {
+        let mut go: Vec<PersonId> = people.to_vec();
+        go.sort_unstable();
+        go.dedup();
+        go.retain(|id| {
+            let person = self.people.get(id.index());
+            person
+                .is_some_and(|p| p.tribe == tribe && p.is_up() && p.is_grown() && p.uprooted > 0.0)
+        });
+        if go.is_empty() {
+            return Err(Refusal::NobodyFree);
+        }
+        for id in go {
+            let i = id.index();
+            let person = &self.people[i];
+            let home = self.next_of_kin(person.origin, person.spot());
+            self.release(Unit::Person(id));
+            let Some(home) = home else {
+                self.leave(i);
+                continue;
+            };
+            self.join(i, home);
+            for child in 0..self.people.len() {
+                let of = self.people[child].parents.is_some_and(|p| p.contains(&id));
+                let child_ = &self.people[child];
+                if of && child_.tribe == tribe && child_.is_here() && !child_.is_grown() {
+                    self.join(child, home);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The nearest camp the people of `own` still have.
+    fn next_of_kin(&self, own: TribeId, at: Vec2) -> Option<BaseId> {
+        let camps = self.bases_of(own);
+        let near = camps.min_by(|a, b| a.at.distance(at).total_cmp(&b.at.distance(at)));
+        near.map(|base| base.id)
+    }
+
+    /// The places of closed work at `base`: how many of them nobody has learnt the trade for, and all.
+    #[must_use]
+    pub fn closed_places(&self, base: BaseId) -> (usize, usize) {
+        let mut free = 0;
+        let mut all = 0;
+        for trade in Profession::TRADES.into_iter().filter(|t| t.is_closed()) {
+            let places = self.places_for(base, trade);
+            all += places;
+            free += places.saturating_sub(self.hands_for(base, trade));
+        }
+        (free, all)
+    }
+
+    /// The places at `base` for the work of `trade`.
+    #[must_use]
+    pub fn places_for(&self, base: BaseId, trade: Profession) -> usize {
+        let there = self.buildings_of(base).filter(|b| b.is_ready());
+        there
+            .map(|b| b.kind.spec())
+            .filter(|spec| spec.trade == Some(trade))
+            .map(|spec| spec.places)
+            .sum()
+    }
+
+    /// Who lives at `base` and knows `trade` or learns it.
+    #[must_use]
+    pub fn hands_for(&self, base: BaseId, trade: Profession) -> usize {
+        let knows = |p: &&Person| p.training.map_or(p.profession, |t| t.to) == trade;
+        self.residents(base).filter(knows).count()
     }
 }

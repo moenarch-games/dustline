@@ -15,12 +15,13 @@ use glam::Vec2;
 use crate::building::{Base, BuildingKind};
 use crate::clan::Clan;
 use crate::combat::HOMELAND;
-use crate::command::Order;
+use crate::command::{Order, Refusal};
 use crate::custody::UPROOTED;
+use crate::goods::{Resource, Stock};
 use crate::ids::{BaseId, BuildingId, PersonId, TribeId, Unit};
 use crate::people::{PATIENCE, Person, Place, Profession, Task};
 use crate::vehicle::{Vehicle, VehicleKind};
-use crate::world::{Event, World};
+use crate::world::{BASE_REACH, Event, World};
 
 /// Soldiers it takes to hold a camp, and how near to it they stand.
 pub const HOLDERS: usize = 3;
@@ -162,13 +163,93 @@ impl World {
         });
     }
 
+    /// The camp people of `base` go to when it is no more: the nearest other one of its tribe.
+    #[must_use]
+    pub fn next_camp(&self, base: BaseId) -> Option<BaseId> {
+        let Base { tribe, at, .. } = self.bases[base.index()];
+        self.bases_of(tribe)
+            .filter(|other| other.id != base)
+            .min_by(|a, b| a.at.distance(at).total_cmp(&b.at.distance(at)))
+            .map(|other| other.id)
+    }
+
+    /// What burning `base` would leave to carry away: its store, and scrap of its buildings.
+    #[must_use]
+    pub fn spoils(&self, base: BaseId) -> Stock {
+        let of = &self.bases[base.index()];
+        let salvage = self.ways(of.tribe).salvage;
+        let standing = self.buildings_of(base);
+        let scrap: f32 = standing.map(|b| b.kind.spec().scrap * b.built).sum();
+        let mut spoils = of.stock;
+        spoils[Resource::Scrap] += salvage * scrap;
+        spoils
+    }
+
+    /// `tribe` burns its camp `base` down. Everybody of theirs who is there takes along what the next camp
+    /// lacks most, as much as they can carry; the rest stays behind for whoever comes.
+    pub(crate) fn burn_camp(&mut self, tribe: TribeId, base: BaseId) -> Result<(), Refusal> {
+        let old = self.bases.get(base.index());
+        let old = old.filter(|b| b.tribe == tribe && !b.lost);
+        let (at, held) = old.map(|b| (b.at, b.held)).ok_or(Refusal::NotYours)?;
+        if held.is_some() {
+            return Err(Refusal::Beset);
+        }
+        let next = self.next_camp(base).ok_or(Refusal::LastCamp)?;
+        let mut spoils = self.spoils(base);
+        self.clear_away(base);
+        self.bases[base.index()].stock = Stock::default();
+        // What each takes along follows from what those before them carry.
+        let before = self.bases[next.index()].stock;
+        for i in 0..self.people.len() {
+            let person = &self.people[i];
+            let near = person.spot().distance(at) < BASE_REACH;
+            if person.tribe != tribe || !person.is_here() {
+                continue;
+            }
+            let free = person.is_up() && person.is_outside() && person.load.is_none();
+            if near && free && !person.is_infant() {
+                let most = person.load_limit() * self.ways(tribe).load;
+                if let Some(good) = self.shortest(next, |good| spoils[good] >= 1.0) {
+                    let load = spoils.take(good, most);
+                    self.people[i].load = Some((good, load));
+                    self.bases[next.index()].stock[good] += load;
+                }
+            }
+            let person = &mut self.people[i];
+            if person.base == base {
+                person.base = next;
+                person.task = Task::Idle;
+                person.way.clear();
+            }
+        }
+        self.bases[next.index()].stock = before;
+        for vehicle in &mut self.vehicles {
+            if vehicle.base == base {
+                vehicle.base = next;
+            }
+        }
+        self.spill(at, spoils, 1.0);
+        self.events.push(Event::Burnt(base));
+        Ok(())
+    }
+
+    /// Leaves a `share` of `goods` lying around `at`.
+    pub(crate) fn spill(&mut self, at: Vec2, goods: Stock, share: f32) {
+        for (i, good) in Resource::ALL.into_iter().enumerate() {
+            let amount = goods[good] * share;
+            if amount > 4.0 {
+                let aside = crate::land::heading(i as f32 * 1.6) * 3.0;
+                self.add_deposit(good, at + aside, amount, None);
+            }
+        }
+    }
+
     /// Has somebody leave for good, for measurements and tests.
     pub fn send_away(&mut self, person: PersonId) {
         self.leave(person.index());
     }
 
-    /// Takes the camp `base` off the land with all that is in it, for measurements and tests. Who lives
-    /// there goes to another camp.
+    /// Takes the camp `base` off the land with all that is in it. Who lives there goes to another camp.
     pub fn clear_away(&mut self, base: BaseId) {
         let there = self.buildings_of(base).map(|b| b.id);
         for building in there.collect::<Vec<_>>() {

@@ -235,6 +235,8 @@ pub enum Event {
         of: TribeId,
         people: u32,
     },
+    /// The camp `base` was burnt down by those who had it.
+    Burnt(BaseId),
     Placed(BuildingId),
     Finished(BuildingId),
     Made(VehicleId),
@@ -1104,6 +1106,8 @@ impl World {
                 self.store(base, Resource::Scrap, scrap);
                 Ok(())
             }
+            Command::Burn { base } => self.burn_camp(tribe, *base),
+            Command::LetGo { people } => self.let_go(tribe, people),
             Command::Make { workshop, kind } => {
                 if kind
                     .owner()

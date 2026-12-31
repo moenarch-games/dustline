@@ -11,7 +11,7 @@
 use glam::Vec2;
 use serde::{Deserialize, Serialize};
 
-use crate::body::Attribute;
+use crate::body::{Attribute, Sex};
 use crate::building::{Building, BuildingKind};
 use crate::clan::Clan;
 use crate::ids::{BaseId, BuildingId, DepositId, PersonId, Target, TribeId, Unit};
@@ -151,6 +151,7 @@ pub struct Report {
     pub when: f32,
     pub people: usize,
     pub soldiers: usize,
+    pub women: usize,
     pub children: usize,
     pub posts: usize,
     pub vehicles: usize,
@@ -158,6 +159,21 @@ pub struct Report {
     pub power: f32,
     /// A scout counted them; others see only who stands outside.
     pub exact: bool,
+}
+
+/// What a camp of another tribe would bring to whoever takes it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Prize {
+    /// The grown who do not fight; the women among all who are grown; the children.
+    pub grown: usize,
+    pub women: usize,
+    pub children: usize,
+    /// The places of closed work in its buildings.
+    pub places: usize,
+    /// What its buildings cost in scrap.
+    pub scrap: f32,
+    /// Whether a scout counted the people; there may be more otherwise.
+    pub counted: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -830,6 +846,10 @@ impl World {
     /// those who stand outside.
     fn report(&self, tribe: TribeId, camp: &Memory, when: f32) -> Report {
         let exact = self.is_scouted(tribe, camp.at) || self.is_clear_day();
+        self.count_up(tribe, camp, when, exact)
+    }
+
+    fn count_up(&self, tribe: TribeId, camp: &Memory, when: f32, exact: bool) -> Report {
         let near = |at: Vec2| at.distance(camp.at) < 70.0;
         let mut report = Report {
             base: camp.base,
@@ -837,6 +857,7 @@ impl World {
             when,
             people: 0,
             soldiers: 0,
+            women: 0,
             children: 0,
             posts: 0,
             vehicles: 0,
@@ -848,6 +869,8 @@ impl World {
             if exact || seen {
                 report.people += 1;
                 report.children += usize::from(!person.is_grown());
+                let woman = person.sex == Sex::Woman && person.is_grown();
+                report.women += usize::from(woman);
                 report.soldiers += usize::from(person.is_soldier());
                 report.power += self.worth(person);
             }
@@ -863,6 +886,27 @@ impl World {
             }
         }
         report
+    }
+
+    /// Somebody who ran from the camp `base` tells `tribe` where it is and who lives there.
+    pub(crate) fn tell_about(&mut self, tribe: TribeId, base: BaseId) {
+        let camp = &self.bases[base.index()];
+        if camp.lost || camp.tribe == tribe {
+            return;
+        }
+        let now = self.seconds();
+        let memory = Memory::of(&self.buildings[camp.camp.index()], now);
+        let report = Report {
+            exact: true,
+            ..self.count_up(tribe, &memory, now, true)
+        };
+        let known = &mut self.known[tribe.index()];
+        if !known.remembers(memory.id) {
+            known.buildings.push(memory);
+            known.buildings.sort_by_key(|memory| memory.id);
+        }
+        known.reports.retain(|r| r.base != base);
+        known.reports.push(report);
     }
 
     /// Where a scout of `tribe` at `at` looks next, and whether nobody saw that land yet: the
@@ -1128,6 +1172,28 @@ impl<'a> View<'a> {
             (1.4 * report.power + 3.0).max(0.9 * ours)
         };
         firm * AT_HOME * there.max(counted * (1.0 + (age / 600.0).min(0.6))) + posts
+    }
+
+    /// What taking `camp` would bring, as far as it is known.
+    #[must_use]
+    pub fn prize(&self, camp: BaseId) -> Prize {
+        let known = self.known().buildings.iter();
+        let known = known.filter(|m| m.base == camp && m.built >= 1.0);
+        let mut prize = Prize::default();
+        for building in known {
+            let spec = building.kind.spec();
+            prize.scrap += spec.scrap;
+            if spec.trade.is_some_and(crate::Profession::is_closed) {
+                prize.places += spec.places;
+            }
+        }
+        if let Some(report) = self.known().report(camp) {
+            prize.grown = (report.people - report.children).saturating_sub(report.soldiers);
+            prize.children = report.children;
+            prize.women = report.women;
+            prize.counted = report.exact;
+        }
+        prize
     }
 
     /// Whether it knows that `of` has next to nobody left who fights.

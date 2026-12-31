@@ -520,6 +520,21 @@ impl Game {
                 let people = self.selection.people().collect();
                 self.command(Command::Keep { people, kept });
             }
+            Button::LetGo => {
+                let people = self.selection.people().collect();
+                self.command(Command::LetGo { people });
+            }
+            Button::Burn(base, free) => {
+                if free {
+                    let world = &self.play.world;
+                    let taken = world.residents(base).filter(|p| p.uprooted > 0.0);
+                    let people: Vec<_> = taken.filter(|p| p.is_grown()).map(|p| p.id).collect();
+                    if !people.is_empty() {
+                        self.command(Command::LetGo { people });
+                    }
+                }
+                self.command(Command::Burn { base });
+            }
             Button::Plate => {
                 let people = self.selection.people().collect();
                 self.command(Command::Plate { people });
