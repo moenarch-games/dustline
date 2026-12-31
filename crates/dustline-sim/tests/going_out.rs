@@ -332,7 +332,7 @@ fn a_crew_eats_while_it_waits_in_the_camp() {
     }
 }
 
-/// A vehicle that comes to a stand against somebody beside a wall does not hold them there.
+/// A vehicle parked in the way of somebody beside a wall does not hold them there.
 #[test]
 fn nobody_is_held_by_a_vehicle_beside_them() {
     for side in 0..4 {

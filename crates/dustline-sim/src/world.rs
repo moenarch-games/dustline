@@ -1768,8 +1768,8 @@ impl World {
         self.take_children(i);
     }
 
-    /// The vehicle that holds `person` who wants to walk on: one that came to a stand against somebody lets
-    /// them go in no direction. They climb over it.
+    /// The vehicle that stands in the way of `person`. Ways are found around buildings, not around what is parked,
+    /// and between a wall and a vehicle there may be no room to step aside: they climb over it.
     fn slips_past(&self, person: &Person) -> Option<VehicleId> {
         if person.velocity == Vec2::ZERO {
             return None;
