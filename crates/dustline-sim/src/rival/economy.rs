@@ -67,16 +67,22 @@ const TAKERS: usize = 8;
 const ARMED: [Profession; 2] = [Profession::Soldier, Profession::Marksman];
 
 impl Mind {
-    /// Whether the tribe lost its last truck: nothing else is bought until there is a new one,
-    /// for without one it lives on what lies around the camp.
-    fn is_stranded(&self, world: &World, tribe: TribeId) -> bool {
+    /// The scrap a tribe sets aside that lost its last truck: nothing else is bought for it until there is a new
+    /// one, for without one it lives on what lies around the camp. What it has beyond that is not kept back: the
+    /// truck may be waiting for fuel.
+    fn set_aside(&self, world: &World, tribe: TribeId) -> f32 {
         let is_truck = |v: &crate::vehicle::Vehicle| v.kind.hauls();
-        self.doctrine.trucks > 0
+        let stranded = self.doctrine.trucks > 0
             && !world.vehicles_of(tribe).any(is_truck)
             && world
                 .bases_of(tribe)
                 .flat_map(|base| world.buildings_of(base.id))
-                .any(|b| b.kind == BuildingKind::Workshop && b.is_ready())
+                .any(|b| b.kind == BuildingKind::Workshop && b.is_ready());
+        if stranded {
+            world.price(tribe, Bent::of(world.clan(tribe)).hauler)[Resource::Scrap]
+        } else {
+            0.0
+        }
     }
 
     /// Remembers whether an enemy has guns on wheels.
@@ -164,7 +170,8 @@ impl Mind {
             let late = ((world.seconds() - 1200.0) / 300.0).clamp(0.0, 4.0);
             share = (share * (1.0 + if rich { 0.25 } else { 0.0 } + 0.14 * late)).min(0.58);
         }
-        if self.is_stranded(world, tribe) {
+        let aside = self.set_aside(world, tribe);
+        if aside > 0.0 && world.bases[home.index()].stock[Resource::Scrap] < aside + 10.0 {
             return 0;
         }
         (world.census(tribe).grown() as f32 * share) as usize
@@ -701,13 +708,12 @@ impl Mind {
             if count(kind) >= goal || full.contains(&kind) {
                 continue;
             }
-            if self.is_stranded(world, base.tribe)
-                && !matches!(kind, B::Greenhouse | B::Condenser | B::DeepWell)
-            {
-                return;
-            }
+            let aside = match kind {
+                B::Greenhouse | B::Condenser | B::DeepWell => 0.0,
+                _ => self.set_aside(world, base.tribe),
+            };
             // Something is always kept back for rifles.
-            if base.stock[Resource::Scrap] < kind.spec().scrap + 10.0 {
+            if base.stock[Resource::Scrap] < kind.spec().scrap + 10.0 + aside {
                 return;
             }
             let about = match kind {
@@ -859,7 +865,7 @@ impl Mind {
     }
 
     pub(super) fn outfit(&self, world: &World, tribe: TribeId, orders: &mut Vec<Command>) {
-        if !self.doctrine.plates || self.is_stranded(world, tribe) {
+        if !self.doctrine.plates {
             return;
         }
         // Whoever still lacks a truck saves for it: what it brings is worth more than plates.
