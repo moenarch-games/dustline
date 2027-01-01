@@ -11,9 +11,10 @@ use glam::Vec2;
 use crate::building::Base;
 use crate::combat::HOMELAND;
 use crate::command::Refusal;
+use crate::goods::Resource;
 use crate::ids::{BaseId, PersonId, TribeId, Unit};
 use crate::people::{DAY, Person, Place, Profession, Task};
-use crate::world::{Event, World};
+use crate::world::{Event, THIRST, World};
 
 /// How often in a day of open work somebody would run whose tribe mourned nobody when it was taken: about
 /// half of them do on the first day. What it mourned comes on top. It fades as they settle
@@ -24,6 +25,21 @@ pub const UPROOTED: f32 = 0.8;
 pub const LED: f32 = 30.0;
 /// How many of those who are let go stay of their own accord if their people have no camp any more.
 pub const STAYS: f32 = 0.5;
+
+/// What holding, burning or letting go of a camp that was just taken turns on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stake {
+    /// The grown who were taken and did not settle yet, and the grown who belong to the tribe.
+    pub taken: usize,
+    pub own: usize,
+    /// At the camp they would be brought to: free beds, free places of closed work, and for how many days food and
+    /// water last with them.
+    pub beds: usize,
+    pub places: usize,
+    pub days: f32,
+    /// Whether their own people have no camp any more.
+    pub homeless: bool,
+}
 
 impl Profession {
     /// Whether the work of it is done in the camp, where nobody can run away.
@@ -197,6 +213,31 @@ impl World {
         let camps = self.bases_of(own);
         let near = camps.min_by(|a, b| a.at.distance(at).total_cmp(&b.at.distance(at)));
         near.map(|base| base.id)
+    }
+
+    /// What becoming of `base`, a camp of ours, turns on; nothing without captives there or without another camp.
+    #[must_use]
+    pub fn stake(&self, base: BaseId) -> Option<Stake> {
+        let home = self.next_camp(base)?;
+        let tribe = self.bases[base.index()].tribe;
+        let captive = |p: &&Person| p.uprooted > 0.0 && p.is_grown();
+        let origin = self.residents(base).find(captive)?.origin;
+        let taken = self.residents(base).filter(captive).count();
+        let own = self
+            .folk(tribe)
+            .filter(|p| p.uprooted <= 0.0 && p.is_grown());
+        let mouths = self.residents(home).count() + self.residents(base).count();
+        let stock = &self.bases[home.index()].stock;
+        let days =
+            (stock[Resource::Water] / (THIRST * DAY)).min(stock[Resource::Food]) / mouths as f32;
+        Some(Stake {
+            taken,
+            own: own.count(),
+            beds: self.beds(home).saturating_sub(self.sleepers(home)),
+            places: self.closed_places(home).0,
+            days,
+            homeless: self.bases_of(origin).next().is_none(),
+        })
     }
 
     /// The places of closed work at `base`: how many of them nobody has learnt the trade for, and all.

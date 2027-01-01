@@ -612,10 +612,10 @@ impl Person {
         1.0 - libm::expf(-self.uprooted)
     }
 
-    /// Seconds until they no longer think of running away.
+    /// Seconds until they no longer think of running away, if they go on living and working as they do.
     #[must_use]
     pub fn settles_in(&self) -> f32 {
-        self.uprooted / SETTLING * DAY
+        self.uprooted / (self.ease * SETTLING) * DAY
     }
 
     /// The morale their life leads to.
