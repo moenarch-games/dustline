@@ -108,6 +108,7 @@ fn main() {
             clan: clans.first().copied().unwrap_or(Clan::Lanternfolk),
             rivals: rivals.clone(),
             fog,
+            outposts: true,
         };
         let mut world = World::new(&setup.fitted());
         world.tribes[0].mind = player.map(Mind::new);

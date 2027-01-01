@@ -15,7 +15,7 @@ const THEM: TribeId = TribeId(1);
 
 /// A match in which nobody leads anybody and everybody is seen.
 fn quiet(setup: Setup) -> World {
-    let mut world = World::new(&setup.under(FogOfWar::Off));
+    let mut world = World::new(&setup.under(FogOfWar::Off).alone());
     for tribe in &mut world.tribes {
         tribe.mind = None;
     }

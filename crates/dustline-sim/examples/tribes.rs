@@ -175,6 +175,7 @@ fn plans(kind: &str, land: LandSize, script: &'static str, seeds: &[u64]) -> Vec
                 clan,
                 rivals,
                 fog: FogOfWar::Unknown,
+                outposts: true,
             },
             scripts,
         });

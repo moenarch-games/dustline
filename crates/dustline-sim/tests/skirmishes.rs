@@ -150,6 +150,7 @@ fn a_saved_match_goes_on_the_same() {
         clan: Clan::Thornwell,
         rivals: vec![Difficulty::Hard.into(), Difficulty::Normal.into()],
         fog: FogOfWar::Unknown,
+        outposts: true,
     };
     let mut kept = Match::new(&setup);
     kept.world.tribes[0].mind = Some(Mind::new(Doctrine::STEADY));
@@ -205,6 +206,7 @@ fn the_version_goes_up_with_the_rules() {
         clan: Clan::Saltwalkers,
         rivals: vec![Difficulty::Hard.into(), Difficulty::Easy.into()],
         fog: FogOfWar::Unknown,
+        outposts: true,
     };
     let mut world = led(&setup, Doctrine::STEADY);
     play(&mut world, 420.0);

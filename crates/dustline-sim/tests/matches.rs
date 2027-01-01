@@ -158,7 +158,7 @@ fn a_record_replays_the_same_match() {
 #[test]
 fn a_tribe_without_farmers_starves_and_one_with_farmers_does_not() {
     let play_with = |farmers: usize| {
-        let mut world = World::new(&Setup::duel(4));
+        let mut world = World::new(&Setup::duel(4).alone());
         world.tribes[1].mind = None;
         let base = BaseId(0);
         let greenhouses = vec![BuildingKind::Greenhouse; farmers.div_ceil(3)];

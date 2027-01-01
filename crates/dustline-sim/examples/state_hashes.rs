@@ -32,6 +32,7 @@ fn main() {
             Difficulty::Hard.into(),
         ],
         fog: FogOfWar::Unknown,
+        outposts: true,
     });
     crowd.tribes[0].mind = Some(Mind::new(Doctrine::STEADY));
     play(crowd, ticks);

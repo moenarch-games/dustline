@@ -342,7 +342,9 @@ impl World {
         for base in 0..world.bases.len() {
             world.raise_first(BaseId(base as u32));
         }
-        world.raise_outposts();
+        if world.setup.outposts {
+            world.raise_outposts();
+        }
         for t in 0..world.tribes.len() {
             // Each knows its outpost too.
             world.known[t] = Knowledge::at_first(&world);
