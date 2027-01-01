@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::{Bent, Camps, DESPERATE, Mind, is_frail, is_fresh};
 use crate::body::Sex;
 use crate::building::Base;
+use crate::combat::HOMELAND;
 use crate::command::{Command, Order, Source};
 use crate::conquest::HOLDERS;
 use crate::goods::Resource;
@@ -185,6 +186,16 @@ impl Mind {
 
     /// Whom a medic brought back on their feet goes on with the others, or home if nobody is out.
     fn call_back(&mut self, world: &World, tribe: TribeId, orders: &mut Vec<Command>) {
+        let arrived = world
+            .folk(tribe)
+            .filter(|p| Self::leads(world, p) == Some(false));
+        let arrived: Vec<PersonId> = arrived.map(|p| p.id).collect();
+        if !arrived.is_empty() {
+            orders.push(Command::Order {
+                units: units(&arrived),
+                order: Order::Home,
+            });
+        }
         let known: Vec<PersonId> = self.parties.iter().flat_map(|p| p.people.clone()).collect();
         let astray = world.folk(tribe).filter(|p| {
             p.is_soldier() && p.is_up() && goal(p.order).is_some() && !known.contains(&p.id)
@@ -262,7 +273,50 @@ impl Mind {
             if fate != Camps::Hold {
                 orders.push(Command::Burn { base });
             }
+            if fate == Camps::Burn {
+                Self::lead_away(world, tribe, base, orders);
+            }
         }
+    }
+
+    /// Has the soldiers at `base` walk home beside those who were taken there, each with others: nobody runs next
+    /// to a rifle.
+    fn lead_away(world: &World, tribe: TribeId, base: BaseId, orders: &mut Vec<Command>) {
+        let at = world.bases[base.index()].at;
+        let near = |p: &&Person| p.is_up() && p.spot().distance(at) < HOME;
+        let taken = world.residents(base).filter(near);
+        let taken = taken.filter(|p| p.uprooted > 0.0 && p.is_grown());
+        let taken: Vec<PersonId> = taken.map(|p| p.id).collect();
+        let soldiers = world.folk(tribe).filter(near);
+        let soldiers = soldiers.filter(|p| p.is_soldier() && !p.is_wounded());
+        let soldiers: Vec<PersonId> = soldiers.map(|p| p.id).collect();
+        for (i, soldier) in soldiers.iter().enumerate() {
+            let Some(with) = taken.get(i * taken.len() / soldiers.len()) else {
+                return;
+            };
+            orders.push(Command::Order {
+                units: units(&[*soldier]),
+                order: Order::Escort {
+                    unit: Unit::Person(*with),
+                },
+            });
+        }
+    }
+
+    /// Whether `person` walks beside somebody who was taken, and whom if they still have to.
+    fn leads(world: &World, person: &Person) -> Option<bool> {
+        let Some(Order::Escort {
+            unit: Unit::Person(with),
+        }) = person.order
+        else {
+            return None;
+        };
+        let with = &world.people[with.index()];
+        let far = |at: Vec2| at.distance(with.spot()) > HOMELAND;
+        let underway = world.bases_of(person.tribe).all(|base| far(base.at));
+        person.is_soldier().then_some(
+            with.tribe == person.tribe && with.uprooted > 0.0 && with.is_up() && underway,
+        )
     }
 
     /// What is best done with `base`, which it took just now. A second camp helps against the last enemy; while others
@@ -336,7 +390,8 @@ impl Mind {
     ) -> Option<Party> {
         party.people.retain(|id| {
             let person = &world.people[id.index()];
-            person.is_up() && person.order.is_some() && person.tribe == tribe
+            let sent = person.order.is_some() && Self::leads(world, person).is_none();
+            person.is_up() && sent && person.tribe == tribe
         });
         let alive = party.people.len();
         if alive == 0 {
