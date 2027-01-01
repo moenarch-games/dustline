@@ -11,7 +11,6 @@ use crate::building::Base;
 use crate::combat::HOMELAND;
 use crate::command::{Command, Order, Source};
 use crate::conquest::HOLDERS;
-use crate::custody::WATCHED;
 use crate::ids::{BaseId, PersonId, TribeId, Unit};
 use crate::people::{DAY, Person, Profession, Task};
 use crate::sight::{HOME, Memory, power};
@@ -39,7 +38,9 @@ const FAR: f32 = 220.0;
 const GARRISON: usize = 4;
 /// Days there has to be enough to eat and drink at home, with them, before a leader brings captives there.
 const FED: f32 = 2.0;
-/// From how many grown captives for each grown of its own on a camp is worth the trouble.
+/// From how many grown captives for each grown of its own on a camp is worth holding, and from how many they
+/// are worth bringing home without work for all of them.
+const MANY: f32 = 0.7;
 const SOME: f32 = 0.35;
 /// With so many people a tribe burns camps instead of feeding more.
 const PLENTY: usize = 130;
@@ -155,12 +156,11 @@ impl Mind {
             .collect();
         // Enough stay at every other camp to hold it.
         for base in world.bases_of(tribe).filter(|base| base.id != home.id) {
-            let needed = GARRISON.max(world.watch_over(base.id).idle.div_ceil(WATCHED));
             let mut guards = 0;
             fresh.retain(|p| {
                 let there = p.base == base.id;
                 guards += usize::from(there);
-                !there || guards > needed
+                !there || guards > GARRISON
             });
         }
         // The best go; who shoots from afar is worth most behind walls and goes last.
@@ -332,13 +332,14 @@ impl Mind {
             return Camps::Hold;
         };
         let share = stake.taken as f32 / stake.own.max(1) as f32;
-        let watched = stake.soldiers * WATCHED >= stake.idle;
-        if share < SOME {
-            Camps::Scatter
-        } else if watched || stake.days < FED {
+        if share >= MANY {
+            Camps::Hold
+        } else if stake.days >= FED && (share >= SOME || stake.places >= stake.taken) {
+            Camps::Burn
+        } else if share >= SOME {
             Camps::Hold
         } else {
-            Camps::Burn
+            Camps::Scatter
         }
     }
 
@@ -584,11 +585,7 @@ impl Mind {
             .bases_of(tribe)
             .find(|base| Some(base.id) != home && base.at.distance(middle) < HOME);
         if let Some(base) = taken {
-            // As many as it takes to watch those who have nothing to do.
-            let idle = world.stake(base.id).map_or(0, |stake| stake.idle);
-            let count = (party.people.len() / 2)
-                .max(GARRISON)
-                .max(idle.div_ceil(WATCHED));
+            let count = (party.people.len() / 2).max(GARRISON);
             orders.push(Command::Settle {
                 people: party.people.iter().take(count).copied().collect(),
                 base: base.id,

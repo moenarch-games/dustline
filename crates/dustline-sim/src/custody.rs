@@ -39,21 +39,6 @@ pub struct Stake {
     pub days: f32,
     /// Whether their own people have no camp any more.
     pub homeless: bool,
-    /// How many of them have nothing to do there from which they cannot run, and how many soldiers of ours are there
-    /// to watch them.
-    pub idle: usize,
-    pub soldiers: usize,
-}
-
-/// How many captives without closed work a soldier who lives at their camp keeps an eye on; anybody else of ours
-/// who is grown watches one.
-pub const WATCHED: usize = 3;
-
-/// Who is kept in at a camp without closed work, and how many of them nobody watches.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Watch {
-    pub idle: usize,
-    pub loose: usize,
 }
 
 impl Profession {
@@ -119,50 +104,8 @@ impl World {
         (0.5 + ours / all.max(1.0)) * (0.5 + work)
     }
 
-    /// How well those are watched at `base` who are kept in and have no closed work.
-    #[must_use]
-    pub fn watch_over(&self, base: BaseId) -> Watch {
-        let (mut idle, mut eyes) = (0, 0);
-        let mut at_work = [0_usize; Profession::ALL.len()];
-        for person in self.residents(base).filter(|p| p.is_up() && p.is_grown()) {
-            let trade = person.training.map_or(person.profession, |t| t.to);
-            match person.uprooted > 0.0 {
-                true if !person.kept => {}
-                true if trade.is_closed() => at_work[trade as usize] += 1,
-                true => idle += 1,
-                false if person.is_soldier() => eyes += WATCHED,
-                false => eyes += 1,
-            }
-        }
-        let closed = Profession::TRADES.into_iter().filter(|t| t.is_closed());
-        for trade in closed {
-            idle += at_work[trade as usize].saturating_sub(self.places_for(base, trade));
-        }
-        Watch {
-            idle,
-            loose: idle.saturating_sub(eyes),
-        }
-    }
-
-    /// How easily `person`, who was taken, can run now: 1 in the open, less where too few watch over those who
-    /// have nothing to do, 0 elsewhere.
-    fn freedom(&self, person: &Person, watches: &[Watch]) -> f32 {
-        if self.is_in_the_open(person) {
-            return 1.0;
-        }
-        let watch = watches[person.base.index()];
-        let busy = person.training.map_or(person.profession, |t| t.to);
-        let inside = matches!(person.place, Place::Inside(_));
-        if !person.kept || busy.is_closed() || inside || watch.loose == 0 {
-            return 0.0;
-        }
-        watch.loose as f32 / watch.idle as f32
-    }
-
     /// Once a second: who of the unwilling runs from where they work.
     pub(crate) fn keep_custody(&mut self) {
-        let bases = (0..self.bases.len()).map(|base| BaseId(base as u32));
-        let watches: Vec<Watch> = bases.map(|base| self.watch_over(base)).collect();
         for i in 0..self.people.len() {
             let person = &self.people[i];
             if person.uprooted > 0.0 && (self.tick / 20 + i as u64).is_multiple_of(5) {
@@ -174,9 +117,8 @@ impl World {
             if person.uprooted > 0.0
                 && person.is_up()
                 && person.is_grown()
-                && let free = self.freedom(person, &watches)
-                && free > 0.0
-                && self.chance.unit() < free * person.uprooted / DAY
+                && self.is_in_the_open(person)
+                && self.chance.unit() < person.uprooted / DAY
             {
                 self.run_away(i);
             }
@@ -284,10 +226,6 @@ impl World {
         let own = self
             .folk(tribe)
             .filter(|p| p.uprooted <= 0.0 && p.is_grown());
-        let at = self.bases[base.index()].at;
-        let soldiers = self.folk(tribe).filter(|p| {
-            p.is_soldier() && p.uprooted <= 0.0 && p.is_up() && p.spot().distance(at) < HOMELAND
-        });
         let mouths = self.residents(home).count() + self.residents(base).count();
         let stock = &self.bases[home.index()].stock;
         let days =
@@ -299,8 +237,6 @@ impl World {
             places: self.closed_places(home).0,
             days,
             homeless: self.bases_of(origin).next().is_none(),
-            idle: taken.saturating_sub(self.closed_places(base).1),
-            soldiers: soldiers.count(),
         })
     }
 
