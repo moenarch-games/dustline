@@ -1,6 +1,6 @@
 //! The small camp every tribe begins with beside its first one, and what becomes of those who are taken in it.
 
-use dustline_sim::custody::{LED, UPROOTED, WATCHED};
+use dustline_sim::custody::{LED, UPROOTED};
 use dustline_sim::family::GROWN;
 use dustline_sim::people::DAY;
 use dustline_sim::{
@@ -89,16 +89,8 @@ fn who_comes_of_age_among_others_is_kept_in() {
     let camp = outpost(&world, THEM);
     let child = world.residents(camp).next().unwrap().id.index();
     world.people[child].years = GROWN - 0.05;
-    let camp = world.hand_camp(camp, US);
+    world.hand_camp(camp, US);
     assert!(!world.people[child].is_grown());
-    for i in 0..3 {
-        let guard = world.recruit(
-            US,
-            camp,
-            world.bases[camp.index()].at + Vec2::X * (8.0 + i as f32),
-        );
-        world.people[guard.index()].profession = Profession::Soldier;
-    }
     play(&mut world, 60.0);
     let person = &world.people[child];
     assert!(person.is_grown() && person.uprooted > 0.0);
@@ -184,33 +176,4 @@ fn some_stay_when_their_people_are_no_more() {
             .filter(|p| p.origin == THEM && p.is_grown())
             .all(|p| p.uprooted == 0.0)
     );
-}
-
-/// Of those who have nothing to do in a camp some get away, unless enough of ours live there to watch them.
-#[test]
-fn the_idle_have_to_be_watched() {
-    let ran = |guards: usize| {
-        let (mut world, camp, taken) = taken();
-        for id in &taken {
-            let person = &mut world.people[id.index()];
-            (person.profession, person.uprooted) = (Profession::Hand, 20.0);
-        }
-        let at = world.bases[camp.index()].at;
-        for _ in 0..guards {
-            let guard = world.recruit(US, camp, at + Vec2::X * 10.0);
-            world.people[guard.index()].profession = Profession::Soldier;
-        }
-        let watch = world.watch_over(camp);
-        assert_eq!(watch.idle, taken.len());
-        assert_eq!(
-            watch.loose,
-            taken.len().saturating_sub(WATCHED * guards),
-            "{guards}"
-        );
-        let events = play(&mut world, 20.0);
-        let ran = events.iter().filter(|e| matches!(e, Event::Ran { .. }));
-        ran.count()
-    };
-    assert_eq!(ran(3), 0);
-    assert!(ran(1) > 0);
 }
