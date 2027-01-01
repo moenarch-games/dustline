@@ -583,6 +583,9 @@ struct Taken {
     places: (usize, usize),
     #[serde(default)]
     beds: i32,
+    /// How many there have no closed work, our soldiers there, and all of ours.
+    #[serde(default)]
+    watch: (usize, usize, usize),
     /// When it was lost again.
     lost: Option<f32>,
 }
@@ -865,6 +868,14 @@ fn taken(world: &World, base: dustline_sim::BaseId, of: TribeId) -> Taken {
         beds: first.map_or(0, |b| {
             world.beds(b.id) as i32 - world.residents(b.id).count() as i32
         }),
+        watch: (
+            world.stake(base).map_or(0, |stake| stake.idle),
+            world.stake(base).map_or(0, |stake| stake.soldiers),
+            world
+                .folk(US)
+                .filter(|p| p.is_soldier() && p.is_up())
+                .count(),
+        ),
         lost: None,
     }
 }
