@@ -788,7 +788,7 @@ impl Hud {
                 INK,
             ),
             (
-                words::prize(&world.view(shown.us).prize(building.base)),
+                words::prize(world, shown.us, &world.view(shown.us).prize(building.base)),
                 INK,
             ),
             (words::room(world, shown.us, shown.base), INK),
@@ -940,6 +940,17 @@ impl Hud {
         if world.next_camp(base).is_none() {
             return;
         }
+        if let Some(stake) = world.stake(base) {
+            let place = at + Vec2::new(14.0, 62.0) * s;
+            self.text(&words::stake(&stake), place, 13.0, INK, Side::Left);
+            let lines = [
+                "Many captives beside few of our own are worth a camp: hold it with four soldiers and more.",
+                "Few beside many are not worth those soldiers: let them go, or bring them home if there is",
+                "closed work for them. There they sleep where they work and settle sooner.",
+            ];
+            let from = at + Vec2::new(14.0, 53.0) * s;
+            self.hint(from, Vec2::new(wide - 28.0 * s, 18.0 * s), &lines);
+        }
         let spoils = world.spoils(base);
         let spoils = format!(
             "Our people there carry home what we lack most of {}, as much",
@@ -953,12 +964,12 @@ impl Hud {
             (
                 "Burn it, all go home",
                 false,
-                "Whoever was taken goes with them, and may run on the way.",
+                "Whoever was taken goes with them, and may run on the way where no soldier of ours is near.",
             ),
             (
                 "Burn it, let captives go",
                 true,
-                "Whoever was taken goes back to their own people, or away if those are no more.",
+                "Whoever was taken goes back to their own people. If those are no more, half stay gladly.",
             ),
         ];
         for (i, (label, free, tip)) in keys.into_iter().enumerate() {
