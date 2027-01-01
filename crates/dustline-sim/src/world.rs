@@ -439,20 +439,6 @@ impl World {
         }
     }
 
-    /// Lays a shelter that was brought along down beside `base`, paid for but still to be put up, if there is room.
-    pub(crate) fn pitch(&mut self, base: BaseId) {
-        let Base { tribe, at, .. } = self.bases[base.index()];
-        if let Some(place) = self.find_place(base, BuildingKind::Shelter, at) {
-            self.add_building(
-                tribe,
-                base,
-                BuildingKind::Shelter,
-                place,
-                bearing(place - at),
-            );
-        }
-    }
-
     fn add_site(&mut self, at: Vec2, kind: SiteKind) {
         let site = self.sites.len() as u32;
         self.sites.push(Site { at, kind });

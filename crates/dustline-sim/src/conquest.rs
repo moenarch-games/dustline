@@ -12,7 +12,7 @@
 
 use glam::Vec2;
 
-use crate::building::{Base, Building, BuildingKind};
+use crate::building::{Base, BuildingKind};
 use crate::clan::Clan;
 use crate::combat::HOMELAND;
 use crate::command::{Order, Refusal};
@@ -185,17 +185,6 @@ impl World {
         spoils
     }
 
-    /// How many shelters those who live at `base` would take along to the next camp if it burnt: as many as they
-    /// sleep in, of those that stand there and the camp itself.
-    #[must_use]
-    pub fn tents(&self, base: BaseId) -> usize {
-        let sleeps = |b: &&Building| b.is_ready() && b.kind.spec().beds > 0;
-        let standing = self.buildings_of(base).filter(sleeps).count();
-        let beds = BuildingKind::Shelter.spec().beds;
-        let grown = self.residents(base).filter(|p| p.is_grown()).count();
-        standing.min(grown.div_ceil(beds))
-    }
-
     /// `tribe` burns its camp `base` down. Everybody of theirs who is there takes along what the next camp
     /// lacks most, as much as they can carry; the rest stays behind for whoever comes.
     pub(crate) fn burn_camp(&mut self, tribe: TribeId, base: BaseId) -> Result<(), Refusal> {
@@ -207,11 +196,7 @@ impl World {
         }
         let next = self.next_camp(base).ok_or(Refusal::LastCamp)?;
         let mut spoils = self.spoils(base);
-        let tents = self.tents(base);
         self.clear_away(base);
-        for _ in 0..tents {
-            self.pitch(next);
-        }
         self.bases[base.index()].stock = Stock::default();
         // What each takes along follows from what those before them carry.
         let before = self.bases[next.index()].stock;
