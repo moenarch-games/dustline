@@ -328,6 +328,7 @@ impl Mind {
             self.expand(world, tribe, home, &mut orders);
         }
         self.war(world, tribe, home, &mut orders);
+        Self::lead_away(world, tribe, &mut orders);
         orders
     }
 }

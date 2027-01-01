@@ -273,15 +273,20 @@ impl Mind {
             if fate != Camps::Hold {
                 orders.push(Command::Burn { base });
             }
-            if fate == Camps::Burn {
-                Self::lead_away(world, tribe, base, orders);
-            }
         }
     }
 
-    /// Has the soldiers at `base` walk home beside those who were taken there, each with others: nobody runs next
-    /// to a rifle.
-    fn lead_away(world: &World, tribe: TribeId, base: BaseId, orders: &mut Vec<Command>) {
+    /// Has the soldiers at a camp it burns walk home beside those who were taken there, each with others: nobody
+    /// runs next to a rifle. It comes after all other orders, which it replaces.
+    pub(super) fn lead_away(world: &World, tribe: TribeId, orders: &mut Vec<Command>) {
+        let burnt = orders.iter().find_map(|order| match order {
+            Command::Burn { base } => Some(*base),
+            _ => None,
+        });
+        let frees = |order: &Command| matches!(order, Command::LetGo { .. });
+        let Some(base) = burnt.filter(|_| !orders.iter().any(frees)) else {
+            return;
+        };
         let at = world.bases[base.index()].at;
         let near = |p: &&Person| p.is_up() && p.spot().distance(at) < HOME;
         let taken = world.residents(base).filter(near);
