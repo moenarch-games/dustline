@@ -30,7 +30,7 @@ cargo build -p dustline-client --lib --target wasm32-unknown-unknown --release -
 rm -rf web/dist
 "$bindgen" "${flags[@]}" --target web --no-typescript --out-dir web/dist \
   target/wasm32-unknown-unknown/release/dustline_client.wasm
-cp web/index.html web/dist/
+cp web/index.html web/icon.svg web/dist/
 scripts/fetch-webgl.sh
 for kit in wasteland-kit wasteland-field; do
   tar --format=ustar -C "assets/kits/$kit" -cf "web/dist/$kit.tar" .
