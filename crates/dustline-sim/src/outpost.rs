@@ -4,6 +4,7 @@
 use glam::Vec2;
 
 use crate::building::{Base, BuildingKind};
+use crate::combat::HOMELAND;
 use crate::goods::{Resource, Stock};
 use crate::ids::{PersonId, TribeId, Unit};
 use crate::land::{heading, turned};
@@ -14,9 +15,10 @@ use crate::world::{World, spiral};
 /// Metres from the first camp, and the angle to the way that leads off the land.
 const AWAY: f32 = 100.0;
 const ASIDE: f32 = 2.1;
-/// Metres it keeps at least from the camp it belongs to, and from others.
+/// Metres it keeps at least from the camp it belongs to, and from others: as many as there is room for, but so
+/// many that nobody there is counted to another camp.
 const APART: f32 = 80.0;
-const FROM_OTHERS: f32 = 100.0;
+const FROM_OTHERS: [f32; 2] = [100.0, HOMELAND + 1.0];
 /// Metres to the edge of the land.
 const MARGIN: f32 = 36.0;
 /// How many of the founders live there, and how many of them have rifles.
@@ -77,27 +79,32 @@ impl World {
         }
     }
 
-    /// The place for an outpost of `home`, on the side its own site leaves free; `out` leads off the land.
+    /// The place for an outpost of `home`, on the side its own site leaves free if there is room; `out` leads off
+    /// the land.
     fn find_outpost(&self, home: &Base, out: Vec2) -> Option<Vec2> {
         let site = self.land.places.starts[home.tribe.index()].1;
         let side = -(site - home.at).perp_dot(out).signum();
         let edge = Vec2::splat(self.land.size() / 2.0 - MARGIN);
-        let about = home.at + turned(out, side * -ASIDE) * AWAY;
-        let clear = |at: Vec2| {
-            self.bases.iter().all(|base| {
+        let ways = FROM_OTHERS
+            .into_iter()
+            .flat_map(|far| [(side, far), (-side, far)]);
+        ways.flat_map(|(side, far)| {
+            let about = home.at + turned(out, side * -ASIDE) * AWAY;
+            let spots = spiral(about.clamp(-edge, edge), 3.0, 600);
+            spots.map(move |at| (at, far))
+        })
+        .find(|(at, far)| {
+            let clear = self.bases.iter().all(|base| {
                 let apart = if base.tribe == home.tribe {
                     APART
                 } else {
-                    FROM_OTHERS
+                    *far
                 };
-                base.at.distance(at) >= apart
-            })
-        };
-        spiral(about.clamp(-edge, edge), 3.0, 400).find(|at| {
-            clear(*at)
-                && self
-                    .check_ground(home.tribe, BuildingKind::Camp, *at)
-                    .is_ok()
+                base.at.distance(*at) >= apart
+            });
+            let ground = || self.check_ground(home.tribe, BuildingKind::Camp, *at);
+            clear && ground().is_ok()
         })
+        .map(|(at, _)| at)
     }
 }

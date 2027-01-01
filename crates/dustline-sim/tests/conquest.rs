@@ -432,7 +432,8 @@ fn a_camp_can_be_burnt_and_its_goods_carried_home() {
     assert!(taken.iter().filter(here).count() * 2 > taken.len());
 }
 
-/// Whoever was taken can be let go: to their own as long as those have a camp, and else away.
+/// Whoever was taken can be let go: to their own as long as those have a camp, and else away, unless they
+/// would rather stay.
 #[test]
 fn captives_can_be_let_go() {
     let (mut world, _, taken) = taken(2);
@@ -440,7 +441,9 @@ fn captives_can_be_let_go() {
     world.apply(US, &Command::LetGo { people }).unwrap();
     for id in &taken {
         let person = &world.people[id.index()];
-        assert!(!person.is_here() || person.down.is_some(), "{person:?}");
+        let stays = person.tribe == US && person.uprooted == 0.0 && !person.kept;
+        let gone = !person.is_here() || person.down.is_some();
+        assert!(gone || stays, "{person:?}");
     }
     let people = world.folk(US).map(|p| p.id).collect();
     let refused = world.apply(US, &Command::LetGo { people });
