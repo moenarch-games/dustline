@@ -54,6 +54,8 @@ Choose your people, the land, the enemy tribes, who they are and how well each o
 same land. A match that is left can be continued later.
 
 You start with about thirty people, a camp, two vehicles and a small store; what exactly depends on your people.
+Eight of them, two with rifles, live in an *outpost* a hundred metres aside, with a mine and a greenhouse; Thornwell, who never have a second
+camp, have both at home. Everybody has one, and it is the first camp that can be taken.
 Every enemy starts as its people do and plays by the same rules; a hard one decides fast,
 has nobody too many on its fields, guards what it hauls and puts those it conquered where they are worth the most, but gets nothing for free. They want the same few sites as you and as each other,
 so they fight among themselves too. A tribe is out when it is conquered, when its camps and its fighters are gone, when
@@ -121,16 +123,20 @@ its people have had enough and leave, or when no other generation can follow. Th
   it would bring, how much closed work there is in it and what is left to dig for under it, and beside that for how many more you have closed
   work, and for how many days food and water, at home.
 - **Hold it, burn it, or let them go**: a camp you hold has a store, a mine and walls of its own, but whoever comes next takes it with everybody in it.
-  Or *burn* it from its panel: all who live there walk to your next camp and carry what that lacks, and the rest lies there for anybody. Or let
-  the captives go when it burns, or at any time: they eat and drink nothing of yours, join their own people again if those have a camp, or else go
-  away, and bear you no grudge.
+  Or *burn* it from its panel: all who live there walk to your next camp and carry what that lacks, and the rest lies there for anybody. Nobody
+  runs on the way who walks within thirty metres of one of your soldiers, so send some along (T). Or let
+  the captives go when it burns, or at any time: they eat and drink nothing of yours, join their own people again if those have a camp, and bear you no
+  grudge. If their people are no more, half of them stay gladly.
+- **Which of the three** turns on numbers the panel of a taken camp shows. Many captives beside few of your own are worth a camp and the four soldiers and
+  more who hold it. Few beside many are not: bring them home if there is closed work, food and water for them, and let them go if not.
 - **Work from which nobody runs**: about half of those you took would run away on a first day of *open* work, and more if many of theirs fell: out on
   the land, gathering, driving, scouting, and on the walk from a burnt camp. Nobody runs from *closed* work in the camp and its
   buildings: greenhouse, mine, workshop, infirmary, nursery. Whoever is taken is kept in until you let them out. Who runs goes to their own people, or to
   the next enemy, tells them all about your camp and takes up arms against you.
   Closed places are few, and somebody made for the open is poor at them, but whoever tends your greenhouse sets one of your own free to bear arms. The
-  risk fades with time, and the panel shows it: after four to six days they stay of their own accord, and only then do they get a rifle.
-  They eat and drink until then. As long as one of them is with you, you can build what only their people can.
+  risk fades with time, and the panel shows when it is over: in two days for somebody with closed work they are good at among many of your own, in more
+  than a week for somebody who has nothing to do among theirs. Only then do they get a rifle. Until then they eat and drink, and take a bed unless they have
+  closed work: then they sleep there. As long as one of them is with you, you can build what only their people can.
 - **Watch the others**: the panel at the top right lists every tribe and what yours knows about it: how
   many people a scout counted there and how long ago, and which sites it holds. They know as little of
   you. Let two enemies wear each other down, or take the site they fight over.
