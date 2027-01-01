@@ -76,6 +76,8 @@ enum Present {
     Soldiers(usize),
     /// So much of each good.
     Goods([f32; 4]),
+    /// Food and water at home for so many days only.
+    Days(f32),
 }
 
 /// A way of playing: the careful leader but for one thing.
@@ -309,6 +311,10 @@ const PLANS: &[Plan] = &[
     Plan {
         present: Some(Present::Goods([0.0, 0.0, 0.0, 250.0])),
         ..plan("much scrap", |_| {})
+    },
+    Plan {
+        present: Some(Present::Days(1.0)),
+        ..plan("a day left", |_| {})
     },
     // Raids and guards, and leaves every camp alone.
     plan("no strikes", |d| {
@@ -787,6 +793,13 @@ fn give(world: &mut World, tribe: TribeId, present: Present) {
             }
             return;
         }
+        Present::Days(days) => {
+            let own = world.folk(tribe).filter(|p| p.uprooted <= 0.0).count() as f32;
+            let stock = &mut world.bases[base.index()].stock;
+            stock[Resource::Water] = stock[Resource::Water].min(1.2 * days * own);
+            stock[Resource::Food] = stock[Resource::Food].min(days * own);
+            return;
+        }
     };
     for _ in 0..count {
         let id = world.recruit(tribe, base, at + Vec2::X * 8.0);
@@ -919,6 +932,8 @@ struct Run {
     armed: Vec<bool>,
     trades: Vec<Option<Profession>>,
     hauled: Vec<f32>,
+    /// Whether it had its present already.
+    given: bool,
 }
 
 const US: TribeId = TribeId(0);
@@ -982,6 +997,7 @@ fn begin(way: &Way, on: &On, seed: u64) -> (Match, Run) {
         armed: Vec::new(),
         trades: Vec::new(),
         hauled: Vec::new(),
+        given: false,
         sides,
     };
     (game, run)
@@ -1000,6 +1016,7 @@ enum Until {
 /// Plays on `until` then; whether it came to that.
 fn play_on(world: &mut World, run: &mut Run, way: &Way, until: Until) -> bool {
     let us = US;
+    let given = run.given;
     let Run {
         mind,
         sides,
@@ -1013,6 +1030,7 @@ fn play_on(world: &mut World, run: &mut Run, way: &Way, until: Until) -> bool {
         armed,
         trades,
         hauled,
+        given: _,
     } = run;
     let placing = way.plans.iter().map(|p| p.placing);
     let placing = { placing }
@@ -1057,7 +1075,7 @@ fn play_on(world: &mut World, run: &mut Run, way: &Way, until: Until) -> bool {
                 (person.health, person.hunger) = (-1.0, 1.4);
             }
         }
-        if world.tick == 1200 * u64::from(TICKS_PER_SECOND) {
+        if !given && world.tick == 1200 * u64::from(TICKS_PER_SECOND) {
             for present in way.plans.iter().filter_map(|p| p.present) {
                 give(world, us, present);
             }
@@ -1432,6 +1450,7 @@ fn fork(ways: &[Way], on: &On, seed: u64, futures: u64, early: Option<f32>) -> V
             game.world.reseed(future);
             let mut run = run.clone();
             run.mind.doctrine = way.doctrine();
+            run.given = true;
             spoil(&mut game.world, base, way.booty());
             // What it would have been given after twenty minutes it gets now.
             for present in way.plans.iter().filter_map(|p| p.present) {
@@ -1590,6 +1609,84 @@ fn worth(games: &[&Played]) {
     println!();
 }
 
+/// When the first camp of a match fell to anybody, by plan.
+fn first_camps(games: &[&Played]) {
+    println!(
+        "\n| first camp taken | matches | in minute | after this share of the match | in the first half, of 100 matches | the grown who came with it |\n|---|---|---|---|---|---|"
+    );
+    let mut names: Vec<&str> = games.iter().map(|g| &*g.plan).collect();
+    names.sort_unstable();
+    names.dedup();
+    for name in names {
+        let mine: Vec<&&Played> = games.iter().filter(|g| g.plan == name).collect();
+        let first = mine.iter().filter_map(|game| {
+            let took = game.sides.iter().flat_map(|s| &s.took);
+            let took = took.min_by(|a, b| a.when.total_cmp(&b.when))?;
+            Some([
+                took.when / 60.0,
+                took.when / game.seconds,
+                took.grown as f32,
+            ])
+        });
+        let first: Vec<[f32; 3]> = first.collect();
+        if first.is_empty() {
+            continue;
+        }
+        let middle = |i: usize| {
+            let mut all: Vec<f32> = first.iter().map(|f| f[i]).collect();
+            all.sort_by(f32::total_cmp);
+            all[all.len() / 2]
+        };
+        let early = first.iter().filter(|f| f[1] < 0.5).count() as f32;
+        println!(
+            "| {name} | {} | {:.0} | {:.2} | {:.0} | {:.0} |",
+            mine.len(),
+            middle(0),
+            middle(1),
+            100.0 * early / mine.len() as f32,
+            middle(2)
+        );
+    }
+}
+
+/// How often each way on from the same camp was won, and how much more often than the last of them.
+fn ways_on(games: &[&Played]) {
+    let mut names: Vec<&str> = Vec::new();
+    for game in games.iter().filter(|g| g.future > 0) {
+        if !names.contains(&&*game.plan) {
+            names.push(&game.plan);
+        }
+    }
+    let Some(last) = names.last().copied() else {
+        return;
+    };
+    let mut camps: Vec<(u64, u64)> = games.iter().map(|g| (g.seed, g.future)).collect();
+    camps.sort_unstable();
+    camps.dedup();
+    let won = |name: &str, camp: &(u64, u64)| {
+        let mut all = games.iter();
+        let game = all.find(|g| g.plan == name && (g.seed, g.future) == *camp)?;
+        Some(f32::from(u8::from(game.sides[0].won)))
+    };
+    println!(
+        "\n| from the same camp on | camps | won, of 100 | more than {last} | may be off by |\n|---|---|---|---|---|"
+    );
+    for name in &names {
+        let pairs = camps.iter();
+        let pairs = pairs.filter_map(|camp| Some((won(name, camp)?, won(last, camp)?)));
+        let pairs: Vec<(f32, f32)> = pairs.collect();
+        let n = pairs.len() as f32;
+        let mean = pairs.iter().map(|(a, b)| a - b).sum::<f32>() / n;
+        let spread = pairs.iter().map(|(a, b)| (a - b - mean).powi(2));
+        println!(
+            "| {name} | {n} | {:.0} | {:+.0} | {:.0} |",
+            100.0 * pairs.iter().map(|(a, _)| a).sum::<f32>() / n,
+            100.0 * mean,
+            196.0 * (spread.sum::<f32>() / n / n).sqrt()
+        );
+    }
+}
+
 fn tables(files: &[String]) {
     let mut all: Vec<Played> = Vec::new();
     for file in files {
@@ -1638,6 +1735,8 @@ fn tables(files: &[String]) {
             .collect();
         describe("*their enemies*", &foes);
         worth(&games);
+        first_camps(&games);
+        ways_on(&games);
     }
 }
 
