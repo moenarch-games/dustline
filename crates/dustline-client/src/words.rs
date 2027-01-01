@@ -319,16 +319,17 @@ pub fn captives(world: &World, base: dustline_sim::BaseId) -> Option<String> {
     let most = taken
         .iter()
         .max_by(|a, b| a.uprooted.total_cmp(&b.uprooted))?;
-    let trades = taken.iter().filter(|p| {
-        let trade = p.training.map_or(p.profession, |t| t.to);
-        trade.is_closed()
-    });
     let (free, _) = world.closed_places(base);
+    let watch = world.watch_over(base);
+    let watched = match watch.loose {
+        0 => "all watched".to_owned(),
+        loose => format!("{loose} of them nobody watches"),
+    };
     Some(format!(
-        "{} taken people beside {} of our own, {} of them with closed work; places for {free} more; all settled in {}",
+        "{} taken people beside {} of our own; {} have no closed work, {watched}; places for {free} more; all settled in {}",
         taken.len(),
         own_grown(world, world.bases[base.index()].tribe),
-        trades.count(),
+        watch.idle,
         while_ago(most.settles_in())
     ))
 }

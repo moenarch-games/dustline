@@ -127,11 +127,13 @@ its people have had enough and leave, or when no other generation can follow. Th
   runs on the way who walks within thirty metres of one of your soldiers, so send some along (T). Or let
   the captives go when it burns, or at any time: they eat and drink nothing of yours, join their own people again if those have a camp, and bear you no
   grudge. If their people are no more, half of them stay gladly.
-- **Which of the three** turns on numbers the panel of a taken camp shows. Many captives beside few of your own are worth a camp and the four soldiers and
-  more who hold it. Few beside many are not: bring them home if there is closed work, food and water for them, and let them go if not.
+- **Which of the three** turns on numbers the panel of a taken camp shows. Few captives beside many of your own are not worth the trouble: let them go. Many
+  are worth a camp, as long as you can spare a soldier for every three of them without closed work. If not, they are better off at home, where all of yours
+  watch them, if there is food and water for them.
 - **Work from which nobody runs**: about half of those you took would run away on a first day of *open* work, and more if many of theirs fell: out on
   the land, gathering, driving, scouting, and on the walk from a burnt camp. Nobody runs from *closed* work in the camp and its
-  buildings: greenhouse, mine, workshop, infirmary, nursery. Whoever is taken is kept in until you let them out. Who runs goes to their own people, or to
+  buildings: greenhouse, mine, workshop, infirmary, nursery. Whoever is taken is kept in until you let them out. Those without closed work have to be
+  watched: a soldier who lives at that camp watches three, anybody else of yours one, and of the rest some get away. Who runs goes to their own people, or to
   the next enemy, tells them all about your camp and takes up arms against you.
   Closed places are few, and somebody made for the open is poor at them, but whoever tends your greenhouse sets one of your own free to bear arms. The
   risk fades with time, and the panel shows when it is over: in two days for somebody with closed work they are good at among many of your own, in more
