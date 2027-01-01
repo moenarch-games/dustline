@@ -386,6 +386,8 @@ pub struct Person {
     /// Until they settled among those who took them: how likely they run within a day of open
     /// work, see [`crate::custody`].
     pub uprooted: f32,
+    /// How fast that fades, 1 as usual; see [`crate::World::ease`].
+    pub ease: f32,
     /// Kept to work in the camp, from where nobody runs.
     pub kept: bool,
     /// The mother and the father, of those born in the tribe.
@@ -599,7 +601,7 @@ impl Person {
     /// One tick of getting used to who took them in.
     pub fn settle(&mut self) {
         if self.uprooted > 0.0 {
-            self.uprooted = (self.uprooted - SETTLING * TICK / DAY).max(0.0);
+            self.uprooted = (self.uprooted - self.ease * SETTLING * TICK / DAY).max(0.0);
             self.kept &= self.uprooted > 0.0;
         }
     }

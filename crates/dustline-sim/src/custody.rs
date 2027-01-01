@@ -20,6 +20,11 @@ use crate::world::{Event, World};
 /// ([`crate::people::SETTLING`]).
 pub const UPROOTED: f32 = 0.8;
 
+/// Metres to a soldier of who took them within which nobody runs on the way home.
+pub const LED: f32 = 30.0;
+/// How many of those who are let go stay of their own accord if their people have no camp any more.
+pub const STAYS: f32 = 0.5;
+
 impl Profession {
     /// Whether the work of it is done in the camp, where nobody can run away.
     #[must_use]
@@ -40,7 +45,7 @@ impl World {
         }
         let far = |at: glam::Vec2| at.distance(person.spot()) > HOMELAND;
         if self.bases_of(person.tribe).all(|base| far(base.at)) {
-            return true;
+            return !(person.kept && self.is_led_away(person));
         }
         match person.task {
             Task::Gather { .. } | Task::Deliver | Task::Ride | Task::Scout { .. } => true,
@@ -53,8 +58,44 @@ impl World {
         }
     }
 
+    /// Whether one of those who took `person` walks beside them with a rifle.
+    #[must_use]
+    pub fn is_led_away(&self, person: &Person) -> bool {
+        let near =
+            |p: &&Person| p.spot().distance_squared(person.spot()) < LED * LED && p.is_outside();
+        self.folk(person.tribe)
+            .any(|p| p.uprooted <= 0.0 && near(&p) && self.is_fit(p))
+    }
+
+    /// How fast somebody who was taken settles: faster among many who belong here than among their own, and faster
+    /// with closed work they are good at than with nothing to do.
+    #[must_use]
+    pub fn ease(&self, person: &Person) -> f32 {
+        let (mut ours, mut all) = (0.0, 0.0);
+        for one in self.residents(person.base).filter(|p| p.is_grown()) {
+            all += 1.0;
+            ours += f32::from(u8::from(one.uprooted <= 0.0));
+        }
+        let trade = person.training.map_or(person.profession, |t| t.to);
+        let work = if trade.is_closed() {
+            let places = self.places_for(person.base, trade) as f32;
+            let hands = self.hands_for(person.base, trade).max(1) as f32;
+            (places / hands).min(1.0) * person.attributes.gift(trade).min(2.0)
+        } else {
+            0.0
+        };
+        let all: f32 = all;
+        (0.5 + ours / all.max(1.0)) * (0.5 + work)
+    }
+
     /// Once a second: who of the unwilling runs from where they work.
     pub(crate) fn keep_custody(&mut self) {
+        for i in 0..self.people.len() {
+            let person = &self.people[i];
+            if person.uprooted > 0.0 && (self.tick / 20 + i as u64).is_multiple_of(5) {
+                self.people[i].ease = self.ease(person);
+            }
+        }
         for i in 0..self.people.len() {
             let person = &self.people[i];
             if person.uprooted > 0.0
@@ -128,6 +169,12 @@ impl World {
             let i = id.index();
             let person = &self.people[i];
             let home = self.next_of_kin(person.origin, person.spot());
+            if home.is_none() && self.chance.unit() < STAYS {
+                // Nobody waits for them, and nobody holds them: they stay with who let them choose.
+                let person = &mut self.people[i];
+                (person.uprooted, person.kept) = (0.0, false);
+                continue;
+            }
             self.release(Unit::Person(id));
             let Some(home) = home else {
                 self.leave(i);

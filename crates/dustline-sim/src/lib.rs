@@ -19,6 +19,7 @@ pub mod hash;
 pub mod ids;
 pub mod land;
 pub mod nav;
+mod outpost;
 pub mod people;
 mod physics;
 pub mod replay;

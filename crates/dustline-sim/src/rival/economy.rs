@@ -61,6 +61,8 @@ fn calling_within(person: &Person, to: Profession) -> f32 {
 
 /// How many mines captives fill at one camp.
 const MINES: usize = 2;
+/// Soldiers a leader teaches before the first marksman: only they can take a camp.
+const TAKERS: usize = 8;
 /// Who bears arms.
 const ARMED: [Profession; 2] = [Profession::Soldier, Profession::Marksman];
 
@@ -232,7 +234,11 @@ impl Mind {
         let arms = |goal: usize| {
             let marksmen = (goal as f32 * doctrine.marksmen) as usize;
             let shuns = self.doctrine.shuns == Some(Profession::Soldier);
-            let next = if shuns || armed >= 4 && count(Profession::Marksman) < marksmen {
+            let next = if shuns
+                || armed >= 4
+                    && count(Profession::Marksman) < marksmen
+                    && count(Profession::Soldier) >= TAKERS
+            {
                 Profession::Marksman
             } else {
                 Profession::Soldier
@@ -362,7 +368,9 @@ impl Mind {
                 there.filter(|p| of(p) == trade).count()
             };
             let places = |trade: Profession| world.places_for(base.id, trade);
-            let wanted = |trade: Profession| theirs(trade) < needed(trade).min(places(trade));
+            let room = |trade: Profession| world.hands_for(base.id, trade) < places(trade);
+            let wanted =
+                |trade: Profession| room(trade) || theirs(trade) < needed(trade).min(places(trade));
             let spare = |trade: Profession| {
                 theirs(trade) > 0 && world.hands_for(base.id, trade) > needed(trade)
             };
@@ -612,6 +620,14 @@ impl Mind {
             || world.residents(home).filter(idle).count() >= 2;
         let mine = usize::from(dig && base.seam > 0.0);
         let first = if self.doctrine.miners > 0 { mine } else { 0 };
+        let kept = world.residents(home).filter(idle).count();
+        let captive_mine = if self.doctrine.employs && kept >= 2 && base.seam > 0.0 {
+            // As many as they fill, sooner than other walls.
+            (count(B::Mine) + 1).min(MINES)
+        } else {
+            0
+        };
+        let mine = mine.max(captive_mine);
         let nursery = usize::from(self.doctrine.nurses > 0 && children >= 4);
         use BuildingKind as B;
         let goals = [
@@ -620,7 +636,14 @@ impl Mind {
             (B::Condenser, 1),
             (B::Greenhouse, farmers.div_ceil(3)),
             (B::Condenser, condensers),
-            (B::Mine, first),
+            (
+                B::Mine,
+                if self.doctrine.employs {
+                    first.max(mine)
+                } else {
+                    first
+                },
+            ),
             (B::Barracks, 1),
             (B::Shelter, shelters),
             (B::Workshop, 1),
@@ -632,13 +655,6 @@ impl Mind {
             (B::Storehouse, 1),
             (B::GuardPost, self.doctrine.posts),
         ];
-        let kept = world.residents(home).filter(idle).count();
-        let captive_mine = if self.doctrine.employs && kept >= 2 && base.seam > 0.0 {
-            // As many as they fill, sooner than other walls.
-            (count(B::Mine) + 1).min(MINES)
-        } else {
-            0
-        };
         let modest = [
             (B::GuardPost, 1),
             (B::Greenhouse, 1),
@@ -672,40 +688,49 @@ impl Mind {
                 goals.truncate(place.map_or(goals.len(), |i| i + 1));
             }
         }
-        let Some((kind, _)) = goals.iter().find(|(kind, goal)| count(*kind) < *goal) else {
-            return;
-        };
-        let kind = *kind;
-        if self.is_stranded(world, base.tribe)
-            && !matches!(kind, B::Greenhouse | B::Condenser | B::DeepWell)
-        {
-            return;
-        }
-        // Something is always kept back for rifles.
-        if base.stock[Resource::Scrap] < kind.spec().scrap + 10.0 {
-            return;
+        if main && beds < world.sleepers(home) + SPARE {
+            // Nobody is born where there is no bed: before more fields and wells.
+            goals.insert(3, (B::Shelter, shelters));
         }
         // Where the enemy is known to be, else towards the middle of the land.
         let foe = world.view(base.tribe).nearest_camp(base.at);
         let foe = foe.map_or(Vec2::ZERO, |camp| camp.at);
         let ahead = (foe - base.at).normalize_or(Vec2::X);
-        let about = match kind {
-            B::Eyrie => base.at + ahead * 16.0,
-            B::GuardPost => {
-                // Beside each other, the later ones farther out.
-                let before = count(kind);
-                let side = if before.is_multiple_of(2) { 1.0 } else { -1.0 };
-                base.at + ahead * 24.0 + ahead.perp() * side * (9.0 + 9.0 * (before / 2) as f32)
+        let mut full = Vec::new();
+        for (kind, goal) in goals {
+            if count(kind) >= goal || full.contains(&kind) {
+                continue;
             }
-            _ => base.at - ahead * 6.0,
-        };
-        if let Some(at) = world.find_place(home, kind, about) {
-            orders.push(Command::Build {
-                base: home,
-                kind,
-                at,
-                yaw: bearing(at - base.at) + std::f32::consts::FRAC_PI_2,
-            });
+            if self.is_stranded(world, base.tribe)
+                && !matches!(kind, B::Greenhouse | B::Condenser | B::DeepWell)
+            {
+                return;
+            }
+            // Something is always kept back for rifles.
+            if base.stock[Resource::Scrap] < kind.spec().scrap + 10.0 {
+                return;
+            }
+            let about = match kind {
+                B::Eyrie => base.at + ahead * 16.0,
+                B::GuardPost => {
+                    // Beside each other, the later ones farther out.
+                    let before = count(kind);
+                    let side = if before.is_multiple_of(2) { 1.0 } else { -1.0 };
+                    base.at + ahead * 24.0 + ahead.perp() * side * (9.0 + 9.0 * (before / 2) as f32)
+                }
+                _ => base.at - ahead * 6.0,
+            };
+            if let Some(at) = world.find_place(home, kind, about) {
+                orders.push(Command::Build {
+                    base: home,
+                    kind,
+                    at,
+                    yaw: bearing(at - base.at) + std::f32::consts::FRAC_PI_2,
+                });
+                return;
+            }
+            // No room for it: what comes after it may still find some.
+            full.push(kind);
         }
     }
 

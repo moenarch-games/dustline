@@ -342,7 +342,10 @@ impl World {
         for base in 0..world.bases.len() {
             world.raise_first(BaseId(base as u32));
         }
+        world.raise_outposts();
         for t in 0..world.tribes.len() {
+            // Each knows its outpost too.
+            world.known[t] = Knowledge::at_first(&world);
             world.look_around(TribeId(t as u32));
         }
         world.events.clear();
@@ -419,12 +422,18 @@ impl World {
         for kind in self.ways(tribe).buildings.iter().copied() {
             // Beside the camp: its vehicles stand behind it.
             let about = at + at.normalize_or(Vec2::X).perp() * 14.0;
-            if let Some(place) = self.find_place(home, kind, about) {
-                let id = self.add_building(tribe, home, kind, place, bearing(place - at));
-                let building = &mut self.buildings[id.index()];
-                building.built = 1.0;
-                building.health = kind.spec().toughness;
-            }
+            self.put_up(home, kind, about);
+        }
+    }
+
+    /// Has `kind` stand finished beside `base` near `about` when a match begins, if there is room.
+    pub(crate) fn put_up(&mut self, base: BaseId, kind: BuildingKind, about: Vec2) {
+        let Base { tribe, at, .. } = self.bases[base.index()];
+        if let Some(place) = self.find_place(base, kind, about) {
+            let id = self.add_building(tribe, base, kind, place, bearing(place - at));
+            let building = &mut self.buildings[id.index()];
+            building.built = 1.0;
+            building.health = kind.spec().toughness;
         }
     }
 
@@ -541,6 +550,7 @@ impl World {
             years: GROWN,
             origin: tribe,
             uprooted: 0.0,
+            ease: 1.0,
             kept: false,
             parents: None,
             gifts: None,
@@ -802,10 +812,21 @@ impl World {
             .sum()
     }
 
-    /// How many beds those who live at `base` need: children sleep beside their parents.
+    /// How many beds those who live at `base` need: children sleep beside their parents, and captives with closed
+    /// work where they work.
     #[must_use]
     pub fn sleepers(&self, base: BaseId) -> usize {
-        self.residents(base).filter(|p| p.is_grown()).count()
+        let mut grown = 0;
+        let mut kept = [0; Profession::ALL.len()];
+        for person in self.residents(base).filter(|p| p.is_grown()) {
+            let trade = person.training.map_or(person.profession, |t| t.to);
+            grown += 1;
+            kept[trade as usize] += usize::from(person.kept);
+        }
+        // Whoever is kept in sleeps where they work, if there is a place for them.
+        let closed = Profession::TRADES.into_iter().filter(|t| t.is_closed());
+        let at_work = closed.map(|t| kept[t as usize].min(self.places_for(base, t)));
+        grown - at_work.sum::<usize>()
     }
 
     /// Who works in or is on the way to a place of `building`.
@@ -985,7 +1006,12 @@ impl World {
         self.check_ground(base.tribe, kind, at)
     }
 
-    fn check_ground(&self, tribe: TribeId, kind: BuildingKind, at: Vec2) -> Result<(), Refusal> {
+    pub(crate) fn check_ground(
+        &self,
+        tribe: TribeId,
+        kind: BuildingKind,
+        at: Vec2,
+    ) -> Result<(), Refusal> {
         let half = kind.spec().half;
         let reach = Vec2::new(half.x, half.z).length();
         let level = self.land.slope(at, reach) < 0.16 && self.land.slope(at, reach * 0.5) < 0.2;
@@ -2042,7 +2068,7 @@ impl World {
 }
 
 /// Places on a sunflower spiral around `about`, each about `apart` from the next.
-fn spiral(about: Vec2, apart: f32, count: usize) -> impl Iterator<Item = Vec2> {
+pub(crate) fn spiral(about: Vec2, apart: f32, count: usize) -> impl Iterator<Item = Vec2> {
     (0..count)
         .map(move |i| about + heading(i as f32 * 2.399_963) * (apart * 0.62 * (i as f32).sqrt()))
 }
