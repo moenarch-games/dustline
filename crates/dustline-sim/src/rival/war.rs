@@ -39,7 +39,7 @@ const GARRISON: usize = 4;
 /// Days there has to be enough to eat and drink at home, with them, before a leader brings captives there.
 const FED: f32 = 2.0;
 /// From how many grown captives for each grown of its own on a camp is worth holding, and from how many they
-/// are worth bringing home without work for all of them.
+/// are worth keeping at all.
 const MANY: f32 = 0.7;
 const SOME: f32 = 0.35;
 /// With so many people a tribe burns camps instead of feeding more.
@@ -325,21 +325,18 @@ impl Mind {
     }
 
     /// What is best done with `base`, which it took just now. Many captives beside few of its own are worth a camp and
-    /// the soldiers who hold it. Few beside many are not: they come home if there is food and closed work for them,
-    /// and go otherwise.
+    /// the soldiers who hold it. Some come home if there is food for them. Few beside many are not worth the trouble.
     fn weigh_camp(world: &World, base: BaseId) -> Camps {
         let Some(stake) = world.stake(base) else {
             return Camps::Hold;
         };
         let share = stake.taken as f32 / stake.own.max(1) as f32;
-        if share >= MANY {
-            Camps::Hold
-        } else if stake.days >= FED && (share >= SOME || stake.places >= stake.taken) {
-            Camps::Burn
-        } else if share >= SOME {
-            Camps::Hold
-        } else {
+        if share < SOME {
             Camps::Scatter
+        } else if share < MANY && stake.days >= FED {
+            Camps::Burn
+        } else {
+            Camps::Hold
         }
     }
 

@@ -944,9 +944,9 @@ impl Hud {
             let place = at + Vec2::new(14.0, 62.0) * s;
             self.text(&words::stake(&stake), place, 13.0, INK, Side::Left);
             let lines = [
-                "Many captives beside few of our own are worth a camp: hold it with four soldiers and more.",
-                "Few beside many are not worth those soldiers: let them go, or bring them home if there is",
-                "closed work for them. There they sleep where they work and settle sooner.",
+                "Few captives beside many of our own are not worth the trouble: let them go.",
+                "Many are worth a camp: hold it with four soldiers and more. If we cannot spare those, bring them",
+                "home if there is food. There they sleep where they work and settle sooner among us.",
             ];
             let from = at + Vec2::new(14.0, 53.0) * s;
             self.hint(from, Vec2::new(wide - 28.0 * s, 18.0 * s), &lines);
