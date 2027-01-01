@@ -244,6 +244,12 @@ impl World {
         }
     }
 
+    /// Gives the camp `base` to `by` as if it had yielded, for measurements and tests.
+    pub fn hand_camp(&mut self, base: BaseId, by: TribeId) -> BaseId {
+        self.take_camp(base, by);
+        BaseId(self.bases.len() as u32 - 1)
+    }
+
     /// Has somebody leave for good, for measurements and tests.
     pub fn send_away(&mut self, person: PersonId) {
         self.leave(person.index());
