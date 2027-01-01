@@ -11,7 +11,6 @@ use crate::building::Base;
 use crate::combat::HOMELAND;
 use crate::command::{Command, Order, Source};
 use crate::conquest::HOLDERS;
-use crate::goods::Resource;
 use crate::ids::{BaseId, PersonId, TribeId, Unit};
 use crate::people::{DAY, Person, Profession, Task};
 use crate::sight::{HOME, Memory, power};
@@ -37,11 +36,12 @@ const PARCHED: f32 = 1.0;
 const FAR: f32 = 220.0;
 /// Of those who took a camp so many stay there, at least.
 const GARRISON: usize = 4;
-/// Days its own people have to eat and drink before a tribe takes more in, and what one drinks in a day.
-const FED: f32 = 2.5;
-const DRINKS: f32 = 1.2;
-/// So many people in a camp are worth the way home; for fewer it is not.
-const MANY: usize = 45;
+/// Days there has to be enough to eat and drink at home, with them, before a leader brings captives there.
+const FED: f32 = 2.0;
+/// From how many grown captives for each grown of its own on a camp is worth holding, and from how many they
+/// are worth bringing home without work for all of them.
+const MANY: f32 = 0.7;
+const SOME: f32 = 0.35;
 /// With so many people a tribe burns camps instead of feeding more.
 const PLENTY: usize = 130;
 
@@ -257,11 +257,11 @@ impl Mind {
             // The first camp, or one that was founded.
             let strangers = world.residents(base).filter(|p| p.origin != tribe);
             let founded = strangers.count() == 0 && world.buildings_of(base).count() < 2;
-            let Some(home) = first.filter(|_| !founded) else {
+            if founded || first.is_none() {
                 continue;
-            };
+            }
             let fate = match self.doctrine.camps {
-                Camps::Weigh => Self::weigh_camp(world, tribe, home, base),
+                Camps::Weigh => Self::weigh_camp(world, base),
                 fixed => fixed,
             };
             if fate == Camps::Scatter {
@@ -319,17 +319,22 @@ impl Mind {
         )
     }
 
-    /// What is best done with `base`, which it took just now. A second camp helps against the last enemy; while others
-    /// could still come for it, its people are safer and more use at `home`, if they are many and there is food.
-    fn weigh_camp(world: &World, tribe: TribeId, home: BaseId, base: BaseId) -> Camps {
-        let taken = |p: &&Person| p.uprooted > 0.0;
-        let own = world.folk(tribe).filter(|p| !taken(p)).count();
-        let stock = &world.bases[home.index()].stock;
-        let days = (stock[Resource::Water] / DRINKS).min(stock[Resource::Food]) / own as f32;
-        match world.rivals_of(tribe).count() {
-            0 | 1 => Camps::Hold,
-            _ if days >= FED && world.residents(base).filter(taken).count() >= MANY => Camps::Burn,
-            _ => Camps::Scatter,
+    /// What is best done with `base`, which it took just now. Many captives beside few of its own are worth a camp and
+    /// the soldiers who hold it. Few beside many are not: they come home if there is food and closed work for them,
+    /// and go otherwise.
+    fn weigh_camp(world: &World, base: BaseId) -> Camps {
+        let Some(stake) = world.stake(base) else {
+            return Camps::Hold;
+        };
+        let share = stake.taken as f32 / stake.own.max(1) as f32;
+        if share >= MANY {
+            Camps::Hold
+        } else if stake.days >= FED && (share >= SOME || stake.places >= stake.taken) {
+            Camps::Burn
+        } else if share >= SOME {
+            Camps::Hold
+        } else {
+            Camps::Scatter
         }
     }
 
