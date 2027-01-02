@@ -274,10 +274,11 @@ pub fn flight(person: &Person) -> Option<String> {
 }
 
 /// What taking a camp would bring.
-pub fn prize(prize: &dustline_sim::sight::Prize) -> String {
+pub fn prize(world: &World, us: TribeId, prize: &dustline_sim::sight::Prize) -> String {
+    let ours = own_grown(world, us);
     let least = if prize.counted { "" } else { "at least " };
     format!(
-        "It would bring {least}{} who do not fight and {} children, closed work for {}, and {:.0} to dig for in a mine",
+        "It would bring {least}{} who do not fight (we are {ours}) and {} children, closed work for {}, and {:.0} to dig for",
         prize.grown, prize.children, prize.places, prize.seam
     )
 }
@@ -289,6 +290,26 @@ pub fn room(world: &World, us: TribeId, base: dustline_sim::BaseId) -> String {
     let eat = world.folk(us).count() as f32 * 1.2;
     let days = stock[Resource::Water].min(stock[Resource::Food]) / eat.max(1.0);
     format!("At home: closed work for {free} more, food and water for {days:.0} days")
+}
+
+/// How many grown people belong to `us`, without those who might run.
+fn own_grown(world: &World, us: TribeId) -> usize {
+    let own = world.folk(us).filter(|p| p.uprooted <= 0.0);
+    own.filter(|p| p.is_grown()).count()
+}
+
+/// What awaits those taken at our camp `base` where they would go if it burns, and who would stay if they
+/// were let go.
+pub fn stake(stake: &dustline_sim::custody::Stake) -> String {
+    let stay = if stake.homeless {
+        "If let go, about half would stay"
+    } else {
+        "If let go, all go back to their people"
+    };
+    format!(
+        "At home: food and water for {:.0} days with them, closed work for {}, {} free beds. {stay}",
+        stake.days, stake.places, stake.beds
+    )
 }
 
 /// How many of `base` might run, and how many places there are from which they cannot.
@@ -304,8 +325,9 @@ pub fn captives(world: &World, base: dustline_sim::BaseId) -> Option<String> {
     });
     let (free, _) = world.closed_places(base);
     Some(format!(
-        "{} taken people, {} of them with closed work; places for {free} more; all settled in {}",
+        "{} taken people beside {} of our own, {} of them with closed work; places for {free} more; all settled in {}",
         taken.len(),
+        own_grown(world, world.bases[base.index()].tribe),
         trades.count(),
         while_ago(most.settles_in())
     ))

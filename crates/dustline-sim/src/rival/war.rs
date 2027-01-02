@@ -8,9 +8,9 @@ use serde::{Deserialize, Serialize};
 use super::{Bent, Camps, DESPERATE, Mind, is_frail, is_fresh};
 use crate::body::Sex;
 use crate::building::Base;
+use crate::combat::HOMELAND;
 use crate::command::{Command, Order, Source};
 use crate::conquest::HOLDERS;
-use crate::goods::Resource;
 use crate::ids::{BaseId, PersonId, TribeId, Unit};
 use crate::people::{DAY, Person, Profession, Task};
 use crate::sight::{HOME, Memory, power};
@@ -36,13 +36,22 @@ const PARCHED: f32 = 1.0;
 const FAR: f32 = 220.0;
 /// Of those who took a camp so many stay there, at least.
 const GARRISON: usize = 4;
-/// Days its own people have to eat and drink before a tribe takes more in, and what one drinks in a day.
-const FED: f32 = 2.5;
-const DRINKS: f32 = 1.2;
-/// So many people in a camp are worth the way home; for fewer it is not.
-const MANY: usize = 45;
+/// Days there has to be enough to eat and drink at home, with them, before a leader brings captives there.
+const FED: f32 = 2.0;
+/// From how many grown captives for each grown of its own on a camp is worth holding, and from how many they
+/// are worth keeping at all.
+const MANY: f32 = 0.7;
+const SOME: f32 = 0.35;
 /// With so many people a tribe burns camps instead of feeding more.
 const PLENTY: usize = 130;
+
+/// The second of a match from which a leader goes for small camps, how many people make a small one, and how
+/// many soldiers it sends at least.
+const FORAYS: f32 = 240.0;
+const SMALL: usize = 16;
+const FORAY: usize = 5;
+/// The strength it takes for a small camp up to which a leader saves its soldiers for it.
+const WITHIN_REACH: f32 = 12.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 enum Aim {
@@ -51,6 +60,8 @@ enum Aim {
     /// On guard at a site the tribe hauls from.
     Keep(u32),
     Strike(TribeId),
+    /// For a small camp of theirs, and no farther.
+    Foray(BaseId),
     /// Back to the camp, to defend it or to get away.
     Home(BaseId),
 }
@@ -110,7 +121,8 @@ impl Mind {
         orders: &mut Vec<Command>,
     ) {
         let parties = std::mem::take(&mut self.parties);
-        let sorties = |party: &Party| matches!(party.aim, Aim::Strike(_) | Aim::Raid(..));
+        let sorties =
+            |party: &Party| matches!(party.aim, Aim::Strike(_) | Aim::Foray(_) | Aim::Raid(..));
         let had_sortie = parties.iter().any(sorties);
         for party in parties {
             if let Some(party) = self.keep_up(world, tribe, home, party, orders) {
@@ -120,7 +132,7 @@ impl Mind {
         self.listen(world, tribe);
         self.show_mercy(world, tribe, orders);
         self.call_back(world, tribe, orders);
-        let strikes = |party: &Party| matches!(party.aim, Aim::Strike(_));
+        let strikes = |party: &Party| matches!(party.aim, Aim::Strike(_) | Aim::Foray(_));
         if had_sortie && !self.parties.iter().any(sorties) {
             self.stand_down(world, tribe, orders);
         }
@@ -157,7 +169,8 @@ impl Mind {
             let strong = power(b).total_cmp(&power(a));
             stays(a).cmp(&stays(b)).then(strong).then(a.id.cmp(&b.id))
         });
-        if self.strike(world, tribe, home, &fresh, orders)
+        if self.foray(world, tribe, home, &fresh, orders)
+            || self.strike(world, tribe, home, &fresh, orders)
             || self.keep(world, tribe, &fresh, orders)
         {
             return;
@@ -173,6 +186,16 @@ impl Mind {
 
     /// Whom a medic brought back on their feet goes on with the others, or home if nobody is out.
     fn call_back(&mut self, world: &World, tribe: TribeId, orders: &mut Vec<Command>) {
+        let arrived = world
+            .folk(tribe)
+            .filter(|p| Self::leads(world, p) == Some(false));
+        let arrived: Vec<PersonId> = arrived.map(|p| p.id).collect();
+        if !arrived.is_empty() {
+            orders.push(Command::Order {
+                units: units(&arrived),
+                order: Order::Home,
+            });
+        }
         let known: Vec<PersonId> = self.parties.iter().flat_map(|p| p.people.clone()).collect();
         let astray = world.folk(tribe).filter(|p| {
             p.is_soldier() && p.is_up() && goal(p.order).is_some() && !known.contains(&p.id)
@@ -182,7 +205,7 @@ impl Mind {
             return;
         }
         let mut out = self.parties.iter_mut();
-        match out.find(|p| matches!(p.aim, Aim::Strike(_) | Aim::Raid(..))) {
+        match out.find(|p| matches!(p.aim, Aim::Strike(_) | Aim::Foray(_) | Aim::Raid(..))) {
             Some(party) => party.people.extend(astray),
             None => orders.push(Command::Order {
                 units: units(&astray),
@@ -234,11 +257,11 @@ impl Mind {
             // The first camp, or one that was founded.
             let strangers = world.residents(base).filter(|p| p.origin != tribe);
             let founded = strangers.count() == 0 && world.buildings_of(base).count() < 2;
-            let Some(home) = first.filter(|_| !founded) else {
+            if founded || first.is_none() {
                 continue;
-            };
+            }
             let fate = match self.doctrine.camps {
-                Camps::Weigh => Self::weigh_camp(world, tribe, home, base),
+                Camps::Weigh => Self::weigh_camp(world, base),
                 fixed => fixed,
             };
             if fate == Camps::Scatter {
@@ -253,17 +276,67 @@ impl Mind {
         }
     }
 
-    /// What is best done with `base`, which it took just now. A second camp helps against the last enemy; while others
-    /// could still come for it, its people are safer and more use at `home`, if they are many and there is food.
-    fn weigh_camp(world: &World, tribe: TribeId, home: BaseId, base: BaseId) -> Camps {
-        let taken = |p: &&Person| p.uprooted > 0.0;
-        let own = world.folk(tribe).filter(|p| !taken(p)).count();
-        let stock = &world.bases[home.index()].stock;
-        let days = (stock[Resource::Water] / DRINKS).min(stock[Resource::Food]) / own as f32;
-        match world.rivals_of(tribe).count() {
-            0 | 1 => Camps::Hold,
-            _ if days >= FED && world.residents(base).filter(taken).count() >= MANY => Camps::Burn,
-            _ => Camps::Scatter,
+    /// Has the soldiers at a camp it burns walk home beside those who were taken there, each with others: nobody
+    /// runs next to a rifle. It comes after all other orders, which it replaces.
+    pub(super) fn lead_away(world: &World, tribe: TribeId, orders: &mut Vec<Command>) {
+        let burnt = orders.iter().find_map(|order| match order {
+            Command::Burn { base } => Some(*base),
+            _ => None,
+        });
+        let frees = |order: &Command| matches!(order, Command::LetGo { .. });
+        let Some(base) = burnt.filter(|_| !orders.iter().any(frees)) else {
+            return;
+        };
+        let at = world.bases[base.index()].at;
+        let near = |p: &&Person| p.is_up() && p.spot().distance(at) < HOME;
+        let taken = world.residents(base).filter(near);
+        let taken = taken.filter(|p| p.uprooted > 0.0 && p.is_grown());
+        let taken: Vec<PersonId> = taken.map(|p| p.id).collect();
+        let soldiers = world.folk(tribe).filter(near);
+        let soldiers = soldiers.filter(|p| p.is_soldier() && !p.is_wounded());
+        let soldiers: Vec<PersonId> = soldiers.map(|p| p.id).collect();
+        for (i, soldier) in soldiers.iter().enumerate() {
+            let Some(with) = taken.get(i * taken.len() / soldiers.len()) else {
+                return;
+            };
+            orders.push(Command::Order {
+                units: units(&[*soldier]),
+                order: Order::Escort {
+                    unit: Unit::Person(*with),
+                },
+            });
+        }
+    }
+
+    /// Whether `person` walks beside somebody who was taken, and whom if they still have to.
+    fn leads(world: &World, person: &Person) -> Option<bool> {
+        let Some(Order::Escort {
+            unit: Unit::Person(with),
+        }) = person.order
+        else {
+            return None;
+        };
+        let with = &world.people[with.index()];
+        let far = |at: Vec2| at.distance(with.spot()) > HOMELAND;
+        let underway = world.bases_of(person.tribe).all(|base| far(base.at));
+        person.is_soldier().then_some(
+            with.tribe == person.tribe && with.uprooted > 0.0 && with.is_up() && underway,
+        )
+    }
+
+    /// What is best done with `base`, which it took just now. Many captives beside few of its own are worth a camp and
+    /// the soldiers who hold it. Some come home if there is food for them. Few beside many are not worth the trouble.
+    fn weigh_camp(world: &World, base: BaseId) -> Camps {
+        let Some(stake) = world.stake(base) else {
+            return Camps::Hold;
+        };
+        let share = stake.taken as f32 / stake.own.max(1) as f32;
+        if share < SOME {
+            Camps::Scatter
+        } else if share < MANY && stake.days >= FED {
+            Camps::Burn
+        } else {
+            Camps::Hold
         }
     }
 
@@ -324,7 +397,8 @@ impl Mind {
     ) -> Option<Party> {
         party.people.retain(|id| {
             let person = &world.people[id.index()];
-            person.is_up() && person.order.is_some() && person.tribe == tribe
+            let sent = person.order.is_some() && Self::leads(world, person).is_none();
+            person.is_up() && sent && person.tribe == tribe
         });
         let alive = party.people.len();
         if alive == 0 {
@@ -378,7 +452,7 @@ impl Mind {
         let ours: f32 = party.people.iter().map(|id| power(person(id))).sum();
         let view = world.view(tribe);
         // Who has the camp before them as good as empty sees it through, tired and hurt.
-        let wins = matches!(party.aim, Aim::Strike(_))
+        let wins = matches!(party.aim, Aim::Strike(_) | Aim::Foray(_))
             && view.nearest_camp(middle).is_some_and(|camp| {
                 camp.at.distance(middle) < HOME && view.threat(camp.at, HOME) < 0.5 * ours
             });
@@ -420,6 +494,7 @@ impl Mind {
                 over |= base.lost || base.at.distance(middle) < 30.0;
             }
             Aim::Strike(foe) => over |= world.tribes[foe.index()].defeat.is_some(),
+            Aim::Foray(camp) => over |= !view.camps().any(|known| known.base == *camp),
         }
         if over {
             self.garrison(world, home, middle, &party, orders);
@@ -496,7 +571,7 @@ impl Mind {
         party: &Party,
         orders: &mut Vec<Command>,
     ) {
-        if !matches!(party.aim, Aim::Strike(_)) {
+        if !matches!(party.aim, Aim::Strike(_) | Aim::Foray(_)) {
             return;
         }
         let Some(first) = party.people.first() else {
@@ -687,6 +762,53 @@ impl Mind {
                 order: Order::Escort { unit: first },
             });
         }
+        true
+    }
+
+    /// Sends as many as it takes against a small camp somebody counted, long before it dares more.
+    fn foray(
+        &mut self,
+        world: &World,
+        tribe: TribeId,
+        home: &Base,
+        fresh: &[&Person],
+        orders: &mut Vec<Command>,
+    ) -> bool {
+        if world.seconds() < FORAYS
+            || !self.doctrine.weighs
+            || self.doctrine.strike_size == usize::MAX
+        {
+            return false;
+        }
+        let view = world.view(tribe);
+        let small = view.camps().filter_map(|camp| {
+            let report = world.knowledge(tribe).report(camp.base)?;
+            let need = view.defence(camp);
+            (report.people <= SMALL)
+                .then(|| (need * (1.0 + camp.at.distance(home.at) / 400.0), need, camp))
+        });
+        let Some((_, need, camp)) = small.min_by(|a, b| a.0.total_cmp(&b.0)) else {
+            return false;
+        };
+        let holds = |p: &Person| p.profession == Profession::Soldier;
+        let soldiers = fresh.iter();
+        let mut ours = 0.0;
+        let mut people = Vec::new();
+        for person in soldiers {
+            if people.len() >= FORAY && ours >= need * self.doctrine.advantage + 1.0 {
+                break;
+            }
+            ours += power(person);
+            people.push(person.id);
+        }
+        let enough = fresh.iter().take(people.len()).filter(|p| holds(p)).count() > HOLDERS;
+        if !enough || people.len() < FORAY || ours < need * self.doctrine.advantage + 1.0 {
+            // Whoever could have it soon does not send them elsewhere.
+            return need * self.doctrine.advantage < WITHIN_REACH;
+        }
+        let (first, count) = (Unit::Person(people[0]), people.len());
+        self.send(people, camp.at, Aim::Foray(camp.base), orders);
+        Self::bring_medics(world, tribe, (first, count), orders);
         true
     }
 

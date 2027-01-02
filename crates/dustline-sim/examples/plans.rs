@@ -5,8 +5,8 @@
 //! the seeds FIRST to LAST with every PLAN (all of them by default; `weighs+no-scouts` is two in one) and prints a line of JSON for each
 //! match. Twenty seeds in a row meet every pairing of two peoples once. `x3` stands for three enemy
 //! tribes instead of one, `fork` for a match played once until a camp falls to us and from there on in
-//! every way, three times each (`early=600`: from a camp that is handed to us in that second), `mix=4`
-//! for four leaders a match who do a random half of many things
+//! every way, three times each (`early=600`: from a camp that is handed to us in that second, `outpost=600`: from
+//! a small one), `mix=4` for four leaders a match who do a random half of many things
 //! (`weighs mix=4`: hard ones with some things changed),
 //! `clear` for a day without fog; `JOBS` is how many matches run at once.
 //! `… --example plans -- table FILE…` sums such lines up as Markdown.
@@ -959,6 +959,7 @@ fn begin(way: &Way, on: &On, seed: u64) -> (Match, Run) {
         clan,
         rivals: rivals.collect(),
         fog,
+        outposts: true,
     };
     let mut game = Match::new(&setup.fitted());
     let world = &mut game.world;
@@ -1381,9 +1382,9 @@ fn play(way: &Way, on: &On, seed: u64) -> Played {
     sum_up(&game.world, run, way, on)
 }
 
-/// Has the nearest of our enemies lose all who fight, and us stand in its camp with half a dozen soldiers
-/// and have it. Not if that would leave nobody to beat, or if we took one before.
-fn hand_over(world: &mut World, side: &mut Side) -> bool {
+/// Has the nearest of our enemies lose all who fight for its first camp, or its `outpost`, and us stand there with
+/// half a dozen soldiers and have it. Not if that would leave nobody to beat, or if we took one before.
+fn hand_over(world: &mut World, side: &mut Side, outpost: bool) -> bool {
     let ours = world.bases_of(US).next().map(|b| b.at);
     let (Some(home), true) = (ours, world.rivals_of(US).count() > 1) else {
         return false;
@@ -1391,12 +1392,17 @@ fn hand_over(world: &mut World, side: &mut Side) -> bool {
     if world.tribes[0].taken_in > 0 && world.bases_of(US).count() > 1 {
         return false;
     }
-    let theirs = world.rivals_of(US).filter_map(|t| world.bases_of(t).next());
+    let theirs = world
+        .rivals_of(US)
+        .filter_map(|t| world.bases_of(t).nth(usize::from(outpost)));
     let near = theirs.min_by(|a, b| a.at.distance(home).total_cmp(&b.at.distance(home)));
     let Some((base, of, at)) = near.map(|b| (b.id, b.tribe, b.at)) else {
         return false;
     };
-    let armed = world.folk(of).filter(|p| world.fights(p)).map(|p| p.id);
+    let armed = world
+        .folk(of)
+        .filter(|p| world.fights(p) && (!outpost || p.base == base));
+    let armed = armed.map(|p| p.id);
     for id in armed.collect::<Vec<_>>() {
         world.send_away(id);
     }
@@ -1431,14 +1437,16 @@ fn hand_over(world: &mut World, side: &mut Side) -> bool {
 
 /// Plays like the first of `ways` until it took a camp with others still to be beaten, and from there on
 /// `futures` times in each of the `ways`: the same choice, made otherwise, by other luck. With `early` we
-/// are given that camp in this second, whether we could have taken it or not.
-fn fork(ways: &[Way], on: &On, seed: u64, futures: u64, early: Option<f32>) -> Vec<Played> {
+/// are given that camp in this second, whether we could have taken it or not, and with `true` a small one.
+fn fork(ways: &[Way], on: &On, seed: u64, futures: u64, early: Option<(f32, bool)>) -> Vec<Played> {
     let (mut game, mut run) = begin(&ways[0], on, seed);
-    let until = early.map_or(Until::Taken, Until::Second);
+    let until = early.map_or(Until::Taken, |(second, _)| Until::Second(second));
     if !play_on(&mut game.world, &mut run, &ways[0], until) {
         return Vec::new();
     }
-    if early.is_some() && !hand_over(&mut game.world, &mut run.sides[0]) {
+    if let Some((_, outpost)) = early
+        && !hand_over(&mut game.world, &mut run.sides[0], outpost)
+    {
         return Vec::new();
     }
     let text = game.save().expect("a match can be saved");
@@ -1767,7 +1775,9 @@ fn main() {
         } else if let Some(count) = arg.strip_prefix("fork=") {
             futures = count.parse().ok();
         } else if let Some(second) = arg.strip_prefix("early=") {
-            early = second.parse().ok();
+            early = second.parse().ok().map(|second| (second, false));
+        } else if let Some(second) = arg.strip_prefix("outpost=") {
+            early = second.parse().ok().map(|second| (second, true));
         } else if let Some(count) = arg.strip_prefix("mix=") {
             mixtures = count.parse().unwrap_or(1);
         } else if named("clear") {

@@ -20,7 +20,7 @@ const HOME: BaseId = BaseId(0);
 /// `clan` against a tribe nobody leads.
 fn quiet(clan: Clan) -> World {
     let other = Clan::ALL.into_iter().find(|other| *other != clan).unwrap();
-    let mut world = World::new(&Setup::between(3, clan, other).under(FogOfWar::Off));
+    let mut world = World::new(&Setup::between(3, clan, other).under(FogOfWar::Off).alone());
     world.tribes[1].mind = None;
     world
 }

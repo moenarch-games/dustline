@@ -50,6 +50,7 @@ impl Menu {
             clan: Clan::ALL[seed as usize % Clan::ALL.len()],
             rivals: vec![Difficulty::Normal.into(), Difficulty::Easy.into()],
             fog: FogOfWar::default(),
+            outposts: true,
         }
     }
 

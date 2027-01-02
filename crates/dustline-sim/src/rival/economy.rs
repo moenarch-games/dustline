@@ -61,20 +61,28 @@ fn calling_within(person: &Person, to: Profession) -> f32 {
 
 /// How many mines captives fill at one camp.
 const MINES: usize = 2;
+/// Soldiers a leader teaches before the first marksman: only they can take a camp.
+const TAKERS: usize = 8;
 /// Who bears arms.
 const ARMED: [Profession; 2] = [Profession::Soldier, Profession::Marksman];
 
 impl Mind {
-    /// Whether the tribe lost its last truck: nothing else is bought until there is a new one,
-    /// for without one it lives on what lies around the camp.
-    fn is_stranded(&self, world: &World, tribe: TribeId) -> bool {
+    /// The scrap a tribe sets aside that lost its last truck: nothing else is bought for it until there is a new
+    /// one, for without one it lives on what lies around the camp. What it has beyond that is not kept back: the
+    /// truck may be waiting for fuel.
+    fn set_aside(&self, world: &World, tribe: TribeId) -> f32 {
         let is_truck = |v: &crate::vehicle::Vehicle| v.kind.hauls();
-        self.doctrine.trucks > 0
+        let stranded = self.doctrine.trucks > 0
             && !world.vehicles_of(tribe).any(is_truck)
             && world
                 .bases_of(tribe)
                 .flat_map(|base| world.buildings_of(base.id))
-                .any(|b| b.kind == BuildingKind::Workshop && b.is_ready())
+                .any(|b| b.kind == BuildingKind::Workshop && b.is_ready());
+        if stranded {
+            world.price(tribe, Bent::of(world.clan(tribe)).hauler)[Resource::Scrap]
+        } else {
+            0.0
+        }
     }
 
     /// Remembers whether an enemy has guns on wheels.
@@ -162,7 +170,8 @@ impl Mind {
             let late = ((world.seconds() - 1200.0) / 300.0).clamp(0.0, 4.0);
             share = (share * (1.0 + if rich { 0.25 } else { 0.0 } + 0.14 * late)).min(0.58);
         }
-        if self.is_stranded(world, tribe) {
+        let aside = self.set_aside(world, tribe);
+        if aside > 0.0 && world.bases[home.index()].stock[Resource::Scrap] < aside + 10.0 {
             return 0;
         }
         (world.census(tribe).grown() as f32 * share) as usize
@@ -232,7 +241,11 @@ impl Mind {
         let arms = |goal: usize| {
             let marksmen = (goal as f32 * doctrine.marksmen) as usize;
             let shuns = self.doctrine.shuns == Some(Profession::Soldier);
-            let next = if shuns || armed >= 4 && count(Profession::Marksman) < marksmen {
+            let next = if shuns
+                || armed >= 4
+                    && count(Profession::Marksman) < marksmen
+                    && count(Profession::Soldier) >= TAKERS
+            {
                 Profession::Marksman
             } else {
                 Profession::Soldier
@@ -362,7 +375,9 @@ impl Mind {
                 there.filter(|p| of(p) == trade).count()
             };
             let places = |trade: Profession| world.places_for(base.id, trade);
-            let wanted = |trade: Profession| theirs(trade) < needed(trade).min(places(trade));
+            let room = |trade: Profession| world.hands_for(base.id, trade) < places(trade);
+            let wanted =
+                |trade: Profession| room(trade) || theirs(trade) < needed(trade).min(places(trade));
             let spare = |trade: Profession| {
                 theirs(trade) > 0 && world.hands_for(base.id, trade) > needed(trade)
             };
@@ -612,6 +627,14 @@ impl Mind {
             || world.residents(home).filter(idle).count() >= 2;
         let mine = usize::from(dig && base.seam > 0.0);
         let first = if self.doctrine.miners > 0 { mine } else { 0 };
+        let kept = world.residents(home).filter(idle).count();
+        let captive_mine = if self.doctrine.employs && kept >= 2 && base.seam > 0.0 {
+            // As many as they fill, sooner than other walls.
+            (count(B::Mine) + 1).min(MINES)
+        } else {
+            0
+        };
+        let mine = mine.max(captive_mine);
         let nursery = usize::from(self.doctrine.nurses > 0 && children >= 4);
         use BuildingKind as B;
         let goals = [
@@ -620,7 +643,14 @@ impl Mind {
             (B::Condenser, 1),
             (B::Greenhouse, farmers.div_ceil(3)),
             (B::Condenser, condensers),
-            (B::Mine, first),
+            (
+                B::Mine,
+                if self.doctrine.employs {
+                    first.max(mine)
+                } else {
+                    first
+                },
+            ),
             (B::Barracks, 1),
             (B::Shelter, shelters),
             (B::Workshop, 1),
@@ -632,13 +662,6 @@ impl Mind {
             (B::Storehouse, 1),
             (B::GuardPost, self.doctrine.posts),
         ];
-        let kept = world.residents(home).filter(idle).count();
-        let captive_mine = if self.doctrine.employs && kept >= 2 && base.seam > 0.0 {
-            // As many as they fill, sooner than other walls.
-            (count(B::Mine) + 1).min(MINES)
-        } else {
-            0
-        };
         let modest = [
             (B::GuardPost, 1),
             (B::Greenhouse, 1),
@@ -672,40 +695,48 @@ impl Mind {
                 goals.truncate(place.map_or(goals.len(), |i| i + 1));
             }
         }
-        let Some((kind, _)) = goals.iter().find(|(kind, goal)| count(*kind) < *goal) else {
-            return;
-        };
-        let kind = *kind;
-        if self.is_stranded(world, base.tribe)
-            && !matches!(kind, B::Greenhouse | B::Condenser | B::DeepWell)
-        {
-            return;
-        }
-        // Something is always kept back for rifles.
-        if base.stock[Resource::Scrap] < kind.spec().scrap + 10.0 {
-            return;
+        if main && beds < world.sleepers(home) + SPARE {
+            // Nobody is born where there is no bed: before more fields and wells.
+            goals.insert(3, (B::Shelter, shelters));
         }
         // Where the enemy is known to be, else towards the middle of the land.
         let foe = world.view(base.tribe).nearest_camp(base.at);
         let foe = foe.map_or(Vec2::ZERO, |camp| camp.at);
         let ahead = (foe - base.at).normalize_or(Vec2::X);
-        let about = match kind {
-            B::Eyrie => base.at + ahead * 16.0,
-            B::GuardPost => {
-                // Beside each other, the later ones farther out.
-                let before = count(kind);
-                let side = if before.is_multiple_of(2) { 1.0 } else { -1.0 };
-                base.at + ahead * 24.0 + ahead.perp() * side * (9.0 + 9.0 * (before / 2) as f32)
+        let mut full = Vec::new();
+        for (kind, goal) in goals {
+            if count(kind) >= goal || full.contains(&kind) {
+                continue;
             }
-            _ => base.at - ahead * 6.0,
-        };
-        if let Some(at) = world.find_place(home, kind, about) {
-            orders.push(Command::Build {
-                base: home,
-                kind,
-                at,
-                yaw: bearing(at - base.at) + std::f32::consts::FRAC_PI_2,
-            });
+            let aside = match kind {
+                B::Greenhouse | B::Condenser | B::DeepWell => 0.0,
+                _ => self.set_aside(world, base.tribe),
+            };
+            // Something is always kept back for rifles.
+            if base.stock[Resource::Scrap] < kind.spec().scrap + 10.0 + aside {
+                return;
+            }
+            let about = match kind {
+                B::Eyrie => base.at + ahead * 16.0,
+                B::GuardPost => {
+                    // Beside each other, the later ones farther out.
+                    let before = count(kind);
+                    let side = if before.is_multiple_of(2) { 1.0 } else { -1.0 };
+                    base.at + ahead * 24.0 + ahead.perp() * side * (9.0 + 9.0 * (before / 2) as f32)
+                }
+                _ => base.at - ahead * 6.0,
+            };
+            if let Some(at) = world.find_place(home, kind, about) {
+                orders.push(Command::Build {
+                    base: home,
+                    kind,
+                    at,
+                    yaw: bearing(at - base.at) + std::f32::consts::FRAC_PI_2,
+                });
+                return;
+            }
+            // No room for it: what comes after it may still find some.
+            full.push(kind);
         }
     }
 
@@ -834,7 +865,7 @@ impl Mind {
     }
 
     pub(super) fn outfit(&self, world: &World, tribe: TribeId, orders: &mut Vec<Command>) {
-        if !self.doctrine.plates || self.is_stranded(world, tribe) {
+        if !self.doctrine.plates {
             return;
         }
         // Whoever still lacks a truck saves for it: what it brings is worth more than plates.

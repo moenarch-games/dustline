@@ -328,7 +328,7 @@ impl World {
             person.morale = person.morale.max(0.6);
         } else {
             person.uprooted = UPROOTED + mourned;
-            person.kept = person.is_grown();
+            person.kept = true;
             // Nobody leaves them their rifle.
             if person.profession.is_armed() {
                 (person.profession, person.skill) = (Profession::Hand, 0.0);

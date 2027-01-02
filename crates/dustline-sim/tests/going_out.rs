@@ -18,7 +18,7 @@ fn quiet() -> World {
 }
 
 fn quiet_in(seed: u64) -> World {
-    let setup = Setup::duel(seed).under(FogOfWar::Off);
+    let setup = Setup::duel(seed).under(FogOfWar::Off).alone();
     let land = World::new(&setup).land.flattened();
     let mut world = World::on(setup, land);
     for tribe in &mut world.tribes {

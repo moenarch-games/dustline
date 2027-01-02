@@ -54,6 +54,9 @@ pub struct Setup {
     pub rivals: Vec<Rival>,
     /// How the land is known, for every tribe alike.
     pub fog: FogOfWar,
+    /// Whether every tribe has a small camp beside its first one, as in every match that is played; see
+    /// `outpost.rs`.
+    pub outposts: bool,
 }
 
 impl Setup {
@@ -75,6 +78,7 @@ impl Setup {
                 skill: Difficulty::Normal,
             }],
             fog: FogOfWar::default(),
+            outposts: true,
         }
     }
 
@@ -87,6 +91,7 @@ impl Setup {
             clan: Clan::Lanternfolk,
             rivals: vec![skill.into(); count],
             fog: FogOfWar::default(),
+            outposts: true,
         }
         .fitted()
     }
@@ -95,6 +100,13 @@ impl Setup {
     #[must_use]
     pub fn under(mut self, fog: FogOfWar) -> Self {
         self.fog = fog;
+        self
+    }
+
+    /// The same with one camp for each tribe, for measurements and tests.
+    #[must_use]
+    pub fn alone(mut self) -> Self {
+        self.outposts = false;
         self
     }
 

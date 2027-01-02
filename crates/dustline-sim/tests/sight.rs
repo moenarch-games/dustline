@@ -25,7 +25,7 @@ fn quiet(setup: &Setup) -> World {
 
 /// The same on level ground without scenery, everybody but the first at home.
 fn level() -> World {
-    let setup = Setup::duel(1);
+    let setup = Setup::duel(1).alone();
     let land = Land::generate(1, LandSize::Small, 2).flattened();
     let mut world = World::on(setup, land);
     world.tribes[1].mind = None;
@@ -274,7 +274,11 @@ fn a_mind_finds_the_player_by_scouting() {
             world.tick();
         }
         assert!(world.seconds() < until, "seed {seed}: nobody was found");
-        assert!(world.knowledge(THEM).report(BaseId(0)).is_some());
+        let found = world
+            .view(THEM)
+            .nearest_camp(Vec2::ZERO)
+            .expect("just found");
+        assert!(world.knowledge(THEM).report(found.base).is_some());
     }
 }
 

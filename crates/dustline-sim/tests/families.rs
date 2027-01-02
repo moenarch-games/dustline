@@ -17,7 +17,7 @@ const HOME: BaseId = BaseId(0);
 
 /// A match in which nobody leads anybody and everybody is seen.
 fn quiet(seed: u64) -> World {
-    let mut world = World::new(&Setup::duel(seed).under(FogOfWar::Off));
+    let mut world = World::new(&Setup::duel(seed).under(FogOfWar::Off).alone());
     world.tribes[1].mind = None;
     // Nobody has learned anything yet.
     for person in &mut world.people {
