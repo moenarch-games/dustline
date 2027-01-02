@@ -683,7 +683,12 @@ impl Mind {
         };
         let sent = &fresh[..fresh.len().saturating_sub(guards)];
         let guns = world.vehicles_of(tribe).filter(|v| v.is_manned());
-        let ours = sent.iter().map(|p| power(p)).sum::<f32>()
+        let nerve = if crate::knob::on("reckon") {
+            world.ways(tribe).aim_abroad
+        } else {
+            1.0
+        };
+        let ours = nerve * sent.iter().map(|p| power(p)).sum::<f32>()
             + guns.map(|v| crate::sight::gun(v.kind)).sum::<f32>();
         // The longer it lasts and the drier the land, the more it dares.
         let late = ((now - 900.0) / 300.0).max(0.0) + 3.0 * (1.0 - world.humidity());
@@ -798,7 +803,12 @@ impl Mind {
             if people.len() >= FORAY && ours >= need * self.doctrine.advantage + 1.0 {
                 break;
             }
-            ours += power(person);
+            ours += power(person)
+                * if crate::knob::on("reckon") {
+                    world.ways(tribe).aim_abroad
+                } else {
+                    1.0
+                };
             people.push(person.id);
         }
         let enough = fresh.iter().take(people.len()).filter(|p| holds(p)).count() > HOLDERS;
