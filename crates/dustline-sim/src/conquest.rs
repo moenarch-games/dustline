@@ -100,7 +100,7 @@ impl World {
         }
     }
 
-    /// `old` becomes a base of `by`, with who is near and does not fight; with a tribe's last camp
+    /// `old` becomes a base of `by`, with who is there and does not fight; with a tribe's last camp
     /// goes everybody who does not fight, wherever they are.
     fn take_camp(&mut self, old: BaseId, by: TribeId) {
         let new = BaseId(self.bases.len() as u32);
@@ -132,8 +132,12 @@ impl World {
             }
         }
         self.tell_of(&moved, of, by);
-        let last = self.bases_of(of).next().is_none();
-        let yields = |spot: Vec2| last || spot.distance(at) < HOMELAND;
+        // Whoever stands nearer to another camp of theirs is at that one, which still stands.
+        let others: Vec<Vec2> = self.bases_of(of).map(|base| base.at).collect();
+        let yields = |spot: Vec2| {
+            let far = spot.distance(at);
+            others.is_empty() || far < HOMELAND && others.iter().all(|at| spot.distance(*at) >= far)
+        };
         let mut people = 0;
         for i in 0..self.people.len() {
             let person = &self.people[i];

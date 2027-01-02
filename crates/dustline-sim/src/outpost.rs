@@ -21,11 +21,9 @@ const APART: f32 = 80.0;
 const FROM_OTHERS: [f32; 2] = [100.0, HOMELAND + 1.0];
 /// Metres to the edge of the land.
 const MARGIN: f32 = 36.0;
-/// How many of the founders live there, and how many of them have rifles.
-const SETTLERS: usize = 8;
+/// The share of the founders who live there: whoever is few sends few. So many of them have rifles.
+const SETTLERS: f32 = 0.25;
 const GUARDS: usize = 2;
-/// What a guard has learnt already.
-const TRAINED: f32 = 0.25;
 const STORE: Stock = Stock::new(40.0, 40.0, 10.0, 30.0);
 /// What stands there: closed work, for whoever holds it.
 const WORKS: [BuildingKind; 2] = [BuildingKind::Mine, BuildingKind::Greenhouse];
@@ -66,12 +64,14 @@ impl World {
             .filter(|p| p.profession == Profession::Hand && p.carrying.is_none());
         let mut settlers: Vec<PersonId> = free.map(|p| p.id).collect();
         settlers.reverse();
-        settlers.truncate(SETTLERS);
+        let ways = self.ways(tribe);
+        let (count, trained) = (ways.founders as f32 * SETTLERS, ways.trained);
+        settlers.truncate(count.round() as usize);
         for (i, id) in settlers.into_iter().enumerate() {
             let person = &mut self.people[id.index()];
             person.base = base;
             if i < GUARDS {
-                person.graduate(Profession::Soldier, TRAINED);
+                person.graduate(Profession::Soldier, trained);
             }
             let around = at + heading(i as f32 * 2.4) * (8.0 + i as f32 * 0.35);
             let spot = self.nav.open_near(around, Mover::Foot).unwrap_or(at);

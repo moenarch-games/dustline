@@ -4,7 +4,7 @@ use glam::Vec2;
 
 use super::{DESPERATE, Doctrine, Mind, is_frail, is_fresh};
 use crate::body::Sex;
-use crate::building::{Base, BuildingKind};
+use crate::building::{Base, Building, BuildingKind};
 use crate::command::{Command, Order, Route, Source};
 use crate::family::NURSED;
 use crate::goods::Resource;
@@ -93,7 +93,7 @@ impl Mind {
 
     /// The doctrine with as many of each of the finer trades as the match asks for: medics for those who
     /// fight, nurses for the children, marksmen against guns on wheels, scavengers for the wrecks in
-    /// reach, miners where nobody hauls anything home, and guns on wheels from what lies idle.
+    /// reach, miners where a mine stands or nobody hauls anything home, and guns on wheels from what lies idle.
     pub(super) fn read(&self, world: &World, tribe: TribeId, home: BaseId) -> Doctrine {
         let doctrine = self.doctrine;
         if !doctrine.reads {
@@ -121,6 +121,9 @@ impl Mind {
         let poor = !hauls && beside < DWINDLING;
         // When the air dries up, water is left only under the ground.
         let dry = world.humidity() < 0.5 && base.seam > 0.0;
+        // A mine that stands anyway is worked while there is use for what lies under it.
+        let mine = |b: &Building| b.kind == BuildingKind::Mine && b.is_ready();
+        let open = base.seam > 0.0 && stock < PLENTY && world.buildings_of(home).any(mine);
         let foe = view.nearest_camp(base.at);
         let close = foe.is_some_and(|camp| camp.at.distance(base.at) < CLOSE);
         let idle = if stock > PLENTY { 2 } else { 0 };
@@ -155,7 +158,13 @@ impl Mind {
                 usual if close => usual.min(0.1),
                 usual => usual,
             },
-            miners: doctrine.miners.max(if poor || dry { 3 } else { 0 }),
+            miners: doctrine.miners.max(if open {
+                BuildingKind::Mine.spec().places
+            } else if poor || dry {
+                3
+            } else {
+                0
+            }),
             buggies: has(doctrine.buggies, doctrine.buggies + farther + idle),
             ..doctrine
         }

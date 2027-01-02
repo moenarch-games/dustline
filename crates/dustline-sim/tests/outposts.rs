@@ -7,7 +7,7 @@ use dustline_sim::{
     BaseId, BuildingKind, Clan, Command, Event, FogOfWar, LandSize, PersonId, Profession, Setup,
     TribeId, Unit, World,
 };
-use glam::Vec2;
+use glam::{Vec2, Vec3};
 
 const US: TribeId = TribeId(0);
 const THEM: TribeId = TribeId(1);
@@ -60,7 +60,9 @@ fn every_tribe_begins_with_an_outpost() {
                 assert_eq!((camps.len(), works(camps[1].id)), (2, 1), "seed {seed}");
                 let there: Vec<_> = world.residents(camps[1].id).collect();
                 let armed = there.iter().filter(|p| p.is_soldier()).count();
-                assert_eq!((there.len(), armed), (8, 2), "seed {seed}");
+                // A quarter of them, and no more of a people that is few.
+                let quarter = (world.clan(id).ways().founders + 2) / 4;
+                assert_eq!((there.len(), armed), (quarter, 2), "seed {seed}");
                 for other in world.bases.iter().filter(|b| b.tribe != id) {
                     assert!(other.at.distance(camps[1].at) > 90.0, "seed {seed}");
                 }
@@ -77,8 +79,31 @@ fn taken() -> (World, BaseId, Vec<PersonId>) {
     let camp = world.hand_camp(camp, US);
     let taken = world.residents(camp).filter(|p| p.uprooted > 0.0);
     let taken: Vec<PersonId> = taken.map(|p| p.id).collect();
-    assert!(taken.len() >= 8);
+    assert!(taken.len() >= 5, "{}", taken.len());
     (world, camp, taken)
+}
+
+/// A fallen outpost takes along who stands in it, and nobody who stands nearer to the camp that still holds.
+#[test]
+fn an_outpost_falls_without_the_first_camp() {
+    let setup = Setup::between(4, Clan::Lanternfolk, Clan::Kestrels).under(FogOfWar::Off);
+    let mut world = quiet(&setup);
+    let (home, camp) = (world.bases[THEM.index()].at, outpost(&world, THEM));
+    let lost = world.bases[camp.index()].at;
+    let folk: Vec<PersonId> = world
+        .folk(THEM)
+        .filter(|p| !p.is_soldier() && p.is_outside())
+        .map(|p| p.id)
+        .collect();
+    let (near, far) = folk.split_at(folk.len() / 2);
+    for (ids, at) in [(near, lost.lerp(home, 0.4)), (far, lost.lerp(home, 0.6))] {
+        for id in ids {
+            world.people[id.index()].at = Vec3::new(at.x, 0.0, at.y);
+        }
+    }
+    world.hand_camp(camp, US);
+    assert!(near.iter().all(|id| world.people[id.index()].tribe == US));
+    assert!(far.iter().all(|id| world.people[id.index()].tribe == THEM));
 }
 
 /// Children who were taken are kept in like the others when they come of age.
