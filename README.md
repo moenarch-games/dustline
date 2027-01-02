@@ -127,8 +127,9 @@ its people have had enough and leave, or when no other generation can follow. Th
   runs on the way who walks within thirty metres of one of your soldiers, so send some along (T). Or let
   the captives go when it burns, or at any time: they eat and drink nothing of yours, join their own people again if those have a camp, and bear you no
   grudge. If their people are no more, half of them stay gladly.
-- **Which of the three** turns on numbers the panel of a taken camp shows. Many captives beside few of your own are worth a camp and the four soldiers and
-  more who hold it. Few beside many are not: bring them home if there is closed work, food and water for them, and let them go if not.
+- **Which of the three** turns on numbers the panel of a taken camp shows. One captive for every two of your own, or more, is worth a camp and the four
+  soldiers or more who hold it. Fewer than one for every three are not worth the trouble: let them go. In between, or if you cannot spare the soldiers,
+  bring them home, if there is food and water for them.
 - **Work from which nobody runs**: about half of those you took would run away on a first day of *open* work, and more if many of theirs fell: out on
   the land, gathering, driving, scouting, and on the walk from a burnt camp. Nobody runs from *closed* work in the camp and its
   buildings: greenhouse, mine, workshop, infirmary, nursery. Whoever is taken is kept in until you let them out. Who runs goes to their own people, or to

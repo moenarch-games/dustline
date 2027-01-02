@@ -538,3 +538,36 @@ this milestone and open to correction.
   half as easily as from the open, so that the places in the camp and at home would count. On 175 camps large ones then looked better held; on 496 others they were not (1 of 100 fewer than
   let go, give or take 8). *Recommendation:* let the first camps fall earlier, in the first half of a match, for instance outposts that are weaker and worth taking, and measure
   the three ways again before their numbers are moved.
+- **Q1.m9** What makes a camp fall early enough to matter? It answers part of Q12.m8. First the explanation there was tested under the old rules: a large camp handed over after
+  ten minutes was best held (62 of 100 won, 36 when its people went free, 26 when it burnt, 117 camps, each give or take 11), one handed over after 25 minutes made no difference.
+  *Interim:* every tribe has an *outpost* from the start, about a hundred metres aside: eight of its founders, two of them with rifles, a small store, a mine and a greenhouse. Thornwell, who
+  never have a second camp, have the store and both works at home. The other way tried, leaders who found a second camp themselves early on, brought a first taking in the first half of
+  35, 50 and 68 of 100 matches (small, medium, large land, two enemies); outposts brought 75, 90 and 80. On unused seeds it is 94, 88 and 88, before 15, 36 and 49. One against one it is 42, 39 and
+  18, before 1, 5 and 11: there the match often ends soon after. *Recommendation:* keep outposts.
+- **Q2.m9** When is which of the three ways best? It goes on from Q1.m8. *Interim:* it turns on how many captives there are for each grown person of one's own. On 540 camps of
+  unused seeds, played on in every way: with 35 or more for a hundred, holding won 42 of 100 and letting go 32 (10 more, give or take 9); with fewer, letting go won 47 and holding 42
+  (5 more, give or take 6; on 313 other camps 16 more, give or take 7). Burning is a good second in both and clearly best in neither: a small camp
+  that falls in the first minutes, while few people live at home, comes nearest (36 of 100, held 21, let go 25). Tried for it and dropped: that captives without work have to be
+  watched, three by each soldier, and that whoever burns a camp takes its shelters along. Neither gave burning a place of its own. *Recommendation:* keep the three. Burning is
+  what remains to whoever wants the people and cannot spare the soldiers; whether it needs more than that is best said after playing.
+- **Q3.m9** How does a hard leader decide? It goes on from Q9.m8. *Interim:* it lets fewer than 35 captives for a hundred of its own go, brings up to 70 home if there is food and water
+  for two days, and holds the camp if there are more. On those 540 camps it wins 50 of 100; if it always held 42, always burnt 43, always let go 43, each difference give or take 5. Before,
+  the choice was worth nothing. Leaders go for camps of up to sixteen people from the fourth minute on, with five soldiers or more. *Recommendation:* keep it.
+- **Q4.m9** How fast do the conquered settle? It goes on from Q2.m8 (D5.m5, D10.m5). *Interim:* the risk still fades with time, but faster among many who belong to the tribe and with closed work
+  they are good at, in about two days at best; slower among their own people with nothing to do, more than a week. So it matters where they live and what they do.
+  After ten minutes with a large camp a leader who gives each captive the work they are best at won 50 of 100, one who sends all into the mine 37 (13 more, give or take 8). With a small
+  camp it made no difference: there are too few of them. *Recommendation:* keep it.
+- **Q5.m9** What happens on the way home from a burnt camp? It goes on from Q3.m8. *Interim:* nobody runs who walks within thirty metres of a soldier of those who took them. Leaders have their soldiers
+  walk along. *Recommendation:* keep it: it gives the soldiers something to do that one can see.
+- **Q6.m9** Where do captives sleep? *Interim:* those with closed work sleep where they work and need no bed. Before, they took the beds that births need, and a tribe with many captives stopped
+  growing. *Recommendation:* keep it.
+- **Q7.m9** What becomes of captives who are let go when their people are no more? It goes on from Q1.m8. *Interim:* half of them stay of their own accord and are settled at once; the others leave. Before, all left.
+  *Recommendation:* keep it.
+- **Q8.m9** What does a player see to choose by? It goes on from Q8.m8. *Interim:* the panel of a taken camp says how many captives there are beside how many of one's own, for how many days food and water would last
+  at home with them, how much closed work and how many beds are free there, and who would stay if they were let go; pointing at it tells the rule of thumb of Q2.m9. An enemy's camp shows the first two
+  numbers before it is taken. *Recommendation:* keep it.
+- **Q9.m9** What else was wrong? *Faults rather than choices, repaired:* children who were taken were not kept in once they came of age, ran and took up arms. A leader who had lost its last truck and had
+  no fuel for another built nothing and trained nobody beside hundreds of scrap. A leader without room for one building did not go on to the next. *Recommendation:* keep the repairs.
+- **Q10.m9** What did that do to the balance? It goes on from Q11.m8 and Q7.m4. *Interim, measured and left:* hard wins 75, 72 and 78 of 100 against ordinary (small, medium, large land), before 84, 72 and 64;
+  ordinary wins 83, 92 and 85 against easy, before 96, 92 and 85; 120 matches each. Over all lands the peoples win 60 (Lanternfolk), 48 (Rustmarch), 57 (Saltwalkers), 38 (Thornwell) and 47 (Kestrels) of 100,
+  before 55, 40, 61, 33 and 61. On small land alone Lanternfolk win 80 and Kestrels 22. *Recommendation:* leave it until somebody has played; Kestrels on small land are the first place to look.
