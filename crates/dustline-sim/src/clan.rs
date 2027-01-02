@@ -308,6 +308,9 @@ impl Clan {
         if crate::knob::on(&format!("{name}.women_armed")) {
             w.bear_arms = BOTH;
         }
+        if crate::knob::on(&format!("{name}.settles")) {
+            w.founding = USUAL.founding;
+        }
         w
     }
 
