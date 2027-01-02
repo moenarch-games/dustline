@@ -137,7 +137,14 @@ impl World {
         let mut people = 0;
         for i in 0..self.people.len() {
             let person = &self.people[i];
+            // Who lives at another camp and stands nearer to it than to this one is not at this one.
+            let elsewhere = crate::knob::on("nearer")
+                && person.base != old
+                && self
+                    .bases_of(of)
+                    .any(|b| b.at.distance(person.spot()) < at.distance(person.spot()));
             if person.tribe == of
+                && !elsewhere
                 && person.is_here()
                 && yields(person.spot())
                 && !self.is_fit(person)

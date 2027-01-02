@@ -17,6 +17,7 @@ pub mod family;
 pub mod goods;
 pub mod hash;
 pub mod ids;
+pub mod knob;
 pub mod land;
 pub mod nav;
 mod outpost;

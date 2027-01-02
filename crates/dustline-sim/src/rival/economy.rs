@@ -225,7 +225,12 @@ impl Mind {
         }
         // Late, or when the land dries up, nothing is left to wait for: whoever can, bears arms.
         let last_days = share_of_war(world, &self.doctrine) >= 1.0;
-        if learning >= 5 || hands.len() <= if last_days { 1 } else { 5 } {
+        let kept_free = if crate::knob::on("hands") {
+            (grown / 6).min(5)
+        } else {
+            5
+        };
+        if learning >= 5 || hands.len() <= if last_days { 1 } else { kept_free } {
             return;
         }
         let farmers = people.div_ceil(self.doctrine.mouths) + 1;
@@ -276,6 +281,12 @@ impl Mind {
             arms(4.min(soldiers)),
             (Profession::Nurse, 1.min(doctrine.nurses)),
             (Profession::Medic, 1.min(doctrine.medics)),
+            // Where there are few, rifles come before the second of everything.
+            arms(if grown < crate::knob::knob("few", 0.0) as usize {
+                soldiers
+            } else {
+                0
+            }),
             (Profession::Farmer, farmers),
             (Profession::Miner, miners),
             (Profession::Mechanic, 2),

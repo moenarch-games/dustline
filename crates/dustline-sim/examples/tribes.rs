@@ -107,6 +107,8 @@ fn had(world: &World, tribe: TribeId) -> Had {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Played {
     kind: String,
+    #[serde(default)]
+    set: String,
     land: String,
     seed: u64,
     seconds: f32,
@@ -133,7 +135,29 @@ fn doctrine(script: &str) -> Option<Doctrine> {
     })
 }
 
+/// What is turned in this match: `set=` always, each part of `mix=a:1;b:1,c:2` in every other match.
+fn turned(plan: &Plan) -> String {
+    let arg = |name: &str| std::env::args().find_map(|a| a.strip_prefix(name).map(str::to_owned));
+    let mut all: Vec<String> = arg("set=").into_iter().collect();
+    let who = plan
+        .setup
+        .clans()
+        .iter()
+        .fold(0, |sum, c| sum * 7 + *c as u64);
+    for (i, part) in arg("mix=").unwrap_or_default().split(';').enumerate() {
+        let draw =
+            (plan.setup.seed * 1009 + who * 131 + i as u64 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let draw = (draw ^ (draw >> 31)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        if !part.is_empty() && (draw >> 40) & 1 == 1 {
+            all.push(part.to_owned());
+        }
+    }
+    all.join(";")
+}
+
 fn play(plan: &Plan) -> Played {
+    let given = turned(plan);
+    dustline_sim::knob::set(&given);
     let mut world = World::new(&plan.setup);
     let mut sides: Vec<Side> = Vec::new();
     for (tribe, script) in world.tribes.iter_mut().zip(&plan.scripts) {
@@ -268,6 +292,7 @@ fn play(plan: &Plan) -> Played {
     }
     Played {
         kind: plan.kind.into(),
+        set: given,
         land: plan.setup.land.name().into(),
         seed: plan.setup.seed,
         seconds: world.seconds(),
@@ -627,8 +652,12 @@ fn main() {
     let (mut kind, mut land, mut script) = ("pairs", LandSize::Small, "normal");
     let mut alike = false;
     let mut range = Vec::new();
+    let mut with = None;
     for arg in &args {
-        if let Ok(seed) = arg.parse::<u64>() {
+        if arg.starts_with("set=") || arg.starts_with("mix=") {
+        } else if let Some(name) = arg.strip_prefix("with=") {
+            with = Some(name.to_owned());
+        } else if let Ok(seed) = arg.parse::<u64>() {
             range.push(seed);
         } else if let Some(size) = LandSize::ALL
             .into_iter()
@@ -652,6 +681,14 @@ fn main() {
     let mut plans = plans(kind, alike, land, script, &seeds);
     if let Ok(only) = std::env::var("CLAN") {
         plans.retain(|plan| plan.setup.clan.name().eq_ignore_ascii_case(&only));
+    }
+    if let Some(with) = with {
+        plans.retain(|plan| {
+            plan.setup
+                .clans()
+                .iter()
+                .any(|clan| clan.name().eq_ignore_ascii_case(&with))
+        });
     }
     let jobs = std::env::var("JOBS")
         .ok()

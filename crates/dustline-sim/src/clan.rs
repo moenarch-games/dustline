@@ -257,7 +257,61 @@ impl Clan {
     }
 
     #[must_use]
-    pub const fn ways(self) -> &'static Ways {
+    pub fn ways(self) -> &'static Ways {
+        crate::knob::ways(self)
+    }
+
+    pub(crate) fn turned_ways(self) -> Ways {
+        let mut w = *self.plain_ways();
+        let name = self.name().to_lowercase();
+        macro_rules! turn { ($($f:ident),*) => { $( w.$f = crate::knob::knob(&format!("{name}.{}", stringify!($f)), w.$f); )* } }
+        turn!(
+            farming,
+            load,
+            store,
+            thirst,
+            building,
+            walls,
+            salvage,
+            vehicle_scrap,
+            vehicle_making,
+            thirst_of_engines,
+            schooling,
+            trained,
+            pace,
+            wait,
+            childhood,
+            recovery,
+            birth_risk,
+            grief,
+            wanderers,
+            aim_at_home,
+            aim_abroad,
+            reach,
+            sight,
+            stands_firm,
+            raid_hurts
+        );
+        w.founders = crate::knob::knob(&format!("{name}.founders"), w.founders as f32) as usize;
+        w.couples = crate::knob::knob(&format!("{name}.couples"), w.couples as f32) as usize;
+        w.supplies[crate::goods::Resource::Scrap] +=
+            crate::knob::knob(&format!("{name}.scrap"), 0.0);
+        w.supplies[crate::goods::Resource::Water] +=
+            crate::knob::knob(&format!("{name}.water"), 0.0);
+        w.supplies[crate::goods::Resource::Food] += crate::knob::knob(&format!("{name}.food"), 0.0);
+        if crate::knob::on(&format!("{name}.unarmed_scouts")) {
+            w.armed_scouts = false;
+        }
+        if crate::knob::on(&format!("{name}.unskilled")) {
+            w.skilled = &[];
+        }
+        if crate::knob::on(&format!("{name}.women_armed")) {
+            w.bear_arms = BOTH;
+        }
+        w
+    }
+
+    pub(crate) const fn plain_ways(self) -> &'static Ways {
         match self {
             Self::Lanternfolk => &LANTERNFOLK,
             Self::Rustmarch => &RUSTMARCH,

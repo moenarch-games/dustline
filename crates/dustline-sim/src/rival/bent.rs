@@ -100,6 +100,27 @@ const KESTRELS: Bent = Bent {
 };
 
 impl Bent {
+    pub(crate) fn turned(clan: Clan) -> Self {
+        let mut b = *Self::of(clan);
+        let name = clan.name().to_lowercase();
+        let k = |f: &str, v: f32| crate::knob::knob(&format!("{name}.b.{f}"), v);
+        b.soldiers = k("soldiers", b.soldiers);
+        b.armed_women = k("armed_women", b.armed_women);
+        b.mouths = k("mouths", b.mouths as f32) as usize;
+        b.strike_size = k("strike_size", b.strike_size);
+        b.advantage = k("advantage", b.advantage);
+        b.posts = k("posts", b.posts as f32) as usize;
+        b.raids = k("raids", b.raids);
+        b.trucks = k("trucks", b.trucks as f32) as usize;
+        b.guns = k("guns", b.guns as f32) as usize;
+        b.scouts = k("scouts", b.scouts as f32) as usize;
+        b.bears = k("bears", b.bears);
+        if k("expands", -1.0) >= 0.0 {
+            b.expands = Some(k("expands", 0.0)).filter(|s| *s > 0.0);
+        }
+        b
+    }
+
     #[must_use]
     pub const fn of(clan: Clan) -> &'static Self {
         match clan {
@@ -115,8 +136,12 @@ impl Bent {
 impl Doctrine {
     /// What it makes of `clan`.
     #[must_use]
-    pub const fn bent(&self, clan: Clan) -> &'static Bent {
-        if self.alike { &PLAIN } else { Bent::of(clan) }
+    pub fn bent(&self, clan: Clan) -> &'static Bent {
+        if self.alike {
+            &PLAIN
+        } else {
+            crate::knob::bent(clan)
+        }
     }
 
     /// The same leader at the head of `clan`. One who never fights still does not, and one without

@@ -61,17 +61,30 @@ impl World {
         for kind in WORKS {
             self.put_up(base, kind, at + out * 14.0);
         }
+        if crate::knob::on("eyrie") && self.clan(tribe) == crate::clan::Clan::Kestrels {
+            self.put_up(base, BuildingKind::Eyrie, at - out * 14.0);
+        }
         let free = self
             .folk(tribe)
             .filter(|p| p.profession == Profession::Hand && p.carrying.is_none());
         let mut settlers: Vec<PersonId> = free.map(|p| p.id).collect();
         settlers.reverse();
-        settlers.truncate(SETTLERS);
+        let share = crate::knob::knob("settlers", 0.0);
+        settlers.truncate(if share > 0.0 {
+            (self.ways(tribe).founders as f32 * share).round() as usize
+        } else {
+            SETTLERS
+        });
+        let trained = if crate::knob::on("guards") {
+            self.ways(tribe).trained
+        } else {
+            TRAINED
+        };
         for (i, id) in settlers.into_iter().enumerate() {
             let person = &mut self.people[id.index()];
             person.base = base;
             if i < GUARDS {
-                person.graduate(Profession::Soldier, TRAINED);
+                person.graduate(Profession::Soldier, trained);
             }
             let around = at + heading(i as f32 * 2.4) * (8.0 + i as f32 * 0.35);
             let spot = self.nav.open_near(around, Mover::Foot).unwrap_or(at);
