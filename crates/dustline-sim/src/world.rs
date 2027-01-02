@@ -685,7 +685,9 @@ impl World {
             return Err(Refusal::NobodyFree);
         }
         let taught = |b: &Building| b.kind == BuildingKind::LanternHouse && b.is_ready();
-        let young = person.is_helping() && self.buildings_of(person.base).any(taught);
+        let young = !crate::knob::on("lamp")
+            && person.is_helping()
+            && self.buildings_of(person.base).any(taught);
         if !person.is_grown() && !young {
             return Err(Refusal::NobodyFree);
         }
