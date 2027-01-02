@@ -79,9 +79,9 @@ const SALTWALKERS: Bent = Bent {
     ..PLAIN
 };
 
-/// They sit tight, grow, and march when they are many.
+/// They sit tight, grow, and march when they are many. Every man of theirs stands guard: no woman does.
 const THORNWELL: Bent = Bent {
-    soldiers: 1.2,
+    soldiers: 1.6,
     strike_size: 1.1,
     advantage: 1.1,
     own_after: BuildingKind::Shelter,

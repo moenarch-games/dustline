@@ -4,7 +4,7 @@ use glam::Vec2;
 
 use super::{DESPERATE, Doctrine, Mind, is_frail, is_fresh};
 use crate::body::Sex;
-use crate::building::{Base, Building, BuildingKind};
+use crate::building::{Base, BuildingKind};
 use crate::command::{Command, Order, Route, Source};
 use crate::family::NURSED;
 use crate::goods::Resource;
@@ -30,6 +30,8 @@ const PLENTY: f32 = 170.0;
 const CLOSE: f32 = 250.0;
 /// Free beds a leader builds ahead: couples do not wait for a roof.
 const SPARE: usize = 5;
+/// How many who may not bear arms have no work of their own before somebody who may leaves theirs to them.
+const STAND_INS: usize = 4;
 /// People a second base starts with, and the soldiers among them: without them it is a gift.
 const SETTLERS: usize = 10;
 const WATCH: usize = 4;
@@ -93,7 +95,7 @@ impl Mind {
 
     /// The doctrine with as many of each of the finer trades as the match asks for: medics for those who
     /// fight, nurses for the children, marksmen against guns on wheels, scavengers for the wrecks in
-    /// reach, miners where a mine stands or nobody hauls anything home, and guns on wheels from what lies idle.
+    /// reach, miners where nobody hauls anything home, and guns on wheels from what lies idle.
     pub(super) fn read(&self, world: &World, tribe: TribeId, home: BaseId) -> Doctrine {
         let doctrine = self.doctrine;
         if !doctrine.reads {
@@ -121,9 +123,6 @@ impl Mind {
         let poor = !hauls && beside < DWINDLING;
         // When the air dries up, water is left only under the ground.
         let dry = world.humidity() < 0.5 && base.seam > 0.0;
-        // A mine that stands anyway is worked while there is use for what lies under it.
-        let mine = |b: &Building| b.kind == BuildingKind::Mine && b.is_ready();
-        let open = base.seam > 0.0 && stock < PLENTY && world.buildings_of(home).any(mine);
         let foe = view.nearest_camp(base.at);
         let close = foe.is_some_and(|camp| camp.at.distance(base.at) < CLOSE);
         let idle = if stock > PLENTY { 2 } else { 0 };
@@ -158,13 +157,7 @@ impl Mind {
                 usual if close => usual.min(0.1),
                 usual => usual,
             },
-            miners: doctrine.miners.max(if open {
-                BuildingKind::Mine.spec().places
-            } else if poor || dry {
-                3
-            } else {
-                0
-            }),
+            miners: doctrine.miners.max(if poor || dry { 3 } else { 0 }),
             buggies: has(doctrine.buggies, doctrine.buggies + farther + idle),
             ..doctrine
         }
@@ -348,6 +341,49 @@ impl Mind {
                 });
                 return;
             }
+        }
+        if armed < soldiers {
+            let scrap = world.bases[home.index()].stock[Resource::Scrap];
+            self.free_for_arms(world, home, &hands, scrap, orders);
+        }
+    }
+
+    /// Where only some may bear arms, one of them leaves other work and takes a rifle as long as enough of the
+    /// `hands` may not: those learn that work next.
+    fn free_for_arms(
+        &self,
+        world: &World,
+        home: BaseId,
+        hands: &[&Person],
+        scrap: f32,
+        orders: &mut Vec<Command>,
+    ) {
+        let bears = world.ways(world.bases[home.index()].tribe).bear_arms;
+        let others = hands.iter().filter(|p| !bears.contains(&p.sex));
+        let others = others.filter(|p| p.carrying.is_none() && p.uprooted <= 0.0);
+        if others.count() < STAND_INS || self.doctrine.shuns == Some(Profession::Soldier) {
+            return;
+        }
+        let busy = world.residents(home).filter(|p| {
+            bears.contains(&p.sex)
+                && p.is_up()
+                && p.is_grown()
+                && p.is_outside()
+                && p.uprooted <= 0.0
+                && p.training.is_none()
+                && p.order.is_none()
+                && !p.is_wounded()
+                && !p.profession.is_armed()
+                && p.profession != Profession::Hand
+                && scrap >= terms(p.profession, p.skill, Profession::Soldier).scrap + THRIFT
+        });
+        let worth = |p: &Person| calling(p, Profession::Soldier) - 0.5 * p.skill;
+        let best = busy.max_by(|a, b| worth(a).total_cmp(&worth(b)).then(b.id.cmp(&a.id)));
+        if let Some(best) = best {
+            orders.push(Command::Train {
+                people: vec![best.id],
+                to: Profession::Soldier,
+            });
         }
     }
 

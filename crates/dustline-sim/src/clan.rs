@@ -162,6 +162,7 @@ const USUAL: Ways = Ways {
 };
 
 const LANTERNFOLK: Ways = Ways {
+    founders: 26,
     skilled: &[Profession::Medic],
     thirst: 0.85,
     wanderers: 150.0,
@@ -294,7 +295,7 @@ impl Clan {
                 ],
                 price: [
                     "Every death weighs far more on all of them, and grief drives them away.",
-                    "Nothing they have makes a soldier better than others.",
+                    "They begin with 26 instead of 30, and nothing makes their soldiers better than others.",
                 ],
                 only: "Lantern house: a school under a lamp that is seen from afar and heals grief",
                 custom: "Women and men share every trade and every danger; the young are everybody's to teach.",
