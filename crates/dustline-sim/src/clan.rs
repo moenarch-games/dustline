@@ -305,6 +305,14 @@ impl Clan {
         if crate::knob::on(&format!("{name}.unskilled")) {
             w.skilled = &[];
         }
+        if crate::knob::on(&format!("{name}.two_soldiers")) {
+            w.skilled = &[
+                Profession::Scout,
+                Profession::Scout,
+                Profession::Soldier,
+                Profession::Soldier,
+            ];
+        }
         if crate::knob::on(&format!("{name}.women_armed")) {
             w.bear_arms = BOTH;
         }
