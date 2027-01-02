@@ -724,6 +724,17 @@ impl Mind {
             + guns.map(|v| crate::sight::gun(v.kind)).sum::<f32>();
         // The longer it lasts and the drier the land, the more it dares.
         let late = ((now - 900.0) / 300.0).max(0.0) + 3.0 * (1.0 - world.humidity());
+        let water: f32 = world
+            .bases_of(tribe)
+            .map(|b| b.stock[crate::goods::Resource::Water])
+            .sum();
+        let parched = water < 1.5 * 1.2 * world.folk(tribe).count() as f32;
+        let late = late
+            + if parched {
+                crate::knob::knob("parched", 0.0)
+            } else {
+                0.0
+            };
         let view = world.view(tribe);
         let nearest = |foe: TribeId| {
             let camps = view.camps().filter(|camp| camp.tribe == foe);

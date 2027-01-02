@@ -624,8 +624,12 @@ impl Mind {
             .count();
         let children = world.residents(home).filter(|p| !p.is_grown()).count();
         let beds: usize = world.buildings_of(home).map(|b| b.kind.spec().beds).sum();
+        // More beds mean more mouths: none are added where water runs short.
+        let brake = crate::knob::knob("brake", 0.0);
+        let lasts = base.stock[Resource::Water] / (1.2 * people as f32);
+        let waters = people < 50 || lasts >= brake;
         let shelters = count(BuildingKind::Shelter)
-            + usize::from(beds < world.sleepers(home) + children / 2 + SPARE);
+            + usize::from(waters && beds < world.sleepers(home) + children / 2 + SPARE);
         let well: f32 = world
             .deposits
             .iter()
