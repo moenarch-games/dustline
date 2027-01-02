@@ -264,6 +264,12 @@ impl Mind {
                 Camps::Weigh => Self::weigh_camp(world, base),
                 fixed => fixed,
             };
+            let burns = format!("{}.b.burns", world.clan(tribe).name().to_lowercase());
+            let fate = if crate::knob::on(&burns) {
+                Camps::Burn
+            } else {
+                fate
+            };
             if fate == Camps::Scatter {
                 let people = world.residents(base).filter(|p| p.uprooted > 0.0);
                 orders.push(Command::LetGo {
@@ -546,6 +552,25 @@ impl Mind {
                     goal(person(id).order).is_none_or(|to| to.distance(next) > 30.0)
                 };
                 let astray: Vec<PersonId> = party.people.iter().filter(astray).copied().collect();
+                // Whoever took one camp weighs the next before going for it.
+                let firm = view
+                    .camps()
+                    .filter(|camp| camp.tribe == foe && camp.at == next)
+                    .map(|camp| view.defence(camp))
+                    .fold(0.0, f32::max);
+                if crate::knob::on("rejudge")
+                    && self.doctrine.weighs
+                    && !astray.is_empty()
+                    && ours < crate::knob::knob("rejudge", 1.0) * firm
+                {
+                    self.garrison(world, home, middle, &party, orders);
+                    orders.push(Command::Order {
+                        units: units(&party.people),
+                        order: Order::Home,
+                    });
+                    self.rest(world);
+                    return None;
+                }
                 if !astray.is_empty() {
                     orders.push(go(units(&astray), next));
                 }
