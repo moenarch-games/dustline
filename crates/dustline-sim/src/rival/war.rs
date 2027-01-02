@@ -679,7 +679,14 @@ impl Mind {
         let guards = if world.rivals_of(tribe).count() > 1 {
             (self.doctrine.guard * fresh.len() as f32).ceil() as usize
         } else {
-            0
+            let own = format!("{}.b.guard", world.clan(tribe).name().to_lowercase());
+            let only = if world.bases_of(tribe).count() < 2 {
+                crate::knob::knob("single", 0.0)
+            } else {
+                0.0
+            };
+            let share = crate::knob::knob(&own, only);
+            (share * fresh.len() as f32).ceil() as usize
         };
         let sent = &fresh[..fresh.len().saturating_sub(guards)];
         let guns = world.vehicles_of(tribe).filter(|v| v.is_manned());
