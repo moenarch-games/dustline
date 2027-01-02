@@ -544,9 +544,9 @@ this milestone and open to correction.
   never have a second camp, have the store and both works at home. The other way tried, leaders who found a second camp themselves early on, brought a first taking in the first half of
   35, 50 and 68 of 100 matches (small, medium, large land, two enemies); outposts brought 75, 90 and 80. On unused seeds it is 94, 88 and 88, before 15, 36 and 49. One against one it is 42, 39 and
   18, before 1, 5 and 11: there the match often ends soon after. *Recommendation:* keep outposts.
-- **Q2.m9** When is which of the three ways best? It goes on from Q1.m8. *Interim:* it turns on how many captives there are for each grown person of one's own. On 540 camps of
-  unused seeds, played on in every way: with 35 or more for a hundred, holding won 42 of 100 and letting go 32 (10 more, give or take 9); with fewer, letting go won 47 and holding 42
-  (5 more, give or take 6; on 313 other camps 16 more, give or take 7). Burning is a good second in both and clearly best in neither: a small camp
+- **Q2.m9** When is which of the three ways best? It goes on from Q1.m8. *Interim:* it turns on how many grown captives there are for each grown person of one's own. On 540 camps of
+  unused seeds, played on in every way: with 50 or more for a hundred, holding won 42 of 100 and letting go 31 (11 more, give or take 9); with fewer than 35, letting go won 46 and holding 40
+  (6 more, give or take 6). On 427 camps of the seeds it was tuned on it was 15 and 18 more, give or take 9 and 7. In between all three were worth the same. Burning is a good second in both and clearly best in neither: a small camp
   that falls in the first minutes, while few people live at home, comes nearest (36 of 100, held 21, let go 25). Tried for it and dropped: that captives without work have to be
   watched, three by each soldier, and that whoever burns a camp takes its shelters along. Neither gave burning a place of its own. *Recommendation:* keep the three. Burning is
   what remains to whoever wants the people and cannot spare the soldiers; whether it needs more than that is best said after playing.
