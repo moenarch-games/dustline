@@ -565,6 +565,9 @@ impl Mind {
             world.folk(tribe).filter(|p| known(p) == *trade).count() < *most
         });
         let short: Vec<Profession> = short.map(|(trade, _)| trade).collect();
+        let bears = |p: &&Person| known(p).is_armed();
+        let enough = crate::knob::on("young")
+            && world.folk(tribe).filter(bears).count() >= self.arms_wanted(world, tribe, home);
         for child in world.residents(home).filter(|p| p.is_helping()) {
             let arms = if self.doctrine.shuns == Some(Profession::Soldier) {
                 Profession::Marksman
@@ -576,6 +579,7 @@ impl Mind {
             let best = best.max_by(|a, b| suit(a).total_cmp(&suit(b)));
             // Whoever looks at them has those fight who are better at it than at anything it lacks.
             let fights = self.doctrine.soldiers > 0.0
+                && !enough
                 && if self.doctrine.matches {
                     best.is_none_or(|best| suit(&arms) > suit(&best))
                         && (child.sex == Sex::Man || !child.id.0.is_multiple_of(3))

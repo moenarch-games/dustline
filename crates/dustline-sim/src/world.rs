@@ -2096,6 +2096,7 @@ impl Person {
     pub(crate) fn graduate(&mut self, to: Profession, skill: f32) {
         let young = self.training.take().is_some_and(|t| t.young);
         self.profession = to;
+        let young = young && !(to.is_armed() && crate::knob::on("taught"));
         self.skill = if young {
             skill.max(TAUGHT_YOUNG)
         } else {

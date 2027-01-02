@@ -70,6 +70,8 @@ impl World {
         let mut settlers: Vec<PersonId> = free.map(|p| p.id).collect();
         settlers.reverse();
         let share = crate::knob::knob("settlers", 0.0);
+        let own = format!("{}.settlers", self.clan(tribe).name().to_lowercase());
+        settlers.truncate(crate::knob::knob(&own, 99.0) as usize);
         settlers.truncate(if share > 0.0 {
             (self.ways(tribe).founders as f32 * share).round() as usize
         } else {
