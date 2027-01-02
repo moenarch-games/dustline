@@ -719,8 +719,17 @@ impl Mind {
         let foe = foe.map_or(Vec2::ZERO, |camp| camp.at);
         let ahead = (foe - base.at).normalize_or(Vec2::X);
         let mut full = Vec::new();
+        let bears = |p: &&Person| p.training.map_or(p.profession, |t| t.to).is_armed();
+        let armed = world.folk(base.tribe).filter(bears).count();
+        let bare = crate::knob::on("first")
+            && main
+            && 3 * armed < 2 * self.arms_wanted(world, base.tribe, home);
         for (kind, goal) in goals {
             if count(kind) >= goal || full.contains(&kind) {
+                continue;
+            }
+            // Comforts wait until there are rifles.
+            if bare && matches!(kind, B::Infirmary | B::Storehouse | B::Nursery) {
                 continue;
             }
             let aside = match kind {

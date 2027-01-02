@@ -262,7 +262,10 @@ impl Land {
     #[must_use]
     pub fn generate(seed: u64, size: LandSize, tribes: usize) -> Self {
         let tribes = tribes.clamp(2, size.tribes());
-        let metres = size.metres();
+        let metres = match size {
+            LandSize::Small => crate::knob::knob("small", 400.0),
+            _ => size.metres(),
+        };
         let side = (metres / CELL) as usize + 1;
         let mut chance = Chance::new(seed, 1);
         let places = Places::generate(&mut chance, metres, tribes);
