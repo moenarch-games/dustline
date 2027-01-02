@@ -261,7 +261,15 @@ impl Mind {
         let kept = hands.iter().filter(|p| p.kept).count();
         let miners = if world.bases[home.index()].seam > 0.0 {
             let more = (count(Profession::Miner) + kept).min(BuildingKind::Mine.spec().places);
-            doctrine.miners.max(more)
+            let stands = world
+                .buildings_of(home)
+                .any(|b| b.kind == BuildingKind::Mine && b.is_ready());
+            let dig = if stands {
+                crate::knob::knob("dig", 0.0) as usize
+            } else {
+                0
+            };
+            doctrine.miners.max(more).max(dig)
         } else {
             0
         };
