@@ -34,6 +34,7 @@ pub struct Bent {
     pub own_after: BuildingKind,
 }
 
+/// What a leader does who looks at nobody's ways.
 const PLAIN: Bent = Bent {
     soldiers: 1.0,
     armed_women: 0.0,
@@ -112,11 +113,17 @@ impl Bent {
 }
 
 impl Doctrine {
+    /// What it makes of `clan`.
+    #[must_use]
+    pub const fn bent(&self, clan: Clan) -> &'static Bent {
+        if self.alike { &PLAIN } else { Bent::of(clan) }
+    }
+
     /// The same leader at the head of `clan`. One who never fights still does not, and one without
     /// vehicles makes none.
     #[must_use]
     pub fn suited(self, clan: Clan) -> Self {
-        let bent = Bent::of(clan);
+        let bent = self.bent(clan);
         let strike_size = match self.strike_size {
             usize::MAX => usize::MAX,
             size => (size as f32 * bent.strike_size).round() as usize,

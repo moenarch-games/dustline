@@ -5,7 +5,7 @@
 use glam::Vec2;
 use serde::{Deserialize, Serialize};
 
-use super::{Bent, Camps, DESPERATE, Mind, is_frail, is_fresh};
+use super::{Camps, DESPERATE, Mind, is_frail, is_fresh};
 use crate::body::Sex;
 use crate::building::Base;
 use crate::combat::HOMELAND;
@@ -463,7 +463,7 @@ impl Mind {
         };
         let worn = party.people.iter().filter(spent).count();
         let bears = if self.doctrine.weighs {
-            Bent::of(world.clan(tribe)).bears
+            self.doctrine.bent(world.clan(tribe)).bears
         } else {
             0.4
         };
