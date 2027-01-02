@@ -377,7 +377,7 @@ impl World {
             ran: 0,
             saved: 0,
             bled: 0,
-            groundwater: GROUNDWATER,
+            groundwater: crate::knob::knob("ground", GROUNDWATER),
         });
         let base = self.add_base(id, at, ways.supplies);
         let first = self.people.len();
@@ -1898,7 +1898,8 @@ impl World {
                 let (base, tribe) = (building.base, building.tribe.index());
                 let room = self.capacity(base) - self.bases[base.index()].stock[Resource::Water];
                 if !self.bases[base.index()].lost && room > 0.0 {
-                    let drawn = (WELL * TICK / DAY).min(self.tribes[tribe].groundwater);
+                    let drawn = (crate::knob::knob("well", WELL) * TICK / DAY)
+                        .min(self.tribes[tribe].groundwater);
                     self.store(base, Resource::Water, drawn);
                     self.tribes[tribe].groundwater -= drawn;
                 }

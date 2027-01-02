@@ -103,8 +103,30 @@ fn main() {
                 );
             }
             println!("{what}");
-            if set.iter().any(|x| x == "more:1") {
+            if set.iter().any(|x| x.contains("more:1")) {
                 for t in &w.tribes {
+                    use dustline_sim::Sex;
+                    let g = |sx: Sex| w.folk(t.id).filter(|p| p.is_grown() && p.sex == sx).count();
+                    let mut men = std::collections::BTreeMap::new();
+                    for p in w.folk(t.id).filter(|p| p.is_grown() && p.sex == Sex::Man) {
+                        *men.entry(p.training.map_or(p.profession, |x| x.to).name())
+                            .or_insert(0) += 1;
+                    }
+                    let hurt = w
+                        .folk(t.id)
+                        .filter(|p| p.is_soldier() && (!p.is_up() || p.health < 65.0))
+                        .count();
+                    let kids = w.folk(t.id).filter(|p| !p.is_grown()).count();
+                    let wa = w
+                        .folk(t.id)
+                        .filter(|p| p.is_soldier() && p.sex == Sex::Woman)
+                        .count();
+                    println!(
+                        "    {} men {} women {} (armed {wa}) kids {kids} hurt {hurt} men do {men:?}",
+                        &t.clan.name()[..1],
+                        g(Sex::Man),
+                        g(Sex::Woman)
+                    );
                     let pl = w.folk(t.id).filter(|p| p.is_soldier() && p.plated).count();
                     let tr = |x: Profession| {
                         w.folk(t.id)
