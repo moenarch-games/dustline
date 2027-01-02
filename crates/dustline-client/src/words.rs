@@ -302,9 +302,9 @@ fn own_grown(world: &World, us: TribeId) -> usize {
 /// were let go.
 pub fn stake(stake: &dustline_sim::custody::Stake) -> String {
     let stay = if stake.homeless {
-        "Their people are no more: let go, about half would stay"
+        "If let go, about half would stay"
     } else {
-        "Let go, all go back to their people"
+        "If let go, all go back to their people"
     };
     format!(
         "At home: food and water for {:.0} days with them, closed work for {}, {} free beds. {stay}",
