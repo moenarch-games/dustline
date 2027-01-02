@@ -888,6 +888,13 @@ impl Mind {
         let Some(price) = world.plates_cost(tribe) else {
             return;
         };
+        // Rifles come before plates.
+        let armed = world.folk(tribe).filter(|p| p.is_soldier()).count();
+        let home = world.bases_of(tribe).next().map(|b| b.id);
+        let wants = home.map_or(0, |home| self.arms_wanted(world, tribe, home));
+        if crate::knob::on("rifles") && armed < wants {
+            return;
+        }
         for base in world.bases_of(tribe) {
             if base.stock[Resource::Scrap] < price + kept {
                 continue;

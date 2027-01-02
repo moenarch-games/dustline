@@ -1002,7 +1002,8 @@ impl World {
     /// Why it does not.
     pub fn check_place(&self, base: BaseId, kind: BuildingKind, at: Vec2) -> Result<(), Refusal> {
         let base = self.bases.get(base.index()).ok_or(Refusal::Nonsense)?;
-        if at.distance(base.at) > BASE_REACH {
+        let clan = self.clan(base.tribe).name().to_lowercase();
+        if at.distance(base.at) > crate::knob::knob(&format!("{clan}.spread"), BASE_REACH) {
             return Err(Refusal::TooFar);
         }
         self.check_ground(base.tribe, kind, at)
@@ -1079,7 +1080,14 @@ impl World {
     /// The place nearest to `about` where `kind` fits beside `base`.
     #[must_use]
     pub fn find_place(&self, base: BaseId, kind: BuildingKind, about: Vec2) -> Option<Vec2> {
-        spiral(about, 2.5, 420).find(|at| self.check_place(base, kind, *at).is_ok())
+        let clan = self
+            .clan(self.bases[base.index()].tribe)
+            .name()
+            .to_lowercase();
+        let far = crate::knob::knob(&format!("{clan}.spread"), 32.0);
+        let far = far.max(crate::knob::knob("room", 32.0));
+        let count = (far / 1.55) * (far / 1.55);
+        spiral(about, 2.5, count as usize).find(|at| self.check_place(base, kind, *at).is_ok())
     }
 
     /// The place nearest to `about` for a new camp.
