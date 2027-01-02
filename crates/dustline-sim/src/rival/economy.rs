@@ -2,7 +2,7 @@
 
 use glam::Vec2;
 
-use super::{Bent, DESPERATE, Doctrine, Mind, is_frail, is_fresh};
+use super::{DESPERATE, Doctrine, Mind, is_frail, is_fresh};
 use crate::body::Sex;
 use crate::building::{Base, BuildingKind};
 use crate::command::{Command, Order, Route, Source};
@@ -79,7 +79,7 @@ impl Mind {
                 .flat_map(|base| world.buildings_of(base.id))
                 .any(|b| b.kind == BuildingKind::Workshop && b.is_ready());
         if stranded {
-            world.price(tribe, Bent::of(world.clan(tribe)).hauler)[Resource::Scrap]
+            world.price(tribe, self.doctrine.bent(world.clan(tribe)).hauler)[Resource::Scrap]
         } else {
             0.0
         }
@@ -677,7 +677,7 @@ impl Mind {
             modest.to_vec()
         };
         let clan = world.clan(base.tribe);
-        let after = Bent::of(clan).own_after;
+        let after = self.doctrine.bent(clan).own_after;
         let may = |own: &B| main && world.may_build(base.tribe, *own).is_ok();
         for own in world.buildings_for(base.tribe).filter(may) {
             if let Some(whose) = own.owner() {
@@ -754,7 +754,7 @@ impl Mind {
                 .vehicles_of(tribe)
                 .filter(|v| v.kind.build().gun.is_some())
         };
-        let bent = Bent::of(world.clan(tribe));
+        let bent = self.doctrine.bent(world.clan(tribe));
         let workshop = world
             .buildings_of(home)
             .find(|b| b.kind == BuildingKind::Workshop && b.is_ready() && b.making.is_none());
@@ -870,7 +870,7 @@ impl Mind {
         }
         // Whoever still lacks a truck saves for it: what it brings is worth more than plates.
         let haulers = world.vehicles_of(tribe).filter(|v| v.kind.hauls());
-        let hauler = Bent::of(world.clan(tribe)).hauler;
+        let hauler = self.doctrine.bent(world.clan(tribe)).hauler;
         let truck = world.price(tribe, hauler)[Resource::Scrap] + 15.0;
         let lacks = haulers.count() < self.doctrine.trucks;
         let kept = if lacks { truck } else { THRIFT };

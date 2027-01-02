@@ -99,6 +99,10 @@ pub struct Doctrine {
     pub fits_land: bool,
     /// A trade it teaches nobody, to see what that trade is worth.
     pub shuns: Option<Profession>,
+    /// Whether it leads every people by the very same plan, without its [`Bent`]: to tell apart what a people is
+    /// worth and what its leader makes of it. Nobody in a match that is played does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub alike: bool,
 }
 
 impl Doctrine {
@@ -137,6 +141,7 @@ impl Doctrine {
         reads: false,
         fits_land: false,
         shuns: None,
+        alike: false,
     };
 
     /// Slow to decide, few soldiers, raids at random and waits long before it dares. It makes little of the
