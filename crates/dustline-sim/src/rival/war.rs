@@ -764,6 +764,15 @@ impl Mind {
         let enough = sent.len() + 2 * late as usize >= self.doctrine.strike_size
             && sent.len() >= if late > 7.0 { 3 } else { 5 }
             && ours >= need * dares;
+        // Whoever is strong enough for what is known to be there does not wait to be many.
+        let due = crate::knob::knob("due", 0.0);
+        let enough = enough
+            || due > 0.0
+                && self.doctrine.weighs
+                && sent.len() >= 8
+                && self.doctrine.strike_size < usize::MAX
+                && now > 600.0
+                && ours >= due * need * dares;
         // A tribe that cannot defend itself any more is not left alone.
         let helpless = view.is_helpless(foe, 3)
             && sent.len() >= 6
