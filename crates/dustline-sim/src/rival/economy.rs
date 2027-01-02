@@ -359,6 +359,34 @@ impl Mind {
                 return;
             }
         }
+
+        // Where only some may bear arms, they leave other work to those who may not.
+        if crate::knob::on("swap") && ways.bear_arms.len() == 1 && armed < soldiers {
+            let women = hands.iter().filter(|p| !may(p.sex, Profession::Soldier));
+            let idle = women.filter(|p| p.carrying.is_none() && p.uprooted <= 0.0);
+            let scrap = world.bases[home.index()].stock[Resource::Scrap];
+            let busy = world.residents(home).filter(|p| {
+                may(p.sex, Profession::Soldier)
+                    && p.is_up()
+                    && p.is_grown()
+                    && p.uprooted <= 0.0
+                    && p.training.is_none()
+                    && p.order.is_none()
+                    && !p.is_wounded()
+                    && p.is_outside()
+                    && !p.profession.is_armed()
+                    && p.profession != Profession::Hand
+                    && scrap >= terms(p.profession, p.skill, Profession::Soldier).scrap + THRIFT
+            });
+            let worth = |p: &Person| calling(p, Profession::Soldier) - 0.5 * p.skill;
+            let one = busy.max_by(|a, b| worth(a).total_cmp(&worth(b)).then(b.id.cmp(&a.id)));
+            if let Some(one) = one.filter(|_| idle.count() >= 4) {
+                orders.push(Command::Train {
+                    people: vec![one.id],
+                    to: Profession::Soldier,
+                });
+            }
+        }
     }
 
     /// Has whoever might run learn the closed work they are best at, where they live and as long as there is

@@ -17,6 +17,8 @@ use crate::sight::{HOME, Memory, power};
 use crate::vehicle::TANK;
 use crate::world::{BASE_REACH, World};
 
+/// Metres between two camps from one of which help comes to the other in time.
+const BESIDE: f32 = 150.0;
 /// Seconds raiders wait at the place they were sent to.
 const LURKING: f32 = 95.0;
 /// Metres a party covers in a second, with a margin.
@@ -748,7 +750,17 @@ impl Mind {
             .rivals_of(tribe)
             .filter_map(|foe| {
                 let (need, at) = match nearest(foe) {
-                    Some(camp) => (view.defence(camp), camp.at),
+                    Some(camp) => {
+                        // Whoever is at the next camp of theirs is there at once.
+                        let beside = view.camps().filter(|other| {
+                            crate::knob::on("near")
+                                && other.tribe == foe
+                                && other.base != camp.base
+                                && other.at.distance(camp.at) < BESIDE
+                        });
+                        let more: f32 = beside.map(|other| view.defence(other)).sum();
+                        (view.defence(camp) + more, camp.at)
+                    }
                     // Without a camp it is where its last soldiers were seen.
                     None => {
                         let (last, _) = armed(world, tribe, foe).next()?;
