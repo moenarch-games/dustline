@@ -179,7 +179,7 @@ impl Places {
             let side = if chance.unit() < 0.5 { -1.0 } else { 1.0 };
             let across = turned(heading(first), FRAC_PI_2) * side;
             contested.push((across * chance.between(20.0, 58.0), SiteKind::Crossroads));
-            if neighbours > ROOMY {
+            if neighbours > crate::knob::knob("roomy", ROOMY) {
                 let away = chance.between(0.45, 0.6) * ring;
                 contested.push((-across * away, SiteKind::Depot));
             }
@@ -199,7 +199,7 @@ impl Places {
             let off = heading(chance.between(0.0, TAU)) * chance.between(0.0, 0.05 * ring);
             contested.push((off, SiteKind::Crossroads));
         }
-        if neighbours > ROOMY {
+        if neighbours > crate::knob::knob("oldposts", ROOMY) {
             for (i, (base, _)) in starts.iter().enumerate() {
                 // On the side of the camp that its first site leaves free.
                 let aside = -sides[i] * chance.between(2.0, 2.2);
